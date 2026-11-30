@@ -44,21 +44,18 @@ export function providersOf(config: AuthConfig | null): AuthProvider[] {
 /** Translates one provider into an `angular-auth-oidc-client` configuration (config id = provider name, own callback). */
 export function buildOidcConfig(provider: AuthProvider, origin: string): OpenIdConfiguration {
   const scopes = provider.scopes.split(/\s+/).filter(Boolean);
-  const refreshTokens = scopes.includes('offline_access');
   return {
     configId: provider.name,
     authority: provider.issuer.replace(/\/+$/, ''),
     clientId: provider.client_id,
     redirectUrl: `${origin}${CALLBACK_PATH}/${provider.name}`,
-    postLogoutRedirectUri: `${origin}/`,
+    postLogoutRedirectUri: `${origin}/login`,
     scope: scopes.join(' '),
     responseType: 'code',
-    // Silent renew with refresh tokens (no iframe); only possible when the provider grants offline_access.
-    silentRenew: refreshTokens,
-    useRefreshToken: refreshTokens,
-    renewTimeBeforeTokenExpiresInSeconds: 30,
+    // The provider tokens are only used once, to open a store session (Agentic behaviour): no renewal.
+    silentRenew: false,
+    useRefreshToken: false,
     ignoreNonceAfterRefresh: true,
-    // We navigate ourselves after the callback (see CallbackPage).
     triggerAuthorizationResultEvent: true,
     autoUserInfo: false,
     startCheckSession: false,

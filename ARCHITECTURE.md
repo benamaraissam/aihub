@@ -95,7 +95,10 @@ enriched with the store user id / admin flag) → authorization → endpoints`.
 accepted, `role` claim for Duende, …) and fails start-up on an incomplete provider. Each provider gets its own
 JwtBearer scheme (`Jwt.<name>`); the `Store` policy scheme reads the token's `iss` (unvalidated) to pick the
 scheme, which then validates signature, issuer, audience and lifetime. Opaque tokens are tried against the
-`userinfo` endpoint of each provider allowing it. `/api/auth/config` lists the providers (the SPA builds one
+`userinfo` endpoint of each provider allowing it. The SPA follows Agentic's flow: after the provider callback it posts the ID token to
+`POST /api/auth/{provider}/token` (`ProviderTokenValidator` checks it against the provider's JWKS / dev key), and
+`StoreSessionTokens` issues a store-signed session JWT (issuer `Store:PublicUrl`, audience `mcp-store-session`),
+validated by the `Session` scheme, which loads the user by id. `/api/auth/config` lists the providers (the SPA builds one
 `angular-auth-oidc-client` config per provider, redirect `/auth/callback/<provider>`), and RFC 9728 metadata lists
 every issuer in `authorization_servers` (the first, by `Order`, is the primary).
 

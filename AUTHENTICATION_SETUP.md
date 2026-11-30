@@ -1,16 +1,26 @@
 # Authentication setup
 
-MCP Store signs users in **through their identity provider**, like Agentic: the sign-in page shows one
-**"Continue with …"** button per enabled provider — Microsoft Entra ID (Azure AD), Duende IdentityServer,
-Keycloak or any OpenID Connect provider. The Angular SPA runs **Authorization Code + PKCE** as a public client
-against the chosen provider, and the API validates that provider's access tokens. The store never sees a
-password; administrator access comes from the roles the provider puts in the token.
+MCP Store signs users in **through their identity provider**, exactly like Agentic: the whole SPA sits behind a
+full-screen login page with one button per enabled provider — Microsoft Entra ID (Azure AD), Duende
+IdentityServer, Keycloak or any OpenID Connect provider. The store never sees a password.
+
+1. The SPA runs **Authorization Code + PKCE** (public client) at the chosen provider, which redirects back to
+   `/auth/callback/<provider>`.
+2. The SPA posts the provider's **ID token** to `POST /api/auth/<provider>/token`. The API validates it
+   (signature from the provider's JWKS, issuer, audience = the SPA `ClientId`, lifetime), provisions the user
+   and returns a **store session token** (signed by the store, `Auth:SessionLifetimeMinutes`, default 8 h).
+3. Every API call uses the session token. When it expires the user is sent back to the login page
+   ("Your session has expired"). Sign-out ends the store session only (the provider session is kept).
+
+Because only the ID token is exchanged, the SPA needs nothing but `openid profile email` — an existing app
+registration (for example Agentic's) works as is once the store's redirect URI is added. MCP clients and
+scripts can still call the API directly with provider access tokens or personal access tokens.
 
 ```
-Browser ──"Continue with Microsoft"──PKCE──▶ Entra ID ─┐
-        ──"Continue with Duende"─────PKCE──▶ Duende ───┼─access token──▶ SPA ──Bearer──▶ API (/api, /mcp, /gateway)
-MCP client ──(RFC 9728 discovery → OAuth)──▶ provider ──┘                         (scheme picked by the token's iss)
-CLI / CI ──Personal access token (mcps_…)─────────────────────────────────────────▶ API
+Browser ─"Microsoft"─PKCE─▶ Entra ID ─ID token─▶ SPA ─POST /api/auth/azuread/token─▶ API ─session token─▶ SPA
+        ─"Duende"────PKCE─▶ Duende   ─ID token─▶ SPA ─POST /api/auth/duende/token──▶ API      (Bearer on /api)
+MCP client ──(RFC 9728 discovery → OAuth)──▶ provider ──access token──▶ API (/mcp, /gateway; scheme by iss)
+CLI / CI ──Personal access token (mcps_…)──────────────────────────────▶ API
 ```
 
 ## Providers (`Auth:Providers:<name>`, env vars `Auth__Providers__<name>__*`)
@@ -37,7 +47,10 @@ advertised first to MCP clients.
 | `RequireHttpsMetadata` | `true` | `false` only for a local provider on plain HTTP |
 
 Shared settings: `Auth:AdminRoles` (`admin`, `mcp-store-admin`, `MCPStore.Admin`) grant the admin console and
-gateway configuration whichever provider issued the token; `Auth:NameClaim` / `EmailClaim` / `UsernameClaim`
+gateway configuration whichever provider issued the token; `Auth:AdminUsers` (emails or usernames) are admins
+regardless of roles — use it to bootstrap the first administrator; `Auth:SessionLifetimeMinutes` (`480`) and
+`Auth:SessionSigningKeyPem` (generated under `Store:DataDirectory` when empty — set it when several API instances
+share sessions); `Auth:NameClaim` / `EmailClaim` / `UsernameClaim`
 (`name` / `email` / `preferred_username`) and `Auth:ClockSkewSeconds` (`60`).
 
 The API refuses to start when an enabled provider lacks its `Authority`/`TenantId` or `ClientId`.
@@ -54,6 +67,20 @@ Register at **every** provider (replace the origin with your `Store:FrontendUrl`
 
 The SPA renews sessions with **refresh tokens** when the scopes include `offline_access`; otherwise users sign
 in again when the access token expires.
+
+**Reusing Agentic's Entra app registration locally** (keeps the IDs out of git):
+
+```bash
+cd backend/src/McpStore.Api
+dotnet user-secrets set Auth:Providers:AzureAd:Enabled true
+dotnet user-secrets set Auth:Providers:AzureAd:TenantId <Agentic AuthProviders:AzureAd:TenantId>
+dotnet user-secrets set Auth:Providers:AzureAd:ClientId <Agentic AuthProviders:AzureAd:SpaClientId>
+dotnet user-secrets set Auth:Providers:AzureAd:Scopes "openid profile email"
+dotnet user-secrets set Auth:AdminUsers:0 you@example.com
+```
+
+and add `http://127.0.0.1:4200/auth/callback/azuread` as a *Single-page application* redirect URI of that
+registration.
 
 **Production:** enable your provider(s) and set `Auth__Providers__Dev__Enabled=false`. The legacy
 single-provider settings (`Auth:Mode=Oidc` + top-level `Auth:Authority`, `Auth:ClientId`, …) still work: they

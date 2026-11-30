@@ -97,13 +97,14 @@ Docker Compose additionally reads `POSTGRES_PASSWORD`, `STORE_PUBLIC_URL`, `STOR
 
 ### Sign-in providers (summary)
 
-The sign-in page shows one **"Continue with …"** button per enabled provider (Agentic style); the SPA runs
-Authorization Code + PKCE at that provider and the API validates its tokens directly — no password is ever
-typed into the store. Several providers can be enabled at once.
+The login page shows one button per enabled provider (Agentic style). The SPA runs Authorization Code + PKCE
+at that provider, then trades the provider's ID token for a store session token at
+`POST /api/auth/<provider>/token` — no password is ever typed into the store. Several providers can be enabled
+at once; `Auth__AdminUsers__0=<email>` bootstraps the first administrator.
 
 | Provider (`Auth:Providers:<name>`) | Key settings | Default scopes |
 | --- | --- | --- |
-| `AzureAd` (Microsoft Entra ID) | `TenantId`, `ClientId`, `Audience=api://mcp-store` | `openid profile email offline_access api://mcp-store/access_as_user` |
+| `AzureAd` (Microsoft Entra ID) | `TenantId`, `ClientId` (SPA registration) | `openid profile email` |
 | `Duende` (Duende IdentityServer / TheIdServer) | `Authority`, `ClientId`, `Audience` | `openid profile email offline_access theidservertokenapi` |
 | any name with `Type=Keycloak` / `Oidc` | `Authority`, `ClientId`, `Audience` | `openid profile email` |
 

@@ -1,5 +1,5 @@
 import { AuthConfig } from '../api/models';
-import { buildOidcConfig, providersOf } from './oidc-config.loader';
+import { buildOidcConfig, callbackProvider, isPublicAuthPath, providersOf } from './oidc-config.loader';
 
 const legacy: AuthConfig = { mode: 'dev', issuer: 'http://127.0.0.1:5080/dev-idp', client_id: 'mcp-store-web', scopes: 'openid mcp-store-api offline_access', audience: 'mcp-store-api' };
 
@@ -25,8 +25,19 @@ describe('oidc config loader', () => {
       clientId: 'spa-app',
       redirectUrl: 'http://127.0.0.1:4200/auth/callback/azuread',
       useRefreshToken: false,
+      silentRenew: false,
       customParamsAuthRequest: {},
     });
-    expect(dev).toMatchObject({ configId: 'dev', useRefreshToken: true, customParamsAuthRequest: { resource: 'mcp-store-api' } });
+    expect(dev).toMatchObject({ configId: 'dev', redirectUrl: 'http://127.0.0.1:4200/auth/callback/dev', customParamsAuthRequest: { resource: 'mcp-store-api' } });
+  });
+
+  it('recognises public auth routes and the provider of a callback', () => {
+    expect(callbackProvider('/auth/callback/azuread')).toBe('azuread');
+    expect(callbackProvider('/auth/callback')).toBeNull();
+    expect(isPublicAuthPath('/login?returnUrl=%2Fadmin')).toBe(true);
+    expect(isPublicAuthPath('/auth/callback/duende')).toBe(true);
+    expect(isPublicAuthPath('/logout')).toBe(true);
+    expect(isPublicAuthPath('/loginx')).toBe(false);
+    expect(isPublicAuthPath('/admin')).toBe(false);
   });
 });

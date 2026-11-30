@@ -155,6 +155,12 @@ public sealed class AuthOptions
     /// <summary>Role values granting the admin console, for every provider.</summary>
     public IList<string> AdminRoles { get; } = new List<string> { "admin", "mcp-store-admin", "MCPStore.Admin" };
 
+    /// <summary>
+    /// Users (email or username, case-insensitive) who are administrators whatever their roles — handy to bootstrap the
+    /// first admin when the identity provider does not emit an admin role yet.
+    /// </summary>
+    public IList<string> AdminUsers { get; } = new List<string>();
+
     public string NameClaim { get; set; } = "name";
 
     public string EmailClaim { get; set; } = "email";
@@ -162,6 +168,15 @@ public sealed class AuthOptions
     public string UsernameClaim { get; set; } = "preferred_username";
 
     public int ClockSkewSeconds { get; set; } = 60;
+
+    /// <summary>Lifetime of the store session token the SPA gets in exchange for a provider's ID token.</summary>
+    public int SessionLifetimeMinutes { get; set; } = 480;
+
+    /// <summary>
+    /// PEM (PKCS#8) RSA key signing store session tokens. Empty = generated under <c>Store:DataDirectory</c>; set it (or
+    /// share the data directory) when running several API instances.
+    /// </summary>
+    public string? SessionSigningKeyPem { get; set; }
 
     /// <summary>
     /// Enabled providers with defaults applied, in button order. <c>Auth:Mode=Oidc</c> appends the legacy provider and

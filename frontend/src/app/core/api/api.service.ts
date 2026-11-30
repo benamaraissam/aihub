@@ -3,41 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
 import { AppConfigService } from '../config/app-config.service';
 import { toApiError } from './api-error';
-import {
-  ApiToken,
-  ApiTokenCreated,
-  AuthConfig,
-  Category,
-  ClientConfigs,
-  GatewayConfig,
-  GatewayUpdate,
-  InstallResult,
-  MarketplaceInfo,
-  Me,
-  ModerationInput,
-  ModerationQueue,
-  MyInstalls,
-  Page,
-  PublicationStatus,
-  Review,
-  ReviewInput,
-  ServerCreateInput,
-  ServerDetail,
-  ServerListParams,
-  ServerSummary,
-  ServerVersion,
-  ServerVersionInput,
-  SkillDetail,
-  SkillFileContent,
-  SkillListParams,
-  SkillPublishInput,
-  SkillSummary,
-  SkillUploadInput,
-  SkillValidation,
-  Stats,
-  TagCount,
-  User,
-} from './models';
+import { ApiToken, ApiTokenCreated, AuthConfig, Category, ClientConfigs, GatewayConfig, GatewayUpdate, InstallResult, MarketplaceInfo, Me, ModerationInput, ModerationQueue, MyInstalls, Page, PublicationStatus, Review, ReviewInput, ServerCreateInput, ServerDetail, ServerListParams, ServerSummary, ServerVersion, ServerVersionInput, SessionToken, SkillDetail, SkillFileContent, SkillListParams, SkillPublishInput, SkillSummary, SkillUploadInput, SkillValidation, Stats, TagCount, User } from './models';
 
 type QueryValue = string | number | boolean | null | undefined;
 
@@ -76,6 +42,11 @@ export class ApiService {
   // ─── Auth ──────────────────────────────────────────────────────────────────
   authConfig(): Observable<AuthConfig> {
     return this.get('/api/auth/config');
+  }
+
+  /** Agentic-style sign-in: trades the provider's ID token for a store session token. */
+  exchangeToken(provider: string, body: { id_token?: string; access_token?: string }): Observable<SessionToken> {
+    return this.send('POST', `/api/auth/${encodeURIComponent(provider)}/token`, body);
   }
 
   me(): Observable<Me> {

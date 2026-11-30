@@ -1,21 +1,31 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { EventTypes, OidcSecurityService, PublicEventsService } from 'angular-auth-oidc-client';
-import { filter, firstValueFrom } from 'rxjs';
+import { OidcSecurityService } from 'angular-auth-oidc-client';
+import { firstValueFrom } from 'rxjs';
 import { ApiError } from '../api/api-error';
 import { ApiService } from '../api/api.service';
-import { AuthProvider, Me } from '../api/models';
+import { AuthProvider, Me, SessionToken } from '../api/models';
 import { AuthStore } from './auth.store';
 import { CALLBACK_PATH, callbackProvider, isPublicAuthPath, providersOf } from './oidc-config.loader';
 
 const RETURN_KEY = 'mcp-store:returnTo';
 const PROVIDER_KEY = 'mcp-store:auth-provider';
+const SESSION_KEY = 'mcp-store:session';
 
-/** Session facade: OIDC Authorization Code + PKCE against one of several providers, current user (`/api/auth/me`), sign in/out. */
+interface StoredSession {
+  token: string;
+  expiresAt: number;
+  provider: string;
+}
+
+/**
+ * Session facade, same flow as Agentic: the login page sends the user to an identity provider (Authorization Code +
+ * PKCE), the callback trades the provider's ID token for a **store session token** (`POST /api/auth/{provider}/token`),
+ * and that token authenticates every API call until it expires — then the user is sent back to the login page.
+ */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly oidc = inject(OidcSecurityService);
-  private readonly events = inject(PublicEventsService);
   private readonly api = inject(ApiService);
   private readonly store = inject(AuthStore);
   private readonly router = inject(Router);
@@ -23,7 +33,7 @@ export class AuthService {
   readonly config = this.store.config.asReadonly();
   /** Enabled sign-in providers, in button order. */
   readonly providers = computed(() => providersOf(this.store.config()));
-  /** Provider of the current (or last) session; its OIDC config id is used for tokens, renewal and logout. */
+  /** Provider of the current (or last) session. */
   readonly activeProvider = computed<AuthProvider | null>(() => {
     const providers = this.providers();
     const name = this.providerName();
@@ -31,8 +41,9 @@ export class AuthService {
   });
   /** The local development issuer is offered (never in production). */
   readonly devSignInEnabled = computed(() => this.providers().some((p) => p.type === 'dev'));
+
   readonly isAuthenticated = signal(false);
-  /** True until the initial `checkAuth` (including a callback code exchange) completed. */
+  /** True until the initial session restore / callback exchange completed. */
   readonly isLoading = signal(true);
   readonly me = signal<Me | null>(null);
   readonly meLoading = signal(false);
@@ -41,46 +52,34 @@ export class AuthService {
     const me = this.me();
     return me?.display_name || me?.username || null;
   });
-  /** Error returned by the identity provider on the callback, if any. */
+  /** Error of the last provider callback, if any. */
   readonly callbackError = signal<string | null>(null);
 
   private mePromise: Promise<Me | null> | null = null;
+  private expiryTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly providerName = signal<string | null>(callbackProvider(window.location.pathname) ?? readStorage(localStorage, PROVIDER_KEY));
 
-  private get configId(): string | undefined {
-    return this.activeProvider()?.name;
-  }
-
-  /** Runs once at startup (after the auth config is loaded): processes a pending callback and restores the session. */
+  /** Runs once at startup (after the auth config is loaded): completes a pending callback or restores the session. */
   async init(): Promise<void> {
     try {
-      const result = await firstValueFrom(this.oidc.checkAuth(undefined, this.configId));
-      if (!result.isAuthenticated && window.location.pathname.startsWith(CALLBACK_PATH)) {
-        const params = new URLSearchParams(window.location.search);
-        const error = params.get('error_description') ?? params.get('error') ?? result.errorMessage;
-        if (error) {
-          this.callbackError.set(error);
+      if (window.location.pathname.startsWith(CALLBACK_PATH)) {
+        await this.completeCallback();
+      } else {
+        const session = readSession();
+        if (session) {
+          this.applySession(session);
+          await this.loadMe();
         }
       }
-      await this.sync(result.isAuthenticated);
     } catch (e) {
       this.callbackError.set(e instanceof Error ? e.message : 'Sign-in failed');
-      await this.sync(false);
+      this.clearSession();
     } finally {
       this.isLoading.set(false);
     }
-
-    this.events
-      .registerForEvents()
-      .pipe(
-        filter((e) =>
-          [EventTypes.NewAuthenticationResult, EventTypes.TokenExpired, EventTypes.SilentRenewFailed, EventTypes.UserDataChanged].includes(e.type),
-        ),
-      )
-      .subscribe(() => void this.refreshFromOidc());
   }
 
-  /** Opens the login page (provider choice); `returnTo` is restored after the callback. */
+  /** Opens the login page; `returnTo` is restored after signing in. */
   signIn(returnTo?: string): void {
     const target = safeReturnTo(returnTo ?? this.router.url ?? '/');
     void this.router.navigate(['/login'], { queryParams: target === '/' ? {} : { returnUrl: target } });
@@ -113,13 +112,9 @@ export class AuthService {
     }
   }
 
-  /**
-   * Ends the store session (Agentic behaviour): drops the tokens of every provider locally and returns to the login
-   * page. The identity provider's own session is kept, so the next sign-in can be a single click.
-   */
+  /** Ends the store session (Agentic behaviour: local only, the provider session is kept) and opens the login page. */
   async signOut(): Promise<void> {
-    this.oidc.logoffLocalMultiple();
-    await this.sync(false);
+    this.clearSession();
     await this.router.navigate(['/login'], { replaceUrl: true });
   }
 
@@ -134,35 +129,77 @@ export class AuthService {
     return this.loadMe();
   }
 
-  private async refreshFromOidc(): Promise<void> {
-    const wasAuthenticated = this.isAuthenticated();
-    const authenticated = await firstValueFrom(this.oidc.isAuthenticated(this.configId), { defaultValue: false });
-    await this.sync(authenticated);
-    if (wasAuthenticated && !authenticated) {
-      this.sessionExpired();
+  /** Provider redirect back: code exchange at the provider, then ID token → store session. */
+  private async completeCallback(): Promise<void> {
+    const params = new URLSearchParams(window.location.search);
+    const providerError = params.get('error_description') ?? params.get('error');
+    if (providerError) {
+      this.callbackError.set(providerError);
+      return;
     }
+    const provider = callbackProvider(window.location.pathname) ?? this.activeProvider()?.name;
+    const target = this.providers().find((p) => p.name === provider);
+    if (!target) {
+      this.callbackError.set(`Unknown sign-in provider "${provider ?? ''}".`);
+      return;
+    }
+
+    const result = await firstValueFrom(this.oidc.checkAuth(window.location.href, target.name));
+    if (!result.isAuthenticated || (!result.idToken && !result.accessToken)) {
+      this.callbackError.set(result.errorMessage || `${target.display_name} sign-in did not return a token.`);
+      return;
+    }
+
+    let session: SessionToken;
+    try {
+      session = await firstValueFrom(this.api.exchangeToken(target.name, { id_token: result.idToken || undefined, access_token: result.accessToken || undefined }));
+    } catch (e) {
+      this.callbackError.set(e instanceof ApiError ? e.message : `Could not open a store session after ${target.display_name} sign-in.`);
+      return;
+    } finally {
+      // The provider tokens were only needed for the exchange.
+      this.oidc.logoffLocal(target.name);
+    }
+
+    const stored: StoredSession = { token: session.token, expiresAt: Date.parse(session.expires_at), provider: session.provider };
+    writeStorage(localStorage, SESSION_KEY, JSON.stringify(stored));
+    this.applySession(stored);
+    await this.loadMe();
   }
 
-  /** The token expired and could not be renewed (or the API rejected it): back to login with a notice. */
-  private sessionExpired(): void {
+  private applySession(session: StoredSession): void {
+    this.providerName.set(session.provider);
+    this.store.accessToken.set(session.token);
+    this.isAuthenticated.set(true);
+    if (this.expiryTimer) {
+      clearTimeout(this.expiryTimer);
+    }
+    // setTimeout overflows above ~24.8 days; sessions are hours long.
+    const delay = Math.min(session.expiresAt - Date.now(), 2_000_000_000);
+    this.expiryTimer = setTimeout(() => this.expire(), Math.max(0, delay));
+  }
+
+  private clearSession(): void {
+    if (this.expiryTimer) {
+      clearTimeout(this.expiryTimer);
+      this.expiryTimer = null;
+    }
+    removeStorage(localStorage, SESSION_KEY);
+    this.oidc.logoffLocalMultiple();
+    this.store.accessToken.set(null);
+    this.isAuthenticated.set(false);
+    this.me.set(null);
+    this.mePromise = null;
+  }
+
+  /** The session expired (or the API rejected it): back to the login page with a notice. */
+  private expire(): void {
+    this.clearSession();
     if (isPublicAuthPath(window.location.pathname)) {
       return;
     }
     const returnUrl = safeReturnTo(this.router.url);
     void this.router.navigate(['/login'], { queryParams: { sessionExpired: 1, ...(returnUrl === '/' ? {} : { returnUrl }) } });
-  }
-
-  private async sync(authenticated: boolean): Promise<void> {
-    const token = authenticated ? await firstValueFrom(this.oidc.getAccessToken(this.configId), { defaultValue: '' }) : '';
-    const previous = this.store.accessToken();
-    this.store.accessToken.set(token || null);
-    this.isAuthenticated.set(!!token);
-    if (!token) {
-      this.me.set(null);
-      this.mePromise = null;
-    } else if (token !== previous && !this.me()) {
-      await this.loadMe();
-    }
   }
 
   private loadMe(): Promise<Me | null> {
@@ -174,11 +211,8 @@ export class AuthService {
         return me;
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) {
-          // The API rejected the stored token (revoked, key rotated, issuer changed): drop the stale session.
-          this.oidc.logoffLocal(this.configId);
-          this.store.accessToken.set(null);
-          this.isAuthenticated.set(false);
-          this.sessionExpired();
+          // Revoked user, rotated key, expired session: drop it.
+          this.expire();
         }
         this.me.set(null);
         return null;
@@ -189,6 +223,10 @@ export class AuthService {
     })();
     return this.mePromise;
   }
+}
+
+export function safeReturnTo(value: string | null | undefined): string {
+  return !!value && value.startsWith('/') && !value.startsWith('//') && !isPublicAuthPath(value) ? value : '/';
 }
 
 async function assertReachable(provider: AuthProvider): Promise<void> {
@@ -204,8 +242,21 @@ async function assertReachable(provider: AuthProvider): Promise<void> {
   }
 }
 
-export function safeReturnTo(value: string | null | undefined): string {
-  return !!value && value.startsWith('/') && !value.startsWith('//') && !isPublicAuthPath(value) ? value : '/';
+function readSession(): StoredSession | null {
+  const raw = readStorage(localStorage, SESSION_KEY);
+  if (!raw) {
+    return null;
+  }
+  try {
+    const session = JSON.parse(raw) as StoredSession;
+    if (typeof session.token === 'string' && typeof session.expiresAt === 'number' && session.expiresAt > Date.now() + 5_000) {
+      return session;
+    }
+  } catch {
+    /* corrupt entry */
+  }
+  removeStorage(localStorage, SESSION_KEY);
+  return null;
 }
 
 function readStorage(storage: Storage, key: string): string | null {
@@ -219,6 +270,14 @@ function readStorage(storage: Storage, key: string): string | null {
 function writeStorage(storage: Storage, key: string, value: string): void {
   try {
     storage.setItem(key, value);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function removeStorage(storage: Storage, key: string): void {
+  try {
+    storage.removeItem(key);
   } catch {
     /* storage unavailable */
   }

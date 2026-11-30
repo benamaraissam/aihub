@@ -11,6 +11,9 @@ public static class AuthSchemes
 
     public const string Pat = "Pat";
 
+    /// <summary>Store session tokens issued after a provider sign-in (<c>POST /api/auth/{provider}/token</c>).</summary>
+    public const string Session = "Session";
+
     public const string Opaque = "Opaque";
 
     public const string AdminPolicy = "Admin";

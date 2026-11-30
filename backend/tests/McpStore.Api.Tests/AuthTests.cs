@@ -194,6 +194,47 @@ public sealed class AuthTests(StoreApiFactory factory)
         jwks.GetProperty("keys")[0].GetProperty("kty").GetString().Should().Be("RSA");
     }
 
+    [Fact]
+    public async Task Provider_id_token_is_exchanged_for_a_store_session()
+    {
+        var login = await factory.LoginAsync("admin", "admin");
+        using var client = factory.Anonymous();
+        using var response = await client.PostAsJsonAsync("/api/auth/dev/token", new { id_token = login.GetProperty("id_token").GetString() }, TestContext.Current.CancellationToken);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var session = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        session.GetProperty("provider").GetString().Should().Be("dev");
+        session.GetProperty("user").GetProperty("username").GetString().Should().Be("admin");
+        session.GetProperty("expires_at").GetDateTimeOffset().Should().BeAfter(DateTimeOffset.UtcNow.AddHours(1));
+
+        var token = session.GetProperty("token").GetString()!;
+        new JsonWebTokenHandler().ReadJsonWebToken(token).Issuer.Should().Be(StoreApiFactory.PublicUrl);
+        using var authed = factory.Anonymous();
+        authed.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var me = await authed.GetFromJsonAsync<JsonElement>("/api/auth/me", TestContext.Current.CancellationToken);
+        me.GetProperty("token_kind").GetString().Should().Be("session");
+        me.GetProperty("is_admin").GetBoolean().Should().BeTrue();
+        me.GetProperty("roles").EnumerateArray().Select(r => r.GetString()).Should().Contain("admin");
+
+        // A tampered session token is rejected.
+        (await Call(token[..^4] + "AAAA")).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Token_exchange_rejects_bad_requests()
+    {
+        using var client = factory.Anonymous();
+        var ct = TestContext.Current.CancellationToken;
+        (await client.PostAsJsonAsync("/api/auth/nope/token", new { id_token = "x" }, ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.PostAsJsonAsync("/api/auth/dev/token", new { }, ct)).StatusCode.Should().Be((HttpStatusCode)422);
+        (await client.PostAsJsonAsync("/api/auth/dev/token", new { id_token = "not-a-jwt" }, ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var idp = factory.Services.GetRequiredService<DevIdentityProvider>();
+        var foreignAudience = idp.CreateAccessToken(idp.FindUser("bob")!, "mcp-store-web", "openid", new Dictionary<string, object> { ["aud"] = "another-app" });
+        using var rejected = await client.PostAsJsonAsync("/api/auth/dev/token", new { id_token = foreignAudience }, ct);
+        rejected.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await rejected.Content.ReadAsStringAsync(ct)).Should().Contain("another client");
+    }
+
     private async Task<HttpStatusCode> Call(string token)
     {
         using var client = factory.Anonymous();

@@ -132,4 +132,13 @@ public sealed class ClaimsNormalizerTests
         principal.Roles.Should().Equal("admin");
         principal.IsAdmin.Should().BeTrue();
     }
+
+    [Fact]
+    public void Admin_users_are_admins_without_an_admin_role()
+    {
+        var options = new AuthOptions();
+        options.AdminUsers.Add("Owner@Example.com");
+        ClaimsNormalizer.Normalize([new Claim("sub", "1"), new Claim("email", "owner@example.com")], options, "x", TokenKinds.Session).IsAdmin.Should().BeTrue();
+        ClaimsNormalizer.Normalize([new Claim("sub", "2"), new Claim("email", "someone@example.com")], options, "x", TokenKinds.Session).IsAdmin.Should().BeFalse();
+    }
 }

@@ -47,6 +47,14 @@ export interface User {
   created_at: string;
 }
 
+/** `POST /api/auth/{provider}/token`: store session issued after a provider sign-in. */
+export interface SessionToken {
+  token: string;
+  expires_at: string;
+  provider: string;
+  user: User;
+}
+
 export interface Me extends User {
   issuer: string;
   roles: string[];

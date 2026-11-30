@@ -45,6 +45,28 @@ public sealed record AuthProviderDto
     public string? Audience { get; init; }
 }
 
+/// <summary>Body of <c>POST /api/auth/{provider}/token</c>: what the provider returned to the SPA.</summary>
+public sealed record ProviderTokenRequest
+{
+    /// <summary>The provider's ID token (preferred, audience = SPA client id).</summary>
+    public string? IdToken { get; init; }
+
+    /// <summary>Fallback when no ID token is available (audience must be the client id or the API audience).</summary>
+    public string? AccessToken { get; init; }
+}
+
+/// <summary>Store session issued in exchange for a provider token.</summary>
+public sealed record SessionTokenDto
+{
+    public required string Token { get; init; }
+
+    public DateTimeOffset ExpiresAt { get; init; }
+
+    public required string Provider { get; init; }
+
+    public required UserDto User { get; init; }
+}
+
 public record UserDto
 {
     public Guid Id { get; init; }

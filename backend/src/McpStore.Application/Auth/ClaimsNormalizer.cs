@@ -47,16 +47,19 @@ public static class ClaimsNormalizer
         }
 
         var admin = new HashSet<string>(options.AdminRoles, StringComparer.OrdinalIgnoreCase);
+        var adminUsers = new HashSet<string>(options.AdminUsers.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()), StringComparer.OrdinalIgnoreCase);
+        var username = First(options.UsernameClaim, "upn", "unique_name", "email", "name") ?? subject;
+        var email = First(options.EmailClaim, "upn");
         return new IdentityPrincipal
         {
             Issuer = First("iss") ?? fallbackIssuer,
             Subject = subject,
-            Username = First(options.UsernameClaim, "upn", "unique_name", "email", "name") ?? subject,
+            Username = username,
             DisplayName = First(options.NameClaim, "given_name"),
-            Email = First(options.EmailClaim, "upn"),
+            Email = email,
             Roles = roles,
             Scopes = scopes,
-            IsAdmin = roles.Any(admin.Contains),
+            IsAdmin = roles.Any(admin.Contains) || adminUsers.Contains(username) || (email is not null && adminUsers.Contains(email)),
             ClientId = First("client_id", "azp", "appid"),
             TokenKind = tokenKind,
         };

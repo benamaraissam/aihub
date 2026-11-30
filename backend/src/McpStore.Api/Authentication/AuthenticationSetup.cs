@@ -1,11 +1,13 @@
 using System.Security.Claims;
 using McpStore.Api.DevIdp;
+using McpStore.Application.Abstractions;
 using McpStore.Application.Auth;
 using McpStore.Application.Interfaces;
 using McpStore.Application.Options;
 using McpStore.Domain.Entities;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -27,6 +29,8 @@ public static class AuthenticationSetup
         services.AddHttpClient("oidc", c => c.Timeout = TimeSpan.FromSeconds(10));
         services.AddSingleton<AuthProviderRegistry>();
         services.AddSingleton<IOidcMetadataProvider, OidcMetadataProvider>();
+        services.AddSingleton<StoreSessionTokens>();
+        services.AddSingleton<ProviderTokenValidator>();
         services.AddHttpContextAccessor();
         services.AddScoped<Application.Abstractions.ICurrentUser, HttpCurrentUser>();
         if (providers.Any(p => p.IsDev))
@@ -56,12 +60,23 @@ public static class AuthenticationSetup
                         return registry.All.Any(p => p.UserInfoFallback) ? AuthSchemes.Opaque : registry.Primary.Scheme;
                     }
 
-                    // Route the JWT to the provider that issued it; signature, issuer and audience are validated there.
-                    return (registry.ForIssuer(UnvalidatedIssuer(token)) ?? registry.Primary).Scheme;
+                    // Route the JWT to whoever issued it (the store's session issuer or a provider); signature, issuer and
+                    // audience are validated by that scheme.
+                    var issuer = UnvalidatedIssuer(token);
+                    if (issuer is not null && issuer == context.RequestServices.GetRequiredService<StoreSessionTokens>().Issuer)
+                    {
+                        return AuthSchemes.Session;
+                    }
+
+                    return (registry.ForIssuer(issuer) ?? registry.Primary).Scheme;
                 };
             })
             .AddScheme<AuthenticationSchemeOptions, PatAuthenticationHandler>(AuthSchemes.Pat, _ => { })
             .AddScheme<AuthenticationSchemeOptions, OpaqueTokenAuthenticationHandler>(AuthSchemes.Opaque, _ => { });
+
+        builder.AddJwtBearer(AuthSchemes.Session, _ => { });
+        services.AddOptions<JwtBearerOptions>(AuthSchemes.Session)
+            .Configure<StoreSessionTokens, IOptions<AuthOptions>>((o, sessions, options) => ConfigureSessionBearer(o, sessions, options.Value));
 
         foreach (var provider in providers)
         {
@@ -96,6 +111,66 @@ public static class AuthenticationSetup
             // Includes SecurityTokenMalformedException: fall back to the primary provider, which rejects it.
             return null;
         }
+    }
+
+    /// <summary>Store session tokens: signed by <see cref="StoreSessionTokens"/>; the user is loaded by id (no provisioning).</summary>
+    private static void ConfigureSessionBearer(JwtBearerOptions o, StoreSessionTokens sessions, AuthOptions auth)
+    {
+        o.MapInboundClaims = false;
+        o.RequireHttpsMetadata = false;
+        o.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidIssuer = sessions.Issuer,
+            ValidAudience = StoreSessionTokens.Audience,
+            IssuerSigningKey = sessions.SigningKey,
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            RequireExpirationTime = true,
+            ClockSkew = TimeSpan.FromSeconds(auth.ClockSkewSeconds),
+            NameClaimType = "preferred_username",
+            RoleClaimType = StoreClaims.Role,
+        };
+        o.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var claims = context.Principal!.Claims.ToList();
+                if (!Guid.TryParse(claims.FirstOrDefault(c => c.Type == "sub")?.Value, out var userId))
+                {
+                    context.Fail("Session token has no store user");
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<IStoreDbContext>();
+                var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, context.HttpContext.RequestAborted);
+                if (user is null)
+                {
+                    context.Fail("Session user no longer exists");
+                    return;
+                }
+
+                var principal = new IdentityPrincipal
+                {
+                    Issuer = user.Issuer,
+                    Subject = user.Subject,
+                    Username = user.Username,
+                    DisplayName = user.DisplayName,
+                    Email = user.Email,
+                    Roles = claims.Where(c => c.Type == "roles").Select(c => c.Value).Distinct(StringComparer.Ordinal).ToList(),
+                    IsAdmin = user.IsAdmin,
+                    ClientId = claims.FirstOrDefault(c => c.Type == "provider")?.Value,
+                    TokenKind = TokenKinds.Session,
+                };
+                context.Principal = new ClaimsPrincipal(PrincipalFactory.StoreIdentity(user, principal, AuthSchemes.Session));
+            },
+            OnChallenge = async context =>
+            {
+                context.HandleResponse();
+                await AuthChallenge.WriteUnauthorizedAsync(context.HttpContext, Describe(context.AuthenticateFailure) ?? "Session expired");
+            },
+            OnForbidden = context => AuthChallenge.WriteForbiddenAsync(context.HttpContext),
+        };
     }
 
     private static void ConfigureJwtBearer(JwtBearerOptions o, AuthProvider provider, AuthOptions auth, IServiceProvider services)

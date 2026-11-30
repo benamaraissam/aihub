@@ -21,7 +21,7 @@ public sealed record IdentityPrincipal
 
     public string? ClientId { get; init; }
 
-    /// <summary><c>jwt</c>, <c>opaque</c> or <c>pat</c>.</summary>
+    /// <summary><c>jwt</c>, <c>opaque</c>, <c>pat</c> or <c>session</c>.</summary>
     public string TokenKind { get; init; } = TokenKinds.Jwt;
 }
 
@@ -31,6 +31,9 @@ public static class TokenKinds
     public const string Jwt = "jwt";
     public const string Opaque = "opaque";
     public const string Pat = "pat";
+
+    /// <summary>Store session token issued by <c>POST /api/auth/{provider}/token</c> (Agentic-style exchange).</summary>
+    public const string Session = "session";
 }
 
 /// <summary>Claim types the store adds to authenticated principals.</summary>
