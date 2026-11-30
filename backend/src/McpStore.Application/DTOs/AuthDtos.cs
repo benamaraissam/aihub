@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace McpStore.Application.DTOs;
 
-/// <summary>Everything the SPA needs to start Authorization Code + PKCE against the configured provider.</summary>
+/// <summary>Everything the SPA needs to start Authorization Code + PKCE against the configured providers.</summary>
 public sealed record AuthConfigDto
 {
     public required string Mode { get; init; }
@@ -20,6 +20,29 @@ public sealed record AuthConfigDto
     public string? TokenEndpoint { get; init; }
 
     public string? EndSessionEndpoint { get; init; }
+
+    /// <summary>Enabled sign-in providers, in button order (the first one is described by the fields above).</summary>
+    public IReadOnlyList<AuthProviderDto> Providers { get; init; } = [];
+}
+
+/// <summary>A sign-in provider the SPA can start Authorization Code + PKCE against.</summary>
+public sealed record AuthProviderDto
+{
+    /// <summary>Stable id, also the SPA's OIDC config id (e.g. <c>azuread</c>, <c>duende</c>, <c>dev</c>).</summary>
+    public required string Name { get; init; }
+
+    /// <summary><c>azuread</c>, <c>duende</c>, <c>keycloak</c>, <c>oidc</c> or <c>dev</c>.</summary>
+    public required string Type { get; init; }
+
+    public required string DisplayName { get; init; }
+
+    public required string Issuer { get; init; }
+
+    public required string ClientId { get; init; }
+
+    public required string Scopes { get; init; }
+
+    public string? Audience { get; init; }
 }
 
 public record UserDto

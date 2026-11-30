@@ -80,9 +80,10 @@ Every setting can be given in `appsettings.json` or as an environment variable (
 | `Database__Provider` | `Sqlite` | `Sqlite` or `Postgres` |
 | `Database__MigrateOnStartup` | `true` | Apply EF Core migrations at start-up (`--migrate-only` runs them and exits) |
 | `ConnectionStrings__Store` | `Data Source={DataDirectory}/mcp-store.db` | Database connection string |
-| `Auth__Mode` | `Dev` | `Dev` (built-in issuer) or `Oidc` — see [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md) |
-| `Auth__Authority`, `Auth__Audience`, `Auth__ClientId`, `Auth__Scopes` | | OIDC provider settings |
-| `Auth__RolesClaim`, `Auth__AdminRoles__0` | `roles`, `admin` … | Admin role mapping |
+| `Auth__Providers__AzureAd__Enabled`, `__TenantId`, `__ClientId` | `false` | "Continue with Microsoft" (Entra ID) — see [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md) |
+| `Auth__Providers__Duende__Enabled`, `__Authority`, `__ClientId` | `false`, `https://localhost:5001`, `spa` | "Continue with Duende IdentityServer" |
+| `Auth__Providers__Dev__Enabled` | `true` | Built-in development issuer (local only — disable in production) |
+| `Auth__AdminRoles__0` | `admin`, `mcp-store-admin`, `MCPStore.Admin` | Role values granting administration |
 | `Cors__AllowedOrigins__0` | `http://127.0.0.1:4200` | Allowed browser origins |
 | `RateLimiting__PermitPerMinute` | `600` | Requests per minute per IP |
 | `Gateway__IdleTimeout` | `00:30:00` | Stop idle hosted servers after this delay |
@@ -90,18 +91,24 @@ Every setting can be given in `appsettings.json` or as an environment variable (
 | `Serilog__MinimumLevel__Default` | `Information` | Log level |
 
 Docker Compose additionally reads `POSTGRES_PASSWORD`, `STORE_PUBLIC_URL`, `STORE_FRONTEND_URL`,
-`STORE_SEED_DEMO_DATA`, `AUTH_MODE`, `AUTH_AUTHORITY`, `AUTH_AUDIENCE`, `AUTH_CLIENT_ID`, `AUTH_SCOPES`.
+`STORE_SEED_DEMO_DATA`, `AUTH_DEV_ENABLED`, `AZURE_AD_ENABLED`, `AZURE_AD_TENANT_ID`, `AZURE_AD_CLIENT_ID`,
+`AZURE_AD_AUDIENCE`, `AZURE_AD_SCOPES`, `DUENDE_ENABLED`, `DUENDE_AUTHORITY`, `DUENDE_CLIENT_ID`, `DUENDE_AUDIENCE`,
+`DUENDE_SCOPES`.
 
-### Identity provider recipes (summary)
+### Sign-in providers (summary)
 
-| Provider | `Auth__Authority` | `Auth__Audience` | `Auth__Scopes` |
-| --- | --- | --- | --- |
-| Microsoft Entra ID | `https://login.microsoftonline.com/<tenant>/v2.0` | `api://mcp-store` | `openid profile email offline_access api://mcp-store/access_as_user` |
-| Duende IdentityServer | `https://<identity-host>` | `mcp-store` | `openid profile email offline_access mcp-store` |
-| Keycloak | `https://<keycloak>/realms/<realm>` | `mcp-store-web` | `openid profile email offline_access mcp-store` |
+The sign-in page shows one **"Continue with …"** button per enabled provider (Agentic style); the SPA runs
+Authorization Code + PKCE at that provider and the API validates its tokens directly — no password is ever
+typed into the store. Several providers can be enabled at once.
 
-All need `Auth__Mode=Oidc` and `Auth__ClientId=<public SPA client>` with redirect URI
-`{FrontendUrl}/auth/callback`. Full steps in [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md).
+| Provider (`Auth:Providers:<name>`) | Key settings | Default scopes |
+| --- | --- | --- |
+| `AzureAd` (Microsoft Entra ID) | `TenantId`, `ClientId`, `Audience=api://mcp-store` | `openid profile email offline_access api://mcp-store/access_as_user` |
+| `Duende` (Duende IdentityServer / TheIdServer) | `Authority`, `ClientId`, `Audience` | `openid profile email offline_access theidservertokenapi` |
+| any name with `Type=Keycloak` / `Oidc` | `Authority`, `ClientId`, `Audience` | `openid profile email` |
+
+Register the redirect URI `{FrontendUrl}/auth/callback` at each provider. Full steps in
+[AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md).
 
 ## Connecting MCP clients
 
@@ -210,7 +217,8 @@ docker-compose.yml, .github/workflows/ci.yml
 
 ## Production checklist
 
-- `Auth__Mode=Oidc` with your provider; HTTPS everywhere (`Store__PublicUrl`, `Store__FrontendUrl`).
+- Enable your provider(s) (`Auth__Providers__AzureAd__*` / `Auth__Providers__Duende__*`) and set
+  `Auth__Providers__Dev__Enabled=false`; HTTPS everywhere (`Store__PublicUrl`, `Store__FrontendUrl`).
 - PostgreSQL; run migrations as a job (`dotnet McpStore.Api.dll --migrate-only`) with
   `Database__MigrateOnStartup=false` when running several instances.
 - Data Protection keys are stored in the database (table `DataProtectionKeys`) so every instance can

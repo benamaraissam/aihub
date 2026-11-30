@@ -49,7 +49,8 @@ dotnet ef migrations add <Name> -p src/McpStore.Infrastructure -s src/McpStore.A
 
 ## Guardrails
 
-- The dev IdP (`Auth:Mode=Dev`) is for local work and tests only.
+- The dev IdP (`Auth:Providers:Dev`) is for local work and tests only; production signs in through Entra /
+  Duende / OIDC providers (`Auth:Providers:*`), never a store password.
 - Marketplace output must stay remote-only: MCP plugins of `type: "http"`/`"sse"` and skill plugins; never
   emit `command`-based MCP servers.
 - The gateway runs third-party packages: keep it admin-only and keep the minimal environment policy.

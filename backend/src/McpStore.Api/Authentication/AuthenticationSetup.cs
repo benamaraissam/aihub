@@ -7,40 +7,43 @@ using McpStore.Domain.Entities;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace McpStore.Api.Authentication;
 
-/// <summary>Wires provider-agnostic OAuth 2.0 / OIDC bearer authentication, personal access tokens and authorization policies.</summary>
+/// <summary>Wires multi-provider OAuth 2.0 / OIDC bearer authentication (one JwtBearer scheme per provider, picked by issuer), personal access tokens and authorization policies.</summary>
 public static class AuthenticationSetup
 {
     public static IServiceCollection AddStoreAuthentication(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var auth = configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
-        if (auth.Mode == AuthMode.Oidc && string.IsNullOrWhiteSpace(auth.Authority))
-        {
-            throw new InvalidOperationException("Auth:Authority is required when Auth:Mode is Oidc");
-        }
+        var store = configuration.GetSection(StoreOptions.SectionName).Get<StoreOptions>() ?? new StoreOptions();
+
+        // Fails fast on an incomplete provider (missing authority / client id).
+        var providers = auth.ResolveProviders(store);
 
         services.AddHttpClient("oidc", c => c.Timeout = TimeSpan.FromSeconds(10));
+        services.AddSingleton<AuthProviderRegistry>();
         services.AddSingleton<IOidcMetadataProvider, OidcMetadataProvider>();
         services.AddHttpContextAccessor();
         services.AddScoped<Application.Abstractions.ICurrentUser, HttpCurrentUser>();
-        if (auth.Mode == AuthMode.Dev)
+        if (providers.Any(p => p.IsDev))
         {
             services.AddSingleton<DevIdentityProvider>();
         }
 
-        services.AddAuthentication(AuthSchemes.Store)
+        var builder = services.AddAuthentication(AuthSchemes.Store)
             .AddPolicyScheme(AuthSchemes.Store, "Bearer (JWT, opaque or personal access token)", o =>
             {
                 o.ForwardDefaultSelector = context =>
                 {
+                    var registry = context.RequestServices.GetRequiredService<AuthProviderRegistry>();
                     var token = BearerToken.From(context.Request);
                     if (token is null)
                     {
-                        return AuthSchemes.Jwt;
+                        return registry.Primary.Scheme;
                     }
 
                     if (token.StartsWith(ApiTokenEntity.Prefix, StringComparison.Ordinal))
@@ -48,16 +51,26 @@ public static class AuthenticationSetup
                         return AuthSchemes.Pat;
                     }
 
-                    var isJwt = token.Count(c => c == '.') == 2;
-                    return !isJwt && auth.Mode == AuthMode.Oidc && auth.UserInfoFallback ? AuthSchemes.Opaque : AuthSchemes.Jwt;
+                    if (token.Count(c => c == '.') != 2)
+                    {
+                        return registry.All.Any(p => p.UserInfoFallback) ? AuthSchemes.Opaque : registry.Primary.Scheme;
+                    }
+
+                    // Route the JWT to the provider that issued it; signature, issuer and audience are validated there.
+                    return (registry.ForIssuer(UnvalidatedIssuer(token)) ?? registry.Primary).Scheme;
                 };
             })
-            .AddJwtBearer(AuthSchemes.Jwt, _ => { })
             .AddScheme<AuthenticationSchemeOptions, PatAuthenticationHandler>(AuthSchemes.Pat, _ => { })
             .AddScheme<AuthenticationSchemeOptions, OpaqueTokenAuthenticationHandler>(AuthSchemes.Opaque, _ => { });
 
-        services.AddOptions<JwtBearerOptions>(AuthSchemes.Jwt)
-            .Configure<IOptions<AuthOptions>, IOptions<StoreOptions>, IServiceProvider>(ConfigureJwtBearer);
+        foreach (var provider in providers)
+        {
+            var name = provider.Name;
+            builder.AddJwtBearer(provider.Scheme, _ => { });
+            services.AddOptions<JwtBearerOptions>(provider.Scheme)
+                .Configure<AuthProviderRegistry, IOptions<AuthOptions>, IServiceProvider>((o, registry, options, sp) =>
+                    ConfigureJwtBearer(o, registry.Find(name) ?? throw new InvalidOperationException($"Unknown auth provider '{name}'"), options.Value, sp));
+        }
 
         services.AddAuthorizationBuilder()
             .SetDefaultPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder(AuthSchemes.Store)
@@ -71,19 +84,29 @@ public static class AuthenticationSetup
         return services;
     }
 
-    private static void ConfigureJwtBearer(JwtBearerOptions o, IOptions<AuthOptions> authOptions, IOptions<StoreOptions> storeOptions, IServiceProvider services)
+    /// <summary>The <c>iss</c> of a JWT, read without validation (only used to pick the validating scheme).</summary>
+    private static string? UnvalidatedIssuer(string token)
     {
-        var auth = authOptions.Value;
-        var store = storeOptions.Value;
-        var issuer = auth.EffectiveIssuer(store);
-        var audience = auth.EffectiveAudience;
+        try
+        {
+            return new JsonWebTokenHandler().ReadJsonWebToken(token).Issuer;
+        }
+        catch (ArgumentException)
+        {
+            // Includes SecurityTokenMalformedException: fall back to the primary provider, which rejects it.
+            return null;
+        }
+    }
+
+    private static void ConfigureJwtBearer(JwtBearerOptions o, AuthProvider provider, AuthOptions auth, IServiceProvider services)
+    {
         o.MapInboundClaims = false;
         o.TokenValidationParameters = new TokenValidationParameters
         {
-            ValidIssuers = new[] { issuer }.Concat(auth.AcceptedIssuers.Select(i => i.TrimEnd('/'))).Concat(auth.AcceptedIssuers).Distinct().ToList(),
+            ValidIssuers = provider.ValidIssuers.ToList(),
             ValidateIssuer = true,
-            ValidateAudience = !string.IsNullOrEmpty(audience),
-            ValidAudience = audience,
+            ValidateAudience = !string.IsNullOrEmpty(provider.Audience),
+            ValidAudience = provider.Audience,
             ValidateLifetime = true,
             RequireExpirationTime = true,
             ClockSkew = TimeSpan.FromSeconds(auth.ClockSkewSeconds),
@@ -91,7 +114,7 @@ public static class AuthenticationSetup
             RoleClaimType = StoreClaims.Role,
         };
 
-        if (auth.Mode == AuthMode.Dev)
+        if (provider.IsDev)
         {
             // In-process issuer: validate with its key directly (no discovery round trip).
             var idp = services.GetRequiredService<DevIdentityProvider>();
@@ -100,9 +123,9 @@ public static class AuthenticationSetup
         }
         else
         {
-            o.Authority = issuer;
-            o.MetadataAddress = auth.MetadataAddress ?? $"{issuer}/.well-known/openid-configuration";
-            o.RequireHttpsMetadata = auth.RequireHttpsMetadata;
+            o.Authority = provider.Issuer;
+            o.MetadataAddress = provider.DiscoveryUrl;
+            o.RequireHttpsMetadata = provider.RequireHttpsMetadata;
             // JWKS are cached and refreshed automatically when an unknown 'kid' shows up.
             o.RefreshOnIssuerKeyNotFound = true;
         }
@@ -111,7 +134,7 @@ public static class AuthenticationSetup
         {
             OnTokenValidated = async context =>
             {
-                var principal = ClaimsNormalizer.Normalize(context.Principal!.Claims, auth, issuer, TokenKinds.Jwt);
+                var principal = ClaimsNormalizer.Normalize(context.Principal!.Claims, auth, provider.Issuer, TokenKinds.Jwt, provider.RolesClaim);
                 var provisioning = context.HttpContext.RequestServices.GetRequiredService<IUserProvisioningService>();
                 var aborted = context.HttpContext.RequestAborted;
                 try

@@ -36,7 +36,7 @@ export class AppSidebarComponent {
 
   /** Labels are shown when expanded, or when the mobile drawer is open. */
   protected readonly expanded = computed(() => !this.isCollapsed() || this.mobileOpen());
-  protected readonly isDevIdp = computed(() => this.auth.config()?.mode === 'dev');
+  protected readonly isDevIdp = this.auth.devSignInEnabled;
   protected readonly userInitials = computed(() => initials(this.auth.displayName()));
 
   protected readonly sections = computed<NavSection[]>(() => {

@@ -10,7 +10,8 @@ namespace McpStore.Application.Auth;
 /// </summary>
 public static class ClaimsNormalizer
 {
-    public static IdentityPrincipal Normalize(IEnumerable<Claim> claims, AuthOptions options, string fallbackIssuer, string tokenKind)
+    /// <summary>Builds the provider-neutral identity; <paramref name="rolesClaim"/> overrides <see cref="AuthOptions.RolesClaim"/> per provider.</summary>
+    public static IdentityPrincipal Normalize(IEnumerable<Claim> claims, AuthOptions options, string fallbackIssuer, string tokenKind, string? rolesClaim = null)
     {
         ArgumentNullException.ThrowIfNull(claims);
         ArgumentNullException.ThrowIfNull(options);
@@ -23,7 +24,7 @@ public static class ClaimsNormalizer
         var subject = First("sub", ClaimTypes.NameIdentifier, "oid")
             ?? throw new InvalidOperationException("Token has no 'sub' claim");
 
-        var roles = Values(list, options.RolesClaim);
+        var roles = Values(list, rolesClaim ?? options.RolesClaim);
         if (roles.Count == 0)
         {
             roles = KeycloakRealmRoles(list);

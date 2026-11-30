@@ -3,7 +3,8 @@
 #   UI   http://127.0.0.1:4200   (dev IdP accounts: admin/admin, alice/alice, bob/bob)
 #   API  http://127.0.0.1:5080   (/docs, /mcp, /gateway/<slug>/mcp, /marketplace.git, /v0/servers)
 # Bound to 127.0.0.1 on purpose. Override STORE_PUBLIC_URL / STORE_FRONTEND_URL when exposing it elsewhere,
-# and switch AUTH_MODE to Oidc with a real provider (see AUTHENTICATION_SETUP.md) before going to production.
+# and enable a real sign-in provider (AZURE_AD_* or DUENDE_*) with AUTH_DEV_ENABLED=false before going to production
+# (see AUTHENTICATION_SETUP.md).
 name: mcp-store
 
 services:
@@ -37,11 +38,17 @@ services:
       Store__FrontendUrl: ${STORE_FRONTEND_URL:-http://127.0.0.1:4200}
       Store__SeedDemoData: ${STORE_SEED_DEMO_DATA:-true}
       Cors__AllowedOrigins__0: ${STORE_FRONTEND_URL:-http://127.0.0.1:4200}
-      Auth__Mode: ${AUTH_MODE:-Dev}
-      Auth__Authority: ${AUTH_AUTHORITY:-}
-      Auth__Audience: ${AUTH_AUDIENCE:-}
-      Auth__ClientId: ${AUTH_CLIENT_ID:-mcp-store-web}
-      Auth__Scopes: ${AUTH_SCOPES:-openid profile email offline_access}
+      Auth__Providers__Dev__Enabled: ${AUTH_DEV_ENABLED:-true}
+      Auth__Providers__AzureAd__Enabled: ${AZURE_AD_ENABLED:-false}
+      Auth__Providers__AzureAd__TenantId: ${AZURE_AD_TENANT_ID:-}
+      Auth__Providers__AzureAd__ClientId: ${AZURE_AD_CLIENT_ID:-}
+      Auth__Providers__AzureAd__Audience: ${AZURE_AD_AUDIENCE:-api://mcp-store}
+      Auth__Providers__AzureAd__Scopes: ${AZURE_AD_SCOPES:-openid profile email offline_access api://mcp-store/access_as_user}
+      Auth__Providers__Duende__Enabled: ${DUENDE_ENABLED:-false}
+      Auth__Providers__Duende__Authority: ${DUENDE_AUTHORITY:-https://localhost:5001}
+      Auth__Providers__Duende__ClientId: ${DUENDE_CLIENT_ID:-spa}
+      Auth__Providers__Duende__Audience: ${DUENDE_AUDIENCE:-}
+      Auth__Providers__Duende__Scopes: ${DUENDE_SCOPES:-openid profile email offline_access theidservertokenapi}
     volumes:
       - api-data:/data
     ports:

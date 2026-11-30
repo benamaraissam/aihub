@@ -103,10 +103,11 @@ if (args.Contains("--migrate-only"))
     return;
 }
 
-var authMode = app.Services.GetRequiredService<IOptions<AuthOptions>>().Value.Mode;
-if (authMode == AuthMode.Dev)
+var authProviders = app.Services.GetRequiredService<AuthProviderRegistry>();
+var devIdpEnabled = authProviders.Dev is not null;
+if (devIdpEnabled)
 {
-    app.Logger.LogWarning("Auth:Mode=Dev: the built-in development identity provider is enabled at /dev-idp. Never use it in production.");
+    app.Logger.LogWarning("The built-in development identity provider is enabled at /dev-idp. Never use it in production.");
 }
 
 // ---- Pipeline ------------------------------------------------------------------------------
@@ -130,19 +131,20 @@ app.MapOpenApi();
 app.MapScalarApiReference("/docs", o => o.WithTitle("MCP Store API"));
 app.MapHealthChecks("/health/ready");
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).ExcludeFromDescription();
-app.MapGet("/api/health", (IOptions<AuthOptions> auth, IOptions<StoreOptions> store) => Results.Ok(new
+app.MapGet("/api/health", (AuthProviderRegistry providers) => Results.Ok(new
 {
     status = "ok",
-    auth_mode = auth.Value.Mode == AuthMode.Dev ? "dev" : "oidc",
-    issuer = auth.Value.EffectiveIssuer(store.Value),
+    auth_mode = providers.Primary.IsDev ? "dev" : "oidc",
+    issuer = providers.Primary.Issuer,
+    auth_providers = providers.All.Select(p => p.Name).ToArray(),
 })).WithTags("meta");
 
 var controllers = app.MapControllers();
 app.MapMcp("/mcp").RequireAuthorization().WithTags("mcp");
 app.MapMcp("/gateway/{slug}/mcp").RequireAuthorization().WithMetadata(new GatewayProxy.EndpointMarker()).WithTags("gateway");
-if (authMode != AuthMode.Dev)
+if (!devIdpEnabled)
 {
-    // The dev IdP controller is part of the assembly; hide it outside dev mode.
+    // The dev IdP controller is part of the assembly; hide it unless the dev provider is enabled.
     app.Use(async (context, next) =>
     {
         if (context.Request.Path.StartsWithSegments("/dev-idp", StringComparison.OrdinalIgnoreCase))

@@ -9,6 +9,8 @@ test('sign in through the dev IdP, browse servers and read the install URL', asy
 
   // Sign in as admin/admin through the development identity provider (Authorization Code + PKCE).
   await page.getByRole('button', { name: 'Sign in' }).first().click();
+  await expect(page).toHaveURL(/\/sign-in/);
+  await page.getByTestId('sign-in-dev').click();
   await page.waitForURL(/\/dev-idp\//);
   await page.locator('input[name="username"]').fill('admin');
   await page.locator('input[name="password"]').fill('admin');

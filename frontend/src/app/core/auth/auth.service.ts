@@ -4,13 +4,14 @@ import { EventTypes, OidcSecurityService, PublicEventsService } from 'angular-au
 import { filter, firstValueFrom } from 'rxjs';
 import { ApiError } from '../api/api-error';
 import { ApiService } from '../api/api.service';
-import { Me } from '../api/models';
+import { AuthProvider, Me } from '../api/models';
 import { AuthStore } from './auth.store';
-import { CALLBACK_PATH } from './oidc-config.loader';
+import { CALLBACK_PATH, providersOf } from './oidc-config.loader';
 
 const RETURN_KEY = 'mcp-store:returnTo';
+const PROVIDER_KEY = 'mcp-store:auth-provider';
 
-/** Session facade: OIDC Authorization Code + PKCE, current user (`/api/auth/me`), sign in/out. */
+/** Session facade: OIDC Authorization Code + PKCE against one of several providers, current user (`/api/auth/me`), sign in/out. */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly oidc = inject(OidcSecurityService);
@@ -20,6 +21,16 @@ export class AuthService {
   private readonly router = inject(Router);
 
   readonly config = this.store.config.asReadonly();
+  /** Enabled sign-in providers, in button order. */
+  readonly providers = computed(() => providersOf(this.store.config()));
+  /** Provider of the current (or last) session; its OIDC config id is used for tokens, renewal and logout. */
+  readonly activeProvider = computed<AuthProvider | null>(() => {
+    const providers = this.providers();
+    const name = this.providerName();
+    return providers.find((p) => p.name === name) ?? providers[0] ?? null;
+  });
+  /** The local development issuer is offered (never in production). */
+  readonly devSignInEnabled = computed(() => this.providers().some((p) => p.type === 'dev'));
   readonly isAuthenticated = signal(false);
   /** True until the initial `checkAuth` (including a callback code exchange) completed. */
   readonly isLoading = signal(true);
@@ -34,11 +45,16 @@ export class AuthService {
   readonly callbackError = signal<string | null>(null);
 
   private mePromise: Promise<Me | null> | null = null;
+  private readonly providerName = signal<string | null>(readStorage(localStorage, PROVIDER_KEY));
+
+  private get configId(): string | undefined {
+    return this.activeProvider()?.name;
+  }
 
   /** Runs once at startup (after the auth config is loaded): processes a pending callback and restores the session. */
   async init(): Promise<void> {
     try {
-      const result = await firstValueFrom(this.oidc.checkAuth());
+      const result = await firstValueFrom(this.oidc.checkAuth(undefined, this.configId));
       if (!result.isAuthenticated && result.errorMessage && window.location.pathname === CALLBACK_PATH) {
         this.callbackError.set(result.errorMessage);
       }
@@ -60,15 +76,26 @@ export class AuthService {
       .subscribe(() => void this.refreshFromOidc());
   }
 
-  /** Starts the Authorization Code + PKCE redirect; `returnTo` is restored after the callback. */
+  /** Opens the sign-in page (provider choice); `returnTo` is restored after the callback. */
   signIn(returnTo?: string): void {
-    const target = returnTo ?? this.router.url ?? '/';
-    try {
-      sessionStorage.setItem(RETURN_KEY, target.startsWith(CALLBACK_PATH) ? '/' : target);
-    } catch {
-      /* storage unavailable */
+    const target = safeReturnTo(returnTo ?? this.router.url ?? '/');
+    void this.router.navigate(['/sign-in'], { queryParams: target === '/' ? {} : { returnTo: target } });
+  }
+
+  /**
+   * Starts the Authorization Code + PKCE redirect at the given provider. Rejects (instead of failing silently inside
+   * the OIDC library) when the provider's discovery document cannot be loaded.
+   */
+  async signInWith(provider: string, returnTo = '/'): Promise<void> {
+    const target = this.providers().find((p) => p.name === provider);
+    if (!target) {
+      throw new Error(`Unknown sign-in provider "${provider}".`);
     }
-    this.oidc.authorize();
+    await assertReachable(target);
+    writeStorage(sessionStorage, RETURN_KEY, safeReturnTo(returnTo));
+    writeStorage(localStorage, PROVIDER_KEY, provider);
+    this.providerName.set(provider);
+    this.oidc.authorize(provider);
   }
 
   /** Where to go after a successful callback. */
@@ -85,9 +112,9 @@ export class AuthService {
   /** RP-initiated logout at the provider; falls back to a local logout. */
   async signOut(): Promise<void> {
     try {
-      await firstValueFrom(this.oidc.logoff(), { defaultValue: null });
+      await firstValueFrom(this.oidc.logoff(this.configId), { defaultValue: null });
     } catch {
-      this.oidc.logoffLocal();
+      this.oidc.logoffLocal(this.configId);
     }
     await this.sync(false);
     if (window.location.pathname !== '/') {
@@ -107,12 +134,12 @@ export class AuthService {
   }
 
   private async refreshFromOidc(): Promise<void> {
-    const authenticated = await firstValueFrom(this.oidc.isAuthenticated(), { defaultValue: false });
+    const authenticated = await firstValueFrom(this.oidc.isAuthenticated(this.configId), { defaultValue: false });
     await this.sync(authenticated);
   }
 
   private async sync(authenticated: boolean): Promise<void> {
-    const token = authenticated ? await firstValueFrom(this.oidc.getAccessToken(), { defaultValue: '' }) : '';
+    const token = authenticated ? await firstValueFrom(this.oidc.getAccessToken(this.configId), { defaultValue: '' }) : '';
     const previous = this.store.accessToken();
     this.store.accessToken.set(token || null);
     this.isAuthenticated.set(!!token);
@@ -134,7 +161,7 @@ export class AuthService {
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) {
           // The API rejected the stored token (revoked, key rotated, issuer changed): drop the stale session.
-          this.oidc.logoffLocal();
+          this.oidc.logoffLocal(this.configId);
           this.store.accessToken.set(null);
           this.isAuthenticated.set(false);
         }
@@ -146,5 +173,38 @@ export class AuthService {
       }
     })();
     return this.mePromise;
+  }
+}
+
+async function assertReachable(provider: AuthProvider): Promise<void> {
+  const url = `${provider.issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`;
+  let ok = false;
+  try {
+    ok = (await fetch(url, { cache: 'no-store' })).ok;
+  } catch {
+    ok = false;
+  }
+  if (!ok) {
+    throw new Error(`Could not reach ${provider.display_name} at ${provider.issuer}. Check that it is running and configured for this store.`);
+  }
+}
+
+function safeReturnTo(value: string): string {
+  return value.startsWith('/') && !value.startsWith('//') && !value.startsWith(CALLBACK_PATH) && !value.startsWith('/sign-in') ? value : '/';
+}
+
+function readStorage(storage: Storage, key: string): string | null {
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(storage: Storage, key: string, value: string): void {
+  try {
+    storage.setItem(key, value);
+  } catch {
+    /* storage unavailable */
   }
 }

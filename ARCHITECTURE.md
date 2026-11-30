@@ -87,14 +87,17 @@ enriched with the store user id / admin flag) → authorization → endpoints`.
 
 | Setting | Meaning |
 | --- | --- |
-| `Auth:Mode` | `Dev` (embedded issuer at `{PublicUrl}/dev-idp`) or `Oidc` |
-| `Auth:Authority` | issuer URL (discovery at `/.well-known/openid-configuration`) |
-| `Auth:MetadataAddress` | optional discovery override |
-| `Auth:Audience` | expected `aud` (`api://…` for Entra, ApiResource for Duende) |
-| `Auth:ClientId`, `Auth:Scopes` | public SPA client served by `/api/auth/config` |
-| `Auth:RolesClaim`, `Auth:AdminRoles` | role claim name and values granting administration |
-| `Auth:AcceptedIssuers` | extra valid issuers (Entra v1 `https://sts.windows.net/<tid>/`) |
-| `Auth:UserInfoFallback` | accept opaque reference tokens by calling `userinfo` |
+| `Auth:Providers:<name>` | sign-in providers (`Type` = `AzureAd`, `Duende`, `Keycloak`, `Oidc`, `Dev`), each with `Enabled`, `DisplayName`, `Order`, `Authority` (or `TenantId` for Entra), `MetadataAddress`, `Audience`, `ClientId`, `Scopes`, `RolesClaim`, `AcceptedIssuers`, `UserInfoFallback`, `RequireHttpsMetadata` |
+| `Auth:AdminRoles` | role values granting administration (all providers) |
+| `Auth:Mode` + top-level `Authority`/`ClientId`/… | legacy single provider: `Oidc` adds it as provider `oidc` and drops the dev issuer |
+
+`AuthOptions.ResolveProviders` applies the per-type defaults (Entra authority from the tenant, Entra v1 issuer
+accepted, `role` claim for Duende, …) and fails start-up on an incomplete provider. Each provider gets its own
+JwtBearer scheme (`Jwt.<name>`); the `Store` policy scheme reads the token's `iss` (unvalidated) to pick the
+scheme, which then validates signature, issuer, audience and lifetime. Opaque tokens are tried against the
+`userinfo` endpoint of each provider allowing it. `/api/auth/config` lists the providers (the SPA builds one
+`angular-auth-oidc-client` config per provider, shared redirect `/auth/callback`), and RFC 9728 metadata lists
+every issuer in `authorization_servers` (the first, by `Order`, is the primary).
 
 JWKS are discovered and cached by `ConfigurationManager` (auto refresh on unknown `kid`). In `Dev` mode
 the API validates against the in-process dev IdP key, so no HTTP round trip is needed (and tests work

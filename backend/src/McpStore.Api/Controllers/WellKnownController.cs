@@ -14,7 +14,7 @@ namespace McpStore.Api.Controllers;
 [ApiController]
 [AllowAnonymous]
 [Tags("well-known")]
-public sealed class WellKnownController(IOptions<StoreOptions> store, IOptions<AuthOptions> auth, IOidcMetadataProvider metadata) : ControllerBase
+public sealed class WellKnownController(IOptions<StoreOptions> store, AuthProviderRegistry providers, IOidcMetadataProvider metadata) : ControllerBase
 {
     /// <summary>Protected resource metadata of <c>/mcp</c> (default document).</summary>
     [HttpGet("/.well-known/oauth-protected-resource")]
@@ -24,22 +24,27 @@ public sealed class WellKnownController(IOptions<StoreOptions> store, IOptions<A
     [HttpGet("/.well-known/oauth-protected-resource/{**path}")]
     public IActionResult ProtectedResourceForPath(string path) => Json(Document(path.Trim('/')));
 
-    /// <summary>Mirror of the authorization server metadata.</summary>
+    /// <summary>Mirror of the primary provider's authorization server metadata.</summary>
     [HttpGet("/.well-known/oauth-authorization-server")]
-    [HttpGet("/.well-known/oauth-authorization-server/dev-idp")]
     [HttpGet("/.well-known/openid-configuration")]
-    [HttpGet("/.well-known/openid-configuration/dev-idp")]
     public async Task<IActionResult> AuthorizationServer(CancellationToken cancellationToken) =>
-        Json(await metadata.GetAsync(cancellationToken));
+        Json(await metadata.GetAsync(providers.Primary, cancellationToken));
+
+    /// <summary>RFC 8414 path-suffixed alias of the development issuer's metadata.</summary>
+    [HttpGet("/.well-known/oauth-authorization-server/dev-idp")]
+    [HttpGet("/.well-known/openid-configuration/dev-idp")]
+    public async Task<IActionResult> DevAuthorizationServer(CancellationToken cancellationToken) =>
+        providers.Dev is { } dev ? Json(await metadata.GetAsync(dev, cancellationToken)) : NotFound();
 
     private JsonObject Document(string path)
     {
         var s = store.Value;
-        var scopes = new JsonArray(auth.Value.EffectiveScopes.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => (JsonNode)x).ToArray());
+        var scopes = new JsonArray(providers.Primary.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => (JsonNode)x).ToArray());
         return new JsonObject
         {
             ["resource"] = $"{s.PublicBase}/{path}",
-            ["authorization_servers"] = new JsonArray(auth.Value.EffectiveIssuer(s)),
+            // Every enabled provider is trusted; MCP clients usually pick the first (the primary).
+            ["authorization_servers"] = new JsonArray(providers.All.Select(p => (JsonNode)p.Issuer).ToArray()),
             ["scopes_supported"] = scopes,
             ["bearer_methods_supported"] = new JsonArray("header"),
             ["resource_name"] = path == "mcp" ? $"{s.AppName} MCP endpoint" : $"{s.AppName} – {path}",

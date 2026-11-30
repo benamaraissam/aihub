@@ -44,7 +44,11 @@ public sealed class DevIdentityProvider
 
     public IReadOnlyList<DevIdpUser> Users { get; }
 
-    public string Issuer => _auth.Value.EffectiveIssuer(_store.Value);
+    public string Issuer => $"{_store.Value.PublicBase}/dev-idp";
+
+    /// <summary>Audience of issued access tokens (the dev provider's <c>Audience</c>, default <c>mcp-store-api</c>).</summary>
+    private string DefaultAudience =>
+        _auth.Value.ResolveProviders(_store.Value).FirstOrDefault(p => p.IsDev)?.Audience ?? AuthOptions.DevAudience;
 
     /// <summary>Verification key used by the API's JwtBearer handler in dev mode (no HTTP round trip).</summary>
     public SecurityKey SigningKey => _key;
@@ -227,7 +231,7 @@ public sealed class DevIdentityProvider
             claims[key] = value;
         }
 
-        var audience = claims.Remove("aud", out var aud) ? aud.ToString() : _auth.Value.EffectiveAudience;
+        var audience = claims.Remove("aud", out var aud) ? aud.ToString() : DefaultAudience;
         return Sign(claims, audience, lifetime ?? TimeSpan.FromSeconds(_options.AccessTokenLifetimeSeconds));
     }
 

@@ -51,14 +51,9 @@ export class HomePage {
   protected readonly categories = rxResource({ stream: () => this.api.categories() });
 
   protected readonly providerLabel = computed(() => {
-    const config = this.auth.config();
-    if (!config) return 'OAuth 2.0 / OIDC';
-    if (config.mode === 'dev') return 'development identity provider';
-    try {
-      return new URL(config.issuer).hostname;
-    } catch {
-      return config.issuer;
-    }
+    const providers = this.auth.providers().filter((p) => p.type !== 'dev');
+    if (providers.length) return `Sign in with ${providers.map((p) => p.display_name).join(' or ')}`;
+    return this.auth.providers().length ? 'Development identity provider' : 'OAuth 2.0 / OIDC';
   });
 
   protected readonly features = [

@@ -65,12 +65,71 @@ public sealed class ClaimsNormalizerTests
     }
 
     [Fact]
-    public void Effective_settings_depend_on_the_mode()
+    public void Dev_provider_is_the_default_and_the_legacy_dev_mode()
     {
         var store = new StoreOptions { PublicUrl = "http://127.0.0.1:5080/" };
-        new AuthOptions { Mode = AuthMode.Dev, Audience = "" }.EffectiveAudience.Should().Be("mcp-store-api");
-        new AuthOptions { Mode = AuthMode.Dev }.EffectiveIssuer(store).Should().Be("http://127.0.0.1:5080/dev-idp");
-        new AuthOptions { Mode = AuthMode.Oidc, Authority = "https://idp/", Audience = " " }.EffectiveAudience.Should().BeNull();
-        new AuthOptions { Mode = AuthMode.Oidc, Authority = "https://idp/" }.EffectiveIssuer(store).Should().Be("https://idp");
+        var dev = new AuthOptions().ResolveProviders(store).Should().ContainSingle().Subject;
+        dev.Name.Should().Be("dev");
+        dev.Issuer.Should().Be("http://127.0.0.1:5080/dev-idp");
+        dev.Audience.Should().Be("mcp-store-api");
+        dev.Scopes.Should().Contain("mcp-store-api").And.Contain("offline_access");
+
+        new AuthOptions { Mode = AuthMode.Dev, Audience = "" }.ResolveProviders(store).Single().Audience.Should().Be("mcp-store-api");
+    }
+
+    [Fact]
+    public void Legacy_oidc_mode_replaces_the_dev_provider()
+    {
+        var store = new StoreOptions { PublicUrl = "http://127.0.0.1:5080" };
+        var options = new AuthOptions { Mode = AuthMode.Oidc, Authority = "https://idp/", Audience = " ", ClientId = "web" };
+        options.Providers["Dev"] = new AuthProviderOptions { Enabled = true, Type = AuthProviderType.Dev };
+
+        var provider = options.ResolveProviders(store).Should().ContainSingle().Subject;
+        provider.Name.Should().Be("oidc");
+        provider.Issuer.Should().Be("https://idp");
+        provider.Audience.Should().BeNull();
+        provider.Accepts("https://idp/").Should().BeTrue();
+    }
+
+    [Fact]
+    public void Azure_and_duende_providers_get_type_defaults_and_order()
+    {
+        var store = new StoreOptions { PublicUrl = "http://127.0.0.1:5080" };
+        var options = new AuthOptions();
+        options.Providers["Duende"] = new AuthProviderOptions { Enabled = true, Type = AuthProviderType.Duende, Order = 2, Authority = "https://localhost:5001/", ClientId = "spa" };
+        options.Providers["AzureAd"] = new AuthProviderOptions { Enabled = true, Type = AuthProviderType.AzureAd, Order = 1, TenantId = "tid", ClientId = "app", Audience = "api://mcp-store" };
+        options.Providers["Keycloak"] = new AuthProviderOptions { Enabled = false, Authority = "https://kc", ClientId = "x" };
+
+        var providers = options.ResolveProviders(store);
+
+        providers.Select(p => p.Name).Should().Equal("azuread", "duende");
+        var azure = providers[0];
+        azure.Issuer.Should().Be("https://login.microsoftonline.com/tid/v2.0");
+        azure.DisplayName.Should().Be("Microsoft");
+        azure.RolesClaim.Should().Be("roles");
+        azure.Accepts("https://sts.windows.net/tid/").Should().BeTrue();
+        azure.Scheme.Should().Be("Jwt.azuread");
+        var duende = providers[1];
+        duende.Issuer.Should().Be("https://localhost:5001");
+        duende.RolesClaim.Should().Be("role");
+        duende.UserInfoFallback.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Incomplete_providers_fail_fast()
+    {
+        var store = new StoreOptions { PublicUrl = "http://127.0.0.1:5080" };
+        var options = new AuthOptions();
+        options.Providers["AzureAd"] = new AuthProviderOptions { Enabled = true, Type = AuthProviderType.AzureAd, ClientId = "app" };
+        var act = () => options.ResolveProviders(store);
+        act.Should().Throw<InvalidOperationException>().WithMessage("*TenantId*");
+    }
+
+    [Fact]
+    public void Provider_roles_claim_overrides_the_default()
+    {
+        var principal = ClaimsNormalizer.Normalize([new Claim("sub", "1"), new Claim("role", "admin"), new Claim("roles", "reader")], Options, "x", TokenKinds.Jwt, "role");
+        principal.Roles.Should().Equal("admin");
+        principal.IsAdmin.Should().BeTrue();
     }
 }

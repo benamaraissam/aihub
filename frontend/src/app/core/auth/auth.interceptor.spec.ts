@@ -47,6 +47,22 @@ describe('authInterceptor', () => {
     expect(authHeader(`${API}/.well-known/openid-configuration`)).toBeNull();
   });
 
+  it('never sends the token to any configured provider', () => {
+    store.config.set({
+      mode: 'oidc',
+      issuer: 'https://login.microsoftonline.com/t/v2.0',
+      client_id: 'spa',
+      scopes: 'openid',
+      audience: null,
+      providers: [
+        { name: 'azuread', type: 'azuread', display_name: 'Microsoft', issuer: 'https://login.microsoftonline.com/t/v2.0', client_id: 'spa', scopes: 'openid', audience: null },
+        { name: 'dev', type: 'dev', display_name: 'Dev', issuer: `${API}/dev-idp`, client_id: 'mcp-store-web', scopes: 'openid', audience: null },
+      ],
+    });
+    expect(authHeader(`${API}/dev-idp/userinfo`)).toBeNull();
+    expect(authHeader(`${API}/api/servers`)).toBe('Bearer tok-123');
+  });
+
   it('does nothing when signed out and keeps an explicit Authorization header', () => {
     expect(authHeader(`${API}/api/servers`, { Authorization: 'Bearer pat' })).toBe('Bearer pat');
     store.accessToken.set(null);

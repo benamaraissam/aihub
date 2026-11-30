@@ -2,33 +2,30 @@ using System.Text.Json.Nodes;
 using McpStore.Api.DevIdp;
 using McpStore.Application.Options;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Options;
 
 namespace McpStore.Api.Authentication;
 
-/// <summary>Resolves the authorization server metadata (OIDC discovery) of the configured provider.</summary>
+/// <summary>Resolves the authorization server metadata (OIDC discovery) of a sign-in provider.</summary>
 public interface IOidcMetadataProvider
 {
-    Task<JsonObject> GetAsync(CancellationToken cancellationToken = default);
+    Task<JsonObject> GetAsync(AuthProvider provider, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Dev mode: the in-process issuer; OIDC mode: cached HTTP discovery.</summary>
+/// <summary>Dev provider: the in-process issuer; others: cached HTTP discovery.</summary>
 public sealed class OidcMetadataProvider(
-    IOptions<AuthOptions> auth,
-    IOptions<StoreOptions> store,
     IServiceProvider services,
     IHttpClientFactory httpClientFactory,
     IMemoryCache cache) : IOidcMetadataProvider
 {
-    public async Task<JsonObject> GetAsync(CancellationToken cancellationToken = default)
+    public async Task<JsonObject> GetAsync(AuthProvider provider, CancellationToken cancellationToken = default)
     {
-        if (auth.Value.Mode == AuthMode.Dev)
+        ArgumentNullException.ThrowIfNull(provider);
+        if (provider.IsDev)
         {
             return services.GetRequiredService<DevIdentityProvider>().DiscoveryDocument();
         }
 
-        var url = auth.Value.MetadataAddress
-            ?? $"{auth.Value.EffectiveIssuer(store.Value)}/.well-known/openid-configuration";
+        var url = provider.DiscoveryUrl;
         var document = await cache.GetOrCreateAsync($"oidc-discovery:{url}", async entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1);

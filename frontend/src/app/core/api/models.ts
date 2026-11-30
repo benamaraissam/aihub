@@ -9,6 +9,21 @@ export type TransportType = 'stdio' | 'streamable-http' | 'sse';
 export type PackageRegistry = 'npm' | 'pypi' | 'oci' | 'nuget' | 'remote' | 'binary';
 export type JsonObject = Record<string, unknown>;
 
+export type AuthProviderType = 'azuread' | 'duende' | 'keycloak' | 'oidc' | 'dev';
+
+/** A sign-in provider (Authorization Code + PKCE, public client). */
+export interface AuthProvider {
+  /** Stable id, also the OIDC config id (`azuread`, `duende`, `dev`, …). */
+  name: string;
+  type: AuthProviderType;
+  display_name: string;
+  issuer: string;
+  client_id: string;
+  scopes: string;
+  audience: string | null;
+}
+
+/** `GET /api/auth/config`: the top-level fields describe the primary provider. */
 export interface AuthConfig {
   mode: 'oidc' | 'dev';
   issuer: string;
@@ -18,6 +33,8 @@ export interface AuthConfig {
   authorization_endpoint?: string | null;
   token_endpoint?: string | null;
   end_session_endpoint?: string | null;
+  /** Enabled providers in button order (absent on older APIs). */
+  providers?: AuthProvider[];
 }
 
 export interface User {

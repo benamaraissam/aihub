@@ -3,11 +3,9 @@ using McpStore.Application.Abstractions;
 using McpStore.Application.DTOs;
 using McpStore.Application.Exceptions;
 using McpStore.Application.Interfaces;
-using McpStore.Application.Options;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace McpStore.Api.Controllers;
 
@@ -21,20 +19,22 @@ public sealed partial class AuthController(
     IStoreDbContext db,
     ILogger<AuthController> logger) : ControllerBase
 {
-    /// <summary>Everything the SPA needs to run Authorization Code + PKCE against the configured provider (public client, no secrets).</summary>
+    /// <summary>
+    /// Everything the SPA needs to run Authorization Code + PKCE against the enabled sign-in providers (public clients,
+    /// no secrets). The top-level fields describe the primary provider.
+    /// </summary>
     [HttpGet("config")]
     [AllowAnonymous]
     public async Task<ActionResult<AuthConfigDto>> Config(
-        [FromServices] IOptions<AuthOptions> auth,
-        [FromServices] IOptions<StoreOptions> store,
+        [FromServices] AuthProviderRegistry providers,
         [FromServices] IOidcMetadataProvider metadata,
         CancellationToken cancellationToken)
     {
-        var a = auth.Value;
+        var primary = providers.Primary;
         string? authorize = null, token = null, endSession = null;
         try
         {
-            var document = await metadata.GetAsync(cancellationToken);
+            var document = await metadata.GetAsync(primary, cancellationToken);
             authorize = document["authorization_endpoint"]?.GetValue<string>();
             token = document["token_endpoint"]?.GetValue<string>();
             endSession = document["end_session_endpoint"]?.GetValue<string>();
@@ -46,14 +46,24 @@ public sealed partial class AuthController(
 
         return new AuthConfigDto
         {
-            Mode = a.Mode == AuthMode.Dev ? "dev" : "oidc",
-            Issuer = a.EffectiveIssuer(store.Value),
-            ClientId = a.ClientId,
-            Scopes = a.EffectiveScopes,
-            Audience = a.EffectiveAudience,
+            Mode = primary.IsDev ? "dev" : "oidc",
+            Issuer = primary.Issuer,
+            ClientId = primary.ClientId,
+            Scopes = primary.Scopes,
+            Audience = primary.Audience,
             AuthorizationEndpoint = authorize,
             TokenEndpoint = token,
             EndSessionEndpoint = endSession,
+            Providers = providers.All.Select(p => new AuthProviderDto
+            {
+                Name = p.Name,
+                Type = p.Type.ToString().ToLowerInvariant(),
+                DisplayName = p.DisplayName,
+                Issuer = p.Issuer,
+                ClientId = p.ClientId,
+                Scopes = p.Scopes,
+                Audience = p.Audience,
+            }).ToList(),
         };
     }
 

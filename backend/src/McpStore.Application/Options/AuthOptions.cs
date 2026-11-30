@@ -1,51 +1,159 @@
 namespace McpStore.Application.Options;
 
-/// <summary>Authentication mode.</summary>
+/// <summary>Legacy single-provider switch (<c>Auth:Mode</c>); prefer <see cref="AuthOptions.Providers"/>.</summary>
 public enum AuthMode
 {
     /// <summary>Built-in development OIDC issuer at <c>{PublicUrl}/dev-idp</c>.</summary>
     Dev,
 
-    /// <summary>Any external OAuth 2.0 / OpenID Connect provider.</summary>
+    /// <summary>One external OAuth 2.0 / OpenID Connect provider configured by the top-level <c>Auth:*</c> settings.</summary>
     Oidc,
 }
 
-/// <summary>Provider-agnostic OAuth 2.0 / OIDC settings (<c>Auth</c> configuration section).</summary>
+/// <summary>Kind of identity provider; drives defaults (authority, role claim, accepted issuers) and the sign-in button.</summary>
+public enum AuthProviderType
+{
+    /// <summary>Any OpenID Connect provider.</summary>
+    Oidc,
+
+    /// <summary>Microsoft Entra ID (Azure AD), v2.0 endpoints.</summary>
+    AzureAd,
+
+    /// <summary>Duende IdentityServer (or TheIdServer).</summary>
+    Duende,
+
+    /// <summary>Keycloak realm.</summary>
+    Keycloak,
+
+    /// <summary>The embedded development issuer. Local work and tests only.</summary>
+    Dev,
+}
+
+/// <summary>One sign-in provider (<c>Auth:Providers:&lt;name&gt;</c>).</summary>
+public sealed class AuthProviderOptions
+{
+    public bool Enabled { get; set; }
+
+    public AuthProviderType Type { get; set; } = AuthProviderType.Oidc;
+
+    /// <summary>Label of the sign-in button, e.g. "Microsoft".</summary>
+    public string? DisplayName { get; set; }
+
+    /// <summary>Sort order of the buttons; the first provider is also the one advertised first to MCP clients.</summary>
+    public int Order { get; set; } = 100;
+
+    /// <summary>Issuer URL. For <see cref="AuthProviderType.AzureAd"/> it defaults to <c>https://login.microsoftonline.com/{TenantId}/v2.0</c>.</summary>
+    public string? Authority { get; set; }
+
+    /// <summary>Entra tenant id (AzureAd only).</summary>
+    public string? TenantId { get; set; }
+
+    /// <summary>Override of the discovery document URL.</summary>
+    public string? MetadataAddress { get; set; }
+
+    /// <summary>Expected <c>aud</c> of access tokens. Empty = audience not validated.</summary>
+    public string? Audience { get; set; }
+
+    /// <summary>Public (PKCE) client id used by the SPA.</summary>
+    public string? ClientId { get; set; }
+
+    /// <summary>Scopes requested by the SPA.</summary>
+    public string? Scopes { get; set; }
+
+    /// <summary>Claim carrying roles; defaults per type (<c>roles</c> for Entra/Keycloak, <c>role</c> for Duende).</summary>
+    public string? RolesClaim { get; set; }
+
+    /// <summary>Extra accepted issuers (Entra v1 issuer is added automatically when <see cref="TenantId"/> is set).</summary>
+    public IList<string> AcceptedIssuers { get; } = new List<string>();
+
+    public bool? RequireHttpsMetadata { get; set; }
+
+    /// <summary>Accept opaque/reference tokens of this provider through its userinfo endpoint.</summary>
+    public bool? UserInfoFallback { get; set; }
+}
+
+/// <summary>A provider with every default applied: what validation, discovery and the SPA actually use.</summary>
+public sealed record AuthProvider
+{
+    public required string Name { get; init; }
+
+    public required AuthProviderType Type { get; init; }
+
+    public required string DisplayName { get; init; }
+
+    public required string Issuer { get; init; }
+
+    public string? MetadataAddress { get; init; }
+
+    public string? Audience { get; init; }
+
+    public required string ClientId { get; init; }
+
+    public required string Scopes { get; init; }
+
+    public required string RolesClaim { get; init; }
+
+    /// <summary><see cref="Issuer"/> plus accepted aliases (with and without trailing slash).</summary>
+    public required IReadOnlyList<string> ValidIssuers { get; init; }
+
+    public bool RequireHttpsMetadata { get; init; } = true;
+
+    public bool UserInfoFallback { get; init; }
+
+    public bool IsDev => Type == AuthProviderType.Dev;
+
+    /// <summary>JwtBearer scheme validating this provider's tokens.</summary>
+    public string Scheme => "Jwt." + Name;
+
+    public string DiscoveryUrl => MetadataAddress ?? $"{Issuer}/.well-known/openid-configuration";
+
+    public bool Accepts(string issuer) => ValidIssuers.Contains(issuer, StringComparer.Ordinal);
+}
+
+/// <summary>OAuth 2.0 / OIDC settings (<c>Auth</c> configuration section): one or more sign-in providers.</summary>
 public sealed class AuthOptions
 {
     public const string SectionName = "Auth";
 
     public const string DevAudience = "mcp-store-api";
 
-    public AuthMode Mode { get; set; } = AuthMode.Dev;
+    public const string DevProviderName = "dev";
 
-    /// <summary>Issuer URL, e.g. <c>https://login.microsoftonline.com/&lt;tenant&gt;/v2.0</c> or <c>https://identity.example.com</c>.</summary>
+    /// <summary>Sign-in providers by name (Agentic style): <c>AzureAd</c>, <c>Duende</c>, <c>Dev</c>, …</summary>
+    public IDictionary<string, AuthProviderOptions> Providers { get; } = new Dictionary<string, AuthProviderOptions>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Legacy switch: <c>Oidc</c> adds the provider described by the top-level settings and disables the dev issuer.</summary>
+    public AuthMode? Mode { get; set; }
+
+    /// <summary>Legacy single provider: issuer URL.</summary>
     public string? Authority { get; set; }
 
-    /// <summary>Override of the discovery document URL.</summary>
+    /// <summary>Legacy single provider: discovery document URL override.</summary>
     public string? MetadataAddress { get; set; }
 
-    /// <summary>Expected <c>aud</c> of access tokens. Empty = audience not validated (not recommended).</summary>
+    /// <summary>Legacy single provider: expected audience.</summary>
     public string? Audience { get; set; }
 
-    /// <summary>Public (PKCE) client id used by the SPA.</summary>
+    /// <summary>Legacy single provider: SPA client id.</summary>
     public string ClientId { get; set; } = "mcp-store-web";
 
-    /// <summary>Scopes the SPA requests.</summary>
+    /// <summary>Legacy single provider: scopes.</summary>
     public string Scopes { get; set; } = "openid profile email";
 
-    /// <summary>Claim carrying roles: <c>roles</c> (Entra), <c>role</c> (Duende). Keycloak's <c>realm_access.roles</c> is auto-detected.</summary>
+    /// <summary>Legacy single provider: roles claim.</summary>
     public string RolesClaim { get; set; } = "roles";
 
-    public IList<string> AdminRoles { get; } = new List<string> { "admin", "mcp-store-admin", "MCPStore.Admin" };
-
-    /// <summary>Extra accepted issuers (Entra v1 tokens use <c>https://sts.windows.net/&lt;tenant&gt;/</c>).</summary>
+    /// <summary>Legacy single provider: accepted issuers.</summary>
     public IList<string> AcceptedIssuers { get; } = new List<string>();
 
-    /// <summary>Accept opaque/reference tokens by calling the provider's userinfo endpoint.</summary>
+    /// <summary>Legacy single provider: opaque token support.</summary>
     public bool UserInfoFallback { get; set; } = true;
 
+    /// <summary>Legacy single provider: HTTPS metadata requirement.</summary>
     public bool RequireHttpsMetadata { get; set; } = true;
+
+    /// <summary>Role values granting the admin console, for every provider.</summary>
+    public IList<string> AdminRoles { get; } = new List<string> { "admin", "mcp-store-admin", "MCPStore.Admin" };
 
     public string NameClaim { get; set; } = "name";
 
@@ -55,15 +163,141 @@ public sealed class AuthOptions
 
     public int ClockSkewSeconds { get; set; } = 60;
 
-    /// <summary>Issuer actually trusted, given the mode.</summary>
-    public string EffectiveIssuer(StoreOptions store)
+    /// <summary>
+    /// Enabled providers with defaults applied, in button order. <c>Auth:Mode=Oidc</c> appends the legacy provider and
+    /// drops the dev issuer; <c>Auth:Mode=Dev</c> (or no enabled provider at all) guarantees the dev issuer.
+    /// </summary>
+    public IReadOnlyList<AuthProvider> ResolveProviders(StoreOptions store)
     {
         ArgumentNullException.ThrowIfNull(store);
-        return Mode == AuthMode.Dev ? $"{store.PublicBase}/dev-idp" : (Authority ?? string.Empty).TrimEnd('/');
+        var result = Providers
+            .Where(p => p.Value.Enabled)
+            .OrderBy(p => p.Value.Order)
+            .ThenBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(p => Resolve(p.Key, p.Value, store))
+            .ToList();
+
+        if (Mode == AuthMode.Oidc)
+        {
+            result.RemoveAll(p => p.IsDev);
+            if (!string.IsNullOrWhiteSpace(Authority) && result.TrueForAll(p => p.Name != "oidc"))
+            {
+                result.Add(Resolve("oidc", LegacyProvider(), store));
+            }
+        }
+        else if ((Mode == AuthMode.Dev || result.Count == 0) && !result.Exists(p => p.IsDev))
+        {
+            result.Add(Resolve(DevProviderName, new AuthProviderOptions { Enabled = true, Type = AuthProviderType.Dev, Audience = Audience }, store));
+        }
+
+        if (result.Count == 0)
+        {
+            throw new InvalidOperationException("No authentication provider is enabled (Auth:Providers:<name>:Enabled)");
+        }
+
+        if (result.Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() != result.Count)
+        {
+            throw new InvalidOperationException("Authentication provider names must be unique (case-insensitive)");
+        }
+
+        return result;
     }
 
-    /// <summary>Audience actually validated; an empty setting means "not configured".</summary>
-    public string? EffectiveAudience => !string.IsNullOrWhiteSpace(Audience) ? Audience : Mode == AuthMode.Dev ? DevAudience : null;
+    private AuthProviderOptions LegacyProvider()
+    {
+        var legacy = new AuthProviderOptions
+        {
+            Enabled = true,
+            Type = AuthProviderType.Oidc,
+            DisplayName = "Single sign-on",
+            Authority = Authority,
+            MetadataAddress = MetadataAddress,
+            Audience = Audience,
+            ClientId = ClientId,
+            Scopes = Scopes,
+            RolesClaim = RolesClaim,
+            RequireHttpsMetadata = RequireHttpsMetadata,
+            UserInfoFallback = UserInfoFallback,
+        };
+        foreach (var issuer in AcceptedIssuers)
+        {
+            legacy.AcceptedIssuers.Add(issuer);
+        }
 
-    public string EffectiveScopes => Mode == AuthMode.Dev ? $"openid profile email {EffectiveAudience} offline_access" : Scopes;
+        return legacy;
+    }
+
+    private static AuthProvider Resolve(string key, AuthProviderOptions o, StoreOptions store)
+    {
+        var name = key.Trim().ToLowerInvariant();
+        if (o.Type == AuthProviderType.Dev)
+        {
+            var devIssuer = $"{store.PublicBase}/dev-idp";
+            var audience = string.IsNullOrWhiteSpace(o.Audience) ? DevAudience : o.Audience;
+            return new AuthProvider
+            {
+                Name = name,
+                Type = o.Type,
+                DisplayName = string.IsNullOrWhiteSpace(o.DisplayName) ? "Development sign-in" : o.DisplayName,
+                Issuer = devIssuer,
+                Audience = audience,
+                ClientId = string.IsNullOrWhiteSpace(o.ClientId) ? "mcp-store-web" : o.ClientId,
+                Scopes = string.IsNullOrWhiteSpace(o.Scopes) ? $"openid profile email {audience} offline_access" : o.Scopes,
+                RolesClaim = o.RolesClaim ?? "roles",
+                ValidIssuers = [devIssuer],
+                RequireHttpsMetadata = false,
+                UserInfoFallback = false,
+            };
+        }
+
+        var authority = o.Authority;
+        if (string.IsNullOrWhiteSpace(authority) && o.Type == AuthProviderType.AzureAd && !string.IsNullOrWhiteSpace(o.TenantId))
+        {
+            authority = $"https://login.microsoftonline.com/{o.TenantId.Trim()}/v2.0";
+        }
+
+        if (string.IsNullOrWhiteSpace(authority))
+        {
+            throw new InvalidOperationException($"Auth:Providers:{key}: Authority (or TenantId for AzureAd) is required");
+        }
+
+        if (string.IsNullOrWhiteSpace(o.ClientId))
+        {
+            throw new InvalidOperationException($"Auth:Providers:{key}: ClientId (the SPA's public client) is required");
+        }
+
+        var issuer = authority.Trim().TrimEnd('/');
+        var accepted = new List<string> { issuer };
+        if (o.Type == AuthProviderType.AzureAd && !string.IsNullOrWhiteSpace(o.TenantId))
+        {
+            accepted.Add($"https://sts.windows.net/{o.TenantId.Trim()}/");
+        }
+
+        accepted.AddRange(o.AcceptedIssuers.Where(i => !string.IsNullOrWhiteSpace(i)).Select(i => i.Trim()));
+        var valid = accepted.SelectMany(i => new[] { i, i.TrimEnd('/'), i.TrimEnd('/') + "/" }).Distinct(StringComparer.Ordinal).ToList();
+
+        return new AuthProvider
+        {
+            Name = name,
+            Type = o.Type,
+            DisplayName = string.IsNullOrWhiteSpace(o.DisplayName) ? DefaultDisplayName(o.Type) : o.DisplayName,
+            Issuer = issuer,
+            MetadataAddress = string.IsNullOrWhiteSpace(o.MetadataAddress) ? null : o.MetadataAddress,
+            Audience = string.IsNullOrWhiteSpace(o.Audience) ? null : o.Audience,
+            ClientId = o.ClientId,
+            Scopes = string.IsNullOrWhiteSpace(o.Scopes) ? "openid profile email" : o.Scopes,
+            RolesClaim = string.IsNullOrWhiteSpace(o.RolesClaim) ? (o.Type == AuthProviderType.Duende ? "role" : "roles") : o.RolesClaim,
+            ValidIssuers = valid,
+            RequireHttpsMetadata = o.RequireHttpsMetadata ?? true,
+            UserInfoFallback = o.UserInfoFallback ?? true,
+        };
+    }
+
+    private static string DefaultDisplayName(AuthProviderType type) => type switch
+    {
+        AuthProviderType.AzureAd => "Microsoft",
+        AuthProviderType.Duende => "Duende IdentityServer",
+        AuthProviderType.Keycloak => "Keycloak",
+        _ => "Single sign-on",
+    };
 }

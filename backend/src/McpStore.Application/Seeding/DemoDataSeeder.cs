@@ -58,7 +58,9 @@ internal sealed class DemoDataSeeder(
             StringComparer.Ordinal);
         db.Categories.AddRange(cats.Values);
 
-        var issuer = authOptions.Value.EffectiveIssuer(storeOptions.Value);
+        // Demo accounts belong to the dev issuer when it is enabled, otherwise to the primary provider.
+        var providers = authOptions.Value.ResolveProviders(storeOptions.Value);
+        var issuer = (providers.FirstOrDefault(p => p.IsDev) ?? providers[0]).Issuer;
         var users = await EnsureUsersAsync(issuer, now, cancellationToken);
 
         foreach (var (name, files) in DemoSkills.All)
