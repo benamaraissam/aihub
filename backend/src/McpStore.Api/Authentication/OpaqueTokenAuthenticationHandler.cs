@@ -6,6 +6,7 @@ using McpStore.Application.Auth;
 using McpStore.Application.Interfaces;
 using McpStore.Application.Options;
 using McpStore.Application.Services;
+using McpStore.Domain.Entities;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -65,7 +66,17 @@ public sealed class OpaqueTokenAuthenticationHandler(
         }
 
         var principal = ClaimsNormalizer.Normalize(claims, auth.Value, auth.Value.EffectiveIssuer(store.Value), TokenKinds.Opaque);
-        var user = await provisioning.UpsertAsync(principal, Context.RequestAborted);
+        UserEntity user;
+        try
+        {
+            user = await provisioning.UpsertAsync(principal, Context.RequestAborted);
+        }
+        catch (OperationCanceledException) when (Context.RequestAborted.IsCancellationRequested)
+        {
+            // The client went away mid-request: nothing to authenticate, nothing to log as an error.
+            return AuthenticateResult.NoResult();
+        }
+
         var identity = PrincipalFactory.StoreIdentity(user, principal, Scheme.Name);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
     }

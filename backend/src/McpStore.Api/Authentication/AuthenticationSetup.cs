@@ -113,8 +113,17 @@ public static class AuthenticationSetup
             {
                 var principal = ClaimsNormalizer.Normalize(context.Principal!.Claims, auth, issuer, TokenKinds.Jwt);
                 var provisioning = context.HttpContext.RequestServices.GetRequiredService<IUserProvisioningService>();
-                var user = await provisioning.UpsertAsync(principal, context.HttpContext.RequestAborted);
-                context.Principal = new ClaimsPrincipal(PrincipalFactory.StoreIdentity(user, principal, AuthSchemes.Jwt));
+                var aborted = context.HttpContext.RequestAborted;
+                try
+                {
+                    var user = await provisioning.UpsertAsync(principal, aborted);
+                    context.Principal = new ClaimsPrincipal(PrincipalFactory.StoreIdentity(user, principal, AuthSchemes.Jwt));
+                }
+                catch (OperationCanceledException) when (aborted.IsCancellationRequested)
+                {
+                    // The client went away mid-request: nothing to authenticate, nothing to log as an error.
+                    context.NoResult();
+                }
             },
             OnChallenge = async context =>
             {

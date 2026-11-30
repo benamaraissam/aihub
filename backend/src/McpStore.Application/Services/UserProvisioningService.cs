@@ -6,9 +6,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace McpStore.Application.Services;
 
-/// <summary>Upserts users keyed by issuer + subject; roles stay authoritative at the identity provider.</summary>
+/// <summary>
+/// Upserts users keyed by issuer + subject; roles stay authoritative at the identity provider.
+/// Runs on every authenticated request, so it only writes when the profile changed or the
+/// last-seen timestamp is older than <see cref="LastLoginTouchInterval"/>.
+/// </summary>
 public sealed class UserProvisioningService(IStoreDbContext db, TimeProvider clock) : IUserProvisioningService
 {
+    /// <summary>How stale <see cref="UserEntity.LastLoginAt"/> may be before a request refreshes it.</summary>
+    public static readonly TimeSpan LastLoginTouchInterval = TimeSpan.FromMinutes(5);
+
     public async Task<UserEntity> UpsertAsync(IdentityPrincipal principal, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(principal);
@@ -30,13 +37,9 @@ public sealed class UserProvisioningService(IStoreDbContext db, TimeProvider clo
             };
             db.Users.Add(user);
         }
-        else
+        else if (!Apply(user, principal, now))
         {
-            user.Username = principal.Username;
-            user.DisplayName = principal.DisplayName ?? user.DisplayName;
-            user.Email = principal.Email ?? user.Email;
-            user.IsAdmin = principal.IsAdmin;
-            user.LastLoginAt = now;
+            return user;
         }
 
         try
@@ -52,5 +55,42 @@ public sealed class UserProvisioningService(IStoreDbContext db, TimeProvider clo
         }
 
         return user;
+    }
+
+    /// <summary>Copies the provider's view of the user onto the entity; returns whether anything needs saving.</summary>
+    private static bool Apply(UserEntity user, IdentityPrincipal principal, DateTimeOffset now)
+    {
+        var changed = false;
+        if (user.Username != principal.Username)
+        {
+            user.Username = principal.Username;
+            changed = true;
+        }
+
+        if (principal.DisplayName is not null && user.DisplayName != principal.DisplayName)
+        {
+            user.DisplayName = principal.DisplayName;
+            changed = true;
+        }
+
+        if (principal.Email is not null && user.Email != principal.Email)
+        {
+            user.Email = principal.Email;
+            changed = true;
+        }
+
+        if (user.IsAdmin != principal.IsAdmin)
+        {
+            user.IsAdmin = principal.IsAdmin;
+            changed = true;
+        }
+
+        if (changed || now - user.LastLoginAt >= LastLoginTouchInterval)
+        {
+            user.LastLoginAt = now;
+            changed = true;
+        }
+
+        return changed;
     }
 }
