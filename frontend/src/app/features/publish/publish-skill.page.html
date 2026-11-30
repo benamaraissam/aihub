@@ -1,10 +1,13 @@
+<div class="page">
+<header class="page-head">
 <app-page-header
-  eyebrow="Publish"
   title="Publish an Agent Skill"
   description="Author the skill right here or upload a zipped folder. The store validates the SKILL.md frontmatter, file layout and size limits before anything is stored."
 />
+</header>
 
-<div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+<div class="page-split page-split-side-right">
+  <div class="pane">
   <mat-tab-group (selectedIndexChange)="onTabChange($event)" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
     <mat-tab>
       <ng-template mat-tab-label><app-icon name="file-code-2" [size]="16" /> Editor</ng-template>
@@ -73,10 +76,11 @@
       }
     </mat-tab>
   </mat-tab-group>
+  </div>
 
-  <aside class="space-y-5" aria-label="Validation and metadata">
-    <section class="card p-5" aria-live="polite" data-testid="validation-panel">
-      <h2 class="mb-4 font-medium text-ink">Validation</h2>
+  <aside class="pane-side space-y-4" aria-label="Validation and metadata">
+    <section class="rounded-lg border border-line-light bg-surface-ground p-4" aria-live="polite" data-testid="validation-panel">
+      <h2 class="mb-3 text-sm font-semibold text-ink">Validation</h2>
       @if (mode() === 'zip') {
         <p class="text-sm text-ink-tertiary">The archive is validated when you upload it; any problem is reported here.</p>
       } @else if (validation.error()) {
@@ -115,7 +119,7 @@
       }
     </section>
 
-    <section class="card space-y-4 p-5">
+    <section class="space-y-4">
       <div>
         <label class="field-label" for="sk-version">Version <span class="text-error-500">*</span></label>
         <input id="sk-version" class="input-field font-mono" [ngModel]="meta().version" (ngModelChange)="setMeta('version', $event)" />
@@ -147,10 +151,13 @@
       @if (publishError()) {
         <app-error-alert heading="The skill was rejected" [error]="publishError()" data-testid="publish-error" />
       }
-      <button type="button" class="btn btn-gradient w-full" [disabled]="!canPublish()" (click)="publish()" data-testid="publish-skill">
-        <app-icon name="rocket" [size]="16" />
-        {{ publishing() ? 'Publishing…' : mode() === 'zip' ? 'Upload & publish' : 'Publish skill' }}
-      </button>
+      <div class="sticky bottom-0 -mx-1 bg-surface-card px-1 pb-1 pt-3">
+        <button type="button" class="btn btn-gradient w-full" [disabled]="!canPublish()" (click)="publish()" data-testid="publish-skill">
+          <app-icon name="rocket" [size]="16" />
+          {{ publishing() ? 'Publishing…' : mode() === 'zip' ? 'Upload & publish' : 'Publish skill' }}
+        </button>
+      </div>
     </section>
   </aside>
+</div>
 </div>

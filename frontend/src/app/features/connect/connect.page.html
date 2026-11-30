@@ -1,22 +1,22 @@
-<div class="mx-auto max-w-4xl">
+<div class="page">
+<header class="page-head space-y-4">
   <app-page-header
-    eyebrow="Connect"
     title="Use the store from your agent"
     description="The catalogue is itself an MCP server. Any MCP client that supports the authorization specification can connect, sign in with OAuth 2.0 and search servers or load skills on demand."
   />
 
-  <div class="mb-8 grid gap-4 sm:grid-cols-3">
-    <div class="card p-4">
+  <div class="grid gap-3 sm:grid-cols-3">
+    <div class="card px-4 py-3">
       <div class="text-xs uppercase text-ink-tertiary">MCP endpoint</div>
       <div class="mt-1 flex items-start gap-1">
         <span class="min-w-0 flex-1 break-all font-mono text-sm text-ink" data-testid="mcp-endpoint">{{ mcpUrl }}</span>
       </div>
     </div>
-    <div class="card p-4">
+    <div class="card px-4 py-3">
       <div class="text-xs uppercase text-ink-tertiary">Authorization server</div>
       <div class="mt-1 break-all font-mono text-sm text-ink">{{ issuer() }}</div>
     </div>
-    <div class="card p-4">
+    <div class="card px-4 py-3">
       <div class="text-xs uppercase text-ink-tertiary">Transport</div>
       <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
         <span class="badge badge-outline font-mono">streamable-http</span>
@@ -24,7 +24,9 @@
       </div>
     </div>
   </div>
-
+</header>
+<div class="page-body">
+<div class="mx-auto max-w-5xl">
   <mat-tab-group animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
     <mat-tab>
       <ng-template mat-tab-label><app-icon name="terminal" [size]="16" /> Claude Code</ng-template>
@@ -106,8 +108,8 @@
     </mat-tab>
   </mat-tab-group>
 
-  <section class="mt-12" aria-labelledby="skills-ext-title">
-    <h2 id="skills-ext-title" class="mb-3 flex items-center gap-2 text-xl font-semibold text-ink"><app-icon name="plug" [size]="20" class="text-primary-500" /> Skills extension &amp; tools</h2>
+  <section class="mt-8" aria-labelledby="skills-ext-title">
+    <h2 id="skills-ext-title" class="mb-3 flex items-center gap-2 text-base font-semibold text-ink"><app-icon name="plug" [size]="18" class="text-primary-500" /> Skills extension &amp; tools</h2>
     <p class="mb-3 text-sm text-ink-secondary">
       The endpoint implements the official MCP <b>Skills extension</b> (<code class="code-inline">io.modelcontextprotocol/skills</code>, SEP-2640). Hosts that negotiate it discover skills
       with <code class="code-inline">skills/list</code>, verify them with sha256 digests and lazily read <code class="code-inline">skill://</code> resources. Convenience tools remain for
@@ -123,8 +125,8 @@
     </dl>
   </section>
 
-  <section class="mt-12 rounded-2xl border border-line-light bg-gradient-to-br from-primary-500/10 to-violet-500/10 p-6" aria-labelledby="auth-flow-title">
-    <h2 id="auth-flow-title" class="flex items-center gap-2 text-lg font-semibold text-ink"><app-icon name="shield-check" [size]="20" class="text-primary-500" /> How authentication works</h2>
+  <section class="mt-8 rounded-xl border border-line-light bg-gradient-to-br from-primary-500/10 to-violet-500/10 p-6" aria-labelledby="auth-flow-title">
+    <h2 id="auth-flow-title" class="flex items-center gap-2 text-base font-semibold text-ink"><app-icon name="shield-check" [size]="18" class="text-primary-500" /> How authentication works</h2>
     <ol class="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-ink-secondary">
       <li>
         The client calls <code class="code-inline">{{ mcpUrl }}</code> and receives <code class="code-inline">401</code> with
@@ -149,4 +151,6 @@
       View resource metadata <app-icon name="external-link" [size]="14" />
     </a>
   </section>
+</div>
+</div>
 </div>

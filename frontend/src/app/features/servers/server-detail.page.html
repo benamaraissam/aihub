@@ -1,17 +1,20 @@
 @if (server.error(); as error) {
-  <app-empty-state icon="wrench" title="Server not found" [description]="error.message">
-    <a routerLink="/servers" class="btn btn-outline">Browse servers</a>
-  </app-empty-state>
+  <div class="page"><div class="page-body">
+    <app-empty-state icon="wrench" title="Server not found" [description]="error.message">
+      <a routerLink="/servers" class="btn btn-outline">Browse servers</a>
+    </app-empty-state>
+  </div></div>
 } @else if (server.hasValue()) {
   @let s = server.value();
   @let v = s.latest_version;
-  <div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
-    <div class="min-w-0">
-      <div class="flex flex-col gap-5 sm:flex-row sm:items-start">
+  <div class="page">
+    <header class="page-head">
+      <a routerLink="/servers" class="mb-3 inline-flex items-center gap-1 text-xs text-ink-tertiary hover:text-ink"><app-icon name="arrow-left" [size]="12" /> MCP servers</a>
+      <div class="flex flex-col gap-4 md:flex-row md:items-start">
         <app-server-icon [title]="s.title" [iconUrl]="s.icon_url" [large]="true" />
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
-            <h1 class="text-2xl font-bold tracking-tight text-ink sm:text-3xl">{{ s.title }}</h1>
+            <h1 class="text-xl font-semibold tracking-tight text-ink">{{ s.title }}</h1>
             @if (s.is_verified) {
               <span class="badge badge-info"><app-icon name="badge-check" [size]="12" /> Verified</span>
             }
@@ -19,9 +22,9 @@
               <app-status-badge [status]="s.status" />
             }
           </div>
-          <p class="mt-1 break-all font-mono text-sm text-ink-tertiary">{{ s.name }}</p>
-          <p class="mt-3 max-w-2xl text-ink-secondary">{{ s.summary }}</p>
-          <div class="mt-4 flex flex-wrap items-center gap-2">
+          <p class="truncate font-mono text-xs text-ink-tertiary">{{ s.name }}</p>
+          <p class="mt-1.5 line-clamp-2 max-w-3xl text-sm text-ink-secondary">{{ s.summary }}</p>
+          <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
             <app-auth-type-badge [type]="s.auth_type" />
             @if (v) {
               <app-transport-badge [transport]="v.transport" [hosted]="hosted()" />
@@ -32,13 +35,29 @@
             }
           </div>
         </div>
+        <div class="flex shrink-0 items-center gap-2">
+          @if (auth.isAuthenticated()) {
+            <button type="button" class="btn btn-sm" [class.btn-outline]="s.installed" [class.btn-gradient]="!s.installed" [disabled]="installing()" (click)="toggleInstall()">
+              @if (s.installed) {
+                <app-icon name="check" [size]="14" /> In your workspace
+              } @else {
+                <app-icon name="plus" [size]="14" /> Add to workspace
+              }
+            </button>
+          } @else {
+            <button type="button" class="btn btn-gradient btn-sm" (click)="auth.signIn()">Sign in to install</button>
+          }
+          <button type="button" class="btn btn-outline btn-sm" (click)="selectTab('install')"><app-icon name="terminal" [size]="14" /> Install</button>
+        </div>
       </div>
-
       @if (s.moderation_note && s.status === 'rejected') {
-        <div class="alert alert-error mt-6"><span><b>Rejected by moderation:</b> {{ s.moderation_note }}</span></div>
+        <div class="alert alert-error mt-4"><span><b>Rejected by moderation:</b> {{ s.moderation_note }}</span></div>
       }
+    </header>
 
-      <mat-tab-group class="mt-8" [selectedIndex]="selectedTab()" (selectedIndexChange)="selectedTab.set($event)" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
+    <div class="page-split page-split-side-right">
+      <div class="flex min-h-0 min-w-0 flex-col">
+      <mat-tab-group class="tabs-fill" [selectedIndex]="selectedTab()" (selectedIndexChange)="selectedTab.set($event)" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
         @for (t of tabs(); track t) {
           @switch (t) {
             @case ('overview') {
@@ -127,29 +146,11 @@
           }
         }
       </mat-tab-group>
-    </div>
+      </div>
 
-    <aside class="space-y-6 lg:sticky lg:top-0 lg:self-start" aria-label="Server details">
-      <div class="card p-5">
-        @if (auth.isAuthenticated()) {
-          <button
-            type="button"
-            class="btn w-full"
-            [class.btn-outline]="s.installed"
-            [class.btn-gradient]="!s.installed"
-            [disabled]="installing()"
-            (click)="toggleInstall()"
-          >
-            @if (s.installed) {
-              <app-icon name="check" [size]="16" /> In your workspace
-            } @else {
-              <app-icon name="plus" [size]="16" /> Add to workspace
-            }
-          </button>
-        } @else {
-          <button type="button" class="btn btn-gradient w-full" (click)="auth.signIn()">Sign in to install</button>
-        }
-        <div class="mt-5 grid grid-cols-2 gap-3 text-center">
+    <aside class="pane-side space-y-5" aria-label="Server details">
+      <div>
+        <div class="grid grid-cols-2 gap-2 text-center">
           <div class="rounded-lg bg-surface-hover p-3">
             <div class="text-lg font-semibold text-ink">{{ s.install_count | compactNumber }}</div>
             <div class="text-xs text-ink-tertiary">installs</div>
@@ -161,8 +162,7 @@
             <div class="text-xs text-ink-tertiary">{{ s.rating_count }} reviews</div>
           </div>
         </div>
-        <hr class="my-5 border-line-light" />
-        <dl class="space-y-3 text-sm">
+        <dl class="mt-5 space-y-2.5 text-[13px]">
           <div class="flex items-center justify-between gap-3">
             <dt class="text-ink-tertiary">Publisher</dt>
             <dd class="flex min-w-0 items-center gap-2 truncate font-medium text-ink">
@@ -191,8 +191,7 @@
             <dd class="font-medium text-ink">{{ s.created_at | shortDate }}</dd>
           </div>
         </dl>
-        <hr class="my-5 border-line-light" />
-        <div class="flex flex-col gap-2 text-sm">
+        <div class="mt-5 flex flex-col gap-2 border-t border-line-light pt-4 text-[13px]">
           @if (s.repository_url) {
             <a [href]="s.repository_url" target="_blank" rel="noopener noreferrer" class="flex items-center gap-2 text-ink-secondary hover:text-ink">
               <app-icon name="github" [size]="16" /> Repository <app-icon name="external-link" [size]="14" class="ml-auto" />
@@ -209,7 +208,7 @@
         </div>
       </div>
       @if (canManage()) {
-        <div class="rounded-xl border border-dashed border-line p-5 text-sm">
+        <div class="rounded-lg border border-dashed border-line p-4 text-sm">
           <p class="mb-3 font-medium text-ink">You manage this server</p>
           <button type="button" class="btn btn-outline btn-sm w-full" (click)="openAddVersion()" [disabled]="!v">
             <app-icon name="plus" [size]="14" /> Publish new version
@@ -217,8 +216,10 @@
         </div>
       }
     </aside>
+    </div>
   </div>
 } @else {
+  <div class="page"><div class="page-body">
   <div class="grid gap-10 lg:grid-cols-[1fr_320px]" aria-busy="true">
     <div class="space-y-4">
       <div class="flex gap-5">
@@ -233,4 +234,5 @@
     </div>
     <div class="skeleton h-80"></div>
   </div>
+  </div></div>
 }

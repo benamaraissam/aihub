@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api/api.service';
 import { AuthType, Page, ServerListParams, ServerSort, ServerSummary, TransportType } from '../../core/api/models';
 import { mergeQuery, QueryPatch, toPage } from '../../core/utils/query-params';
+import { viewModeSignal } from '../../core/utils/view-mode';
 import { CardGridSkeletonComponent } from '../../shared/components/card-grid-skeleton.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state.component';
 import { ErrorAlertComponent } from '../../shared/components/error-alert.component';
@@ -35,6 +36,7 @@ const TRANSPORT_OPTIONS: readonly FilterOption[] = [
   selector: 'app-servers-page',
   imports: [
     FormsModule,
+    RouterLink,
     IconComponent,
     PageHeaderComponent,
     FilterGroupComponent,
@@ -63,6 +65,8 @@ export class ServersPage {
   protected readonly authOptions = AUTH_OPTIONS;
   protected readonly transportOptions = TRANSPORT_OPTIONS;
   protected readonly search = signal('');
+  protected readonly filtersOpen = signal(false);
+  protected readonly view = viewModeSignal('servers');
 
   protected readonly params = computed<ServerListParams>(() => ({
     q: this.q() ?? '',
@@ -86,10 +90,10 @@ export class ServersPage {
 
   protected readonly categoryOptions = computed<FilterOption[]>(() => [
     ['', 'All categories'],
-    ...(this.categories.hasValue() ? this.categories.value().map((c): FilterOption => [c.slug, `${c.name} (${c.server_count})`]) : []),
+    ...(this.categories.hasValue() ? this.categories.value().map((c): FilterOption => [c.slug, c.name, c.server_count]) : []),
   ]);
 
-  protected readonly topTags = computed(() => (this.tags.hasValue() ? this.tags.value().slice(0, 20) : []));
+  protected readonly topTags = computed(() => (this.tags.hasValue() ? this.tags.value().slice(0, 24) : []));
 
   protected readonly activeFilters = computed(() => {
     const p = this.params();

@@ -1,11 +1,11 @@
-<div class="mx-auto max-w-3xl">
+<div class="page">
+<header class="page-head space-y-4">
   <app-page-header
-    eyebrow="Publish"
     title="Publish an MCP server"
     description="Submissions are validated against the registry schema and reviewed by moderators before they appear in the catalogue."
   />
 
-  <ol class="mb-8 flex flex-wrap items-center gap-2 text-sm" aria-label="Steps">
+  <ol class="flex flex-wrap items-center gap-2 text-sm" aria-label="Steps">
     @for (s of steps; track s; let i = $index) {
       <li class="flex items-center gap-2" [attr.aria-current]="i === step() ? 'step' : null">
         <span
@@ -31,6 +31,9 @@
       </li>
     }
   </ol>
+</header>
+<div class="page-body">
+<div class="mx-auto max-w-3xl">
 
   <div class="card p-6 sm:p-8">
     @switch (step()) {
@@ -300,7 +303,11 @@
       <app-error-alert class="mt-6 block" heading="The server could not be published" [error]="submitError()" />
     }
 
-    <div class="mt-8 flex items-center justify-between border-t border-line-light pt-6">
+  </div>
+</div>
+</div>
+<footer class="page-foot">
+  <div class="mx-auto flex w-full max-w-3xl items-center justify-between">
       <button type="button" class="btn btn-ghost" [disabled]="step() === 0" (click)="back()"><app-icon name="arrow-left" [size]="16" /> Back</button>
       @if (step() < steps.length - 1) {
         <button type="button" class="btn btn-primary" [disabled]="stepErrors().length > 0" (click)="next()">Continue <app-icon name="arrow-right" [size]="16" /></button>
@@ -310,5 +317,5 @@
         </button>
       }
     </div>
-  </div>
+</footer>
 </div>

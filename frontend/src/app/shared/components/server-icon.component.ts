@@ -19,9 +19,12 @@ export class ServerIconComponent {
   readonly title = input.required<string>();
   readonly iconUrl = input<string | null>(null);
   readonly large = input(false);
+  readonly size = input<'sm' | 'md'>('md');
   protected readonly failed = signal(false);
   protected readonly letter = computed(() => this.title().charAt(0).toUpperCase());
-  protected readonly sizeClass = computed(() => (this.large() ? 'h-16 w-16 rounded-2xl text-2xl' : 'h-11 w-11 rounded-lg text-lg'));
+  protected readonly sizeClass = computed(() =>
+    this.large() ? 'h-12 w-12 rounded-xl text-xl' : this.size() === 'sm' ? 'h-8 w-8 rounded-md text-sm' : 'h-10 w-10 rounded-lg text-base',
+  );
   protected readonly gradient = computed(() => {
     const hue = ((this.title().charCodeAt(0) || 0) * 37) % 360;
     return `linear-gradient(135deg, hsl(${hue} 70% 55%), hsl(${(hue + 40) % 360} 70% 45%))`;

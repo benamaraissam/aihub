@@ -26,10 +26,12 @@ export class AuthTypeBadgeComponent {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (hosted()) {
-      <span class="badge badge-accent font-mono"><app-icon name="cloud" [size]="12" /> streamable-http · hosted</span>
+      <span class="badge badge-accent font-mono" title="stdio server hosted by the store gateway (Streamable HTTP)">
+        <app-icon name="cloud" [size]="12" /> {{ compact() ? 'hosted' : 'streamable-http · hosted' }}
+      </span>
     } @else {
-      <span class="badge badge-outline font-mono">
-        <app-icon [name]="transport() === 'stdio' ? 'terminal' : 'globe'" [size]="12" /> {{ transport() }}
+      <span class="badge badge-outline font-mono" [title]="transport()">
+        <app-icon [name]="transport() === 'stdio' ? 'terminal' : 'globe'" [size]="12" /> {{ compact() ? short() : transport() }}
       </span>
     }
   `,
@@ -37,6 +39,9 @@ export class AuthTypeBadgeComponent {
 export class TransportBadgeComponent {
   readonly transport = input.required<TransportType>();
   readonly hosted = input(false);
+  /** Short labels for dense cards and rows. */
+  readonly compact = input(false);
+  protected readonly short = computed(() => (this.transport() === 'streamable-http' ? 'http' : this.transport()));
 }
 
 const STATUS: Record<PublicationStatus, string> = {

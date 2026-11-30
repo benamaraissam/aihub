@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api/api.service';
 import { Page, SkillListParams, SkillSort, SkillSummary } from '../../core/api/models';
 import { mergeQuery, QueryPatch, toPage } from '../../core/utils/query-params';
+import { viewModeSignal } from '../../core/utils/view-mode';
 import { CardGridSkeletonComponent } from '../../shared/components/card-grid-skeleton.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state.component';
 import { ErrorAlertComponent } from '../../shared/components/error-alert.component';
@@ -42,6 +43,8 @@ export class SkillsPage {
   readonly page = input<string>();
 
   protected readonly search = signal('');
+  protected readonly filtersOpen = signal(false);
+  protected readonly view = viewModeSignal('skills');
 
   protected readonly params = computed<SkillListParams>(() => ({
     q: this.q() ?? '',
@@ -61,7 +64,7 @@ export class SkillsPage {
 
   protected readonly categoryOptions = computed<FilterOption[]>(() => [
     ['', 'All categories'],
-    ...(this.categories.hasValue() ? this.categories.value().map((c): FilterOption => [c.slug, `${c.name} (${c.skill_count})`]) : []),
+    ...(this.categories.hasValue() ? this.categories.value().map((c): FilterOption => [c.slug, c.name, c.skill_count]) : []),
   ]);
 
   constructor() {

@@ -1,5 +1,7 @@
-<app-page-header eyebrow="Workspace" [title]="greeting()">
-  <p description class="mt-2 flex flex-wrap items-center gap-1 text-sm text-ink-secondary">
+<div class="page">
+<header class="page-head page-head-flush space-y-4">
+<app-page-header [title]="greeting()">
+  <p description class="mt-0.5 flex flex-wrap items-center gap-1 text-sm text-ink-secondary">
     @if (auth.me(); as me) {
       Signed in via <span class="font-mono text-xs">{{ me.issuer }}</span>
       @if (me.roles.length) {
@@ -11,19 +13,20 @@
     }
   </p>
   <ng-container actions>
-    <a routerLink="/publish/skill" class="btn btn-outline"><app-icon name="sparkles" [size]="16" /> New skill</a>
-    <a routerLink="/publish/server" class="btn btn-gradient"><app-icon name="plus" [size]="16" /> New server</a>
+    <a routerLink="/publish/skill" class="btn btn-outline btn-sm"><app-icon name="sparkles" [size]="14" /> New skill</a>
+    <a routerLink="/publish/server" class="btn btn-gradient btn-sm"><app-icon name="plus" [size]="14" /> New server</a>
   </ng-container>
 </app-page-header>
 
-<div class="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+<div class="grid gap-3 pb-4 sm:grid-cols-2 xl:grid-cols-4">
   <app-stat-card label="My servers" [value]="stats().servers" icon="boxes" />
   <app-stat-card label="My skills" [value]="stats().skills" icon="sparkles" />
   <app-stat-card label="Installed servers" [value]="stats().installedServers" icon="download" />
   <app-stat-card label="Installed skills" [value]="stats().installedSkills" icon="download" />
 </div>
+</header>
 
-<mat-tab-group [selectedIndex]="tabIndex()" (selectedIndexChange)="selectTab($event)" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
+<mat-tab-group class="tabs-fill" [selectedIndex]="tabIndex()" (selectedIndexChange)="selectTab($event)" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
   <mat-tab label="My servers">
     <ng-template matTabContent>
       @if (servers.error()) {
@@ -127,3 +130,4 @@
     <ng-template matTabContent><app-tokens-panel /></ng-template>
   </mat-tab>
 </mat-tab-group>
+</div>

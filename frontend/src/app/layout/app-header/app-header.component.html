@@ -20,6 +20,9 @@
           autocomplete="off"
         />
       </form>
+      <a class="theme-toggle" [href]="docsUrl()" target="_blank" rel="noopener noreferrer" title="API reference" aria-label="Open the API reference">
+        <app-icon name="code-xml" [size]="18" />
+      </a>
       <button
         type="button"
         (click)="theme.toggle()"

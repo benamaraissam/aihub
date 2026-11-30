@@ -10,11 +10,15 @@ import { IconComponent } from '../../shared/icon/icon.component';
   imports: [EmptyStateComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <div class="page-body flex items-center justify-center">
+      <div class="w-full max-w-lg">
     <app-empty-state icon="lock-keyhole" title="Sign in required" description="Authenticate with your organisation's identity provider to continue.">
       <button type="button" class="btn btn-gradient" (click)="auth.signIn(target())" [disabled]="auth.isLoading()">
         <app-icon name="log-in" [size]="16" /> Sign in
       </button>
     </app-empty-state>
+      </div>
+    </div>
   `,
 })
 export class SignInPage {

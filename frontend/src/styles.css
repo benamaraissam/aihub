@@ -93,6 +93,14 @@ kbd {
   scrollbar-color: rgba(156, 163, 175, 0.35) transparent;
 }
 
+/* Routed page components fill the shell's content area (global: the host elements are outside App's view encapsulation). */
+#main-content > :not(router-outlet) {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 /* ─── Components ──────────────────────────────────────────────────────────── */
 @layer components {
   .card {
@@ -100,7 +108,7 @@ kbd {
   }
 
   .card-hover {
-    @apply transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-300 hover:shadow-glow dark:hover:border-primary-700;
+    @apply transition-colors duration-200 hover:border-primary-300 hover:shadow-glow dark:hover:border-primary-700;
   }
 
   .input-field {
@@ -254,6 +262,126 @@ kbd {
     border-top: 1px solid var(--border-light);
   }
 
+
+  /* ─── Page layout: fixed head, scrolling body ───────────────────────────── */
+  .page {
+    @apply flex min-h-0 flex-1 flex-col;
+  }
+
+  .page-head {
+    @apply shrink-0 border-b border-line-light bg-surface-ground px-4 pb-4 pt-5 md:px-7;
+  }
+
+  /* Head followed directly by tabs: the tab bar provides the bottom edge. */
+  .page-head-flush {
+    @apply border-b-0 pb-0;
+  }
+
+  .page-body {
+    @apply min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-7 md:py-6;
+  }
+
+  .page-foot {
+    @apply flex shrink-0 items-center justify-between gap-3 border-t border-line-light bg-surface-card px-4 py-3 md:px-7;
+  }
+
+  /* Two independently scrolling panes (filters | results, content | details). */
+  .page-split {
+    @apply grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:overflow-hidden;
+  }
+
+  .page-split-side-left {
+    @apply lg:grid-cols-[264px_minmax(0,1fr)];
+  }
+
+  .page-split-side-right {
+    @apply lg:grid-cols-[minmax(0,1fr)_320px];
+  }
+
+  .pane {
+    @apply min-h-0 min-w-0 px-4 py-5 md:px-7 lg:overflow-y-auto;
+  }
+
+  .pane-side {
+    @apply min-h-0 min-w-0 border-line-light bg-surface-card px-4 py-4 lg:overflow-y-auto lg:px-5;
+  }
+
+  .page-split-side-left > .pane-side {
+    @apply border-b lg:border-b-0 lg:border-r;
+  }
+
+  .page-split-side-right > .pane-side {
+    @apply border-t lg:border-l lg:border-t-0;
+  }
+
+  /* Material tab group that fills the page: tab bar fixed, active tab body scrolls. */
+  .tabs-fill.mat-mdc-tab-group {
+    @apply flex min-h-0 flex-1 flex-col;
+  }
+
+  .tabs-fill > .mat-mdc-tab-header {
+    @apply shrink-0 border-b border-line-light px-2 md:px-5;
+  }
+
+  .tabs-fill > .mat-mdc-tab-body-wrapper {
+    @apply min-h-0 flex-1;
+    padding-top: 0 !important;
+  }
+
+  .tabs-fill .mat-mdc-tab-body-content {
+    @apply overflow-y-auto px-4 py-5 md:px-7 md:py-6;
+  }
+
+  .toolbar {
+    @apply flex flex-wrap items-center gap-2;
+  }
+
+  .segmented {
+    @apply inline-flex h-9 items-center rounded-lg border border-line bg-surface-card p-0.5;
+  }
+
+  .segmented > button {
+    @apply inline-flex h-full items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-ink-tertiary transition-colors hover:text-ink;
+  }
+
+  .segmented > button[aria-pressed='true'] {
+    @apply bg-surface-hover text-ink shadow-sm;
+  }
+
+  .filter-section + .filter-section {
+    @apply mt-4 border-t border-line-light pt-4;
+  }
+
+  .filter-option {
+    @apply flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink;
+  }
+
+  .filter-option[aria-pressed='true'] {
+    @apply bg-primary-50 font-medium text-primary-700 dark:bg-primary-950/60 dark:text-primary-300;
+  }
+
+  .filter-option .filter-dot {
+    @apply flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border border-line;
+  }
+
+  .filter-option[aria-pressed='true'] .filter-dot {
+    @apply border-primary-500;
+  }
+
+  .filter-option[aria-pressed='true'] .filter-dot::after {
+    content: '';
+    @apply h-1.5 w-1.5 rounded-full bg-primary-500;
+  }
+
+  .catalog-grid {
+    @apply grid gap-4;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  }
+
+  .data-row {
+    @apply flex items-center gap-4 px-4 py-3 transition-colors hover:bg-surface-hover;
+  }
+
   /* Rendered Markdown (README, SKILL.md) */
   .markdown {
     @apply prose prose-sm max-w-none dark:prose-invert sm:prose-base;
@@ -280,8 +408,8 @@ kbd {
 }
 
 /* ─── Material overlays ───────────────────────────────────────────────────── */
-.mat-mdc-tab-group .mat-mdc-tab-body-wrapper {
-  padding-top: 1.5rem;
+.mat-mdc-tab-group:not(.tabs-fill) .mat-mdc-tab-body-wrapper {
+  padding-top: 1.25rem;
 }
 
 .mat-mdc-tab .mdc-tab__text-label {

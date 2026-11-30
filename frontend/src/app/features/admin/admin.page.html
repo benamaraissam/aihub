@@ -1,18 +1,21 @@
-<app-page-header eyebrow="Administration" title="Moderation & insights" description="Review submissions, feature or verify publications and keep an eye on platform activity." />
+<div class="page">
+<header class="page-head page-head-flush space-y-4">
+<app-page-header title="Moderation & insights" description="Review submissions, feature or verify publications and keep an eye on platform activity." />
 
 @if (stats.error()) {
-  <app-error-alert class="mb-6 block" heading="Could not load statistics" [error]="stats.error()" [retryable]="true" (retry)="stats.reload()" />
+  <app-error-alert class="block" heading="Could not load statistics" [error]="stats.error()" [retryable]="true" (retry)="stats.reload()" />
 }
 @let st = stats.hasValue() ? stats.value() : null;
-<div class="mb-8 grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+<div class="grid gap-3 pb-4 sm:grid-cols-3 xl:grid-cols-5">
   <app-stat-card label="Servers" [value]="st?.servers_total ?? '–'" icon="boxes" [hint]="(st?.servers_pending ?? 0) + ' pending'" />
   <app-stat-card label="Skills" [value]="st?.skills_total ?? '–'" icon="sparkles" [hint]="(st?.skills_pending ?? 0) + ' pending'" />
   <app-stat-card label="Users" [value]="st?.users_total ?? '–'" icon="users" />
   <app-stat-card label="Installs" [value]="st?.installs_total ?? '–'" icon="download" />
   <app-stat-card label="Queue" [value]="st ? st.servers_pending + st.skills_pending : '–'" icon="shield-check" hint="awaiting review" />
 </div>
+</header>
 
-<mat-tab-group animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
+<mat-tab-group class="tabs-fill" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
   <mat-tab label="Moderation queue">
     <div class="mb-4 flex items-center gap-3">
       <label for="queue-status" class="text-sm text-ink-tertiary">Show</label>
@@ -161,3 +164,4 @@
     </ng-template>
   </mat-tab>
 </mat-tab-group>
+</div>

@@ -1,65 +1,37 @@
-<app-page-header
-  eyebrow="Registry"
-  title="MCP servers"
-  description="Local (stdio) and remote (Streamable HTTP) servers, each with a verified manifest, install snippets and authentication details."
-/>
+<div class="page">
+  <header class="page-head space-y-4">
+    <app-page-header title="MCP servers" description="Remote (Streamable HTTP) and local (stdio) servers with verified manifests, install snippets and authentication details.">
+      <a actions routerLink="/publish/server" class="btn btn-gradient btn-sm"><app-icon name="plus" [size]="14" /> Publish server</a>
+    </app-page-header>
 
-<div class="grid gap-8 lg:grid-cols-[240px_1fr]">
-  <aside class="space-y-6 lg:sticky lg:top-0 lg:self-start" aria-label="Filters">
-    <div>
-      <h2 class="section-title mb-3 flex items-center gap-2"><app-icon name="sliders-horizontal" [size]="14" /> Filters</h2>
-      <app-filter-group title="Authentication" [value]="params().auth ?? ''" [options]="authOptions" (valueChange)="set({ auth: $event })" />
-      <app-filter-group title="Transport" [value]="params().transport ?? ''" [options]="transportOptions" (valueChange)="set({ transport: $event })" />
-      <app-filter-group title="Category" [value]="params().category ?? ''" [options]="categoryOptions()" (valueChange)="set({ category: $event })" />
-    </div>
-    @if (topTags().length) {
-      <div>
-        <h2 class="section-title mb-2">Tags</h2>
-        <div class="flex flex-wrap gap-1.5">
-          @for (t of topTags(); track t.tag) {
-            <button
-              type="button"
-              class="badge cursor-pointer"
-              [class.badge-default]="params().tag === t.tag"
-              [class.badge-secondary]="params().tag !== t.tag"
-              [attr.aria-pressed]="params().tag === t.tag"
-              (click)="toggleTag(t.tag)"
-            >
-              {{ t.tag }} <span class="opacity-60">{{ t.count }}</span>
-            </button>
-          }
-        </div>
-      </div>
-    }
-  </aside>
-
-  <div class="min-w-0">
-    <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
-      <form class="relative flex-1" role="search" (ngSubmit)="submitSearch()">
-        <app-icon name="search" [size]="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
+    <div class="toolbar">
+      <button type="button" class="btn btn-outline btn-sm h-9 lg:hidden" [attr.aria-expanded]="filtersOpen()" (click)="filtersOpen.set(!filtersOpen())">
+        <app-icon name="sliders-horizontal" [size]="14" /> Filters
+        @if (activeFilters().length) {
+          <span class="badge badge-default px-1.5 py-0 leading-4">{{ activeFilters().length }}</span>
+        }
+      </button>
+      <form class="relative min-w-[200px] max-w-xl flex-1" role="search" (ngSubmit)="submitSearch()">
+        <app-icon name="search" [size]="15" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
         <label for="servers-search" class="sr-only">Search servers</label>
-        <input
-          id="servers-search"
-          name="q"
-          type="search"
-          class="input-field h-10 pl-9"
-          placeholder="Search servers…"
-          [ngModel]="search()"
-          (ngModelChange)="search.set($event)"
-        />
+        <input id="servers-search" name="q" type="search" class="input-field h-9 pl-9" placeholder="Search by name, tool or keyword…" [ngModel]="search()" (ngModelChange)="search.set($event)" />
       </form>
+      <span class="ml-auto hidden text-xs tabular-nums text-ink-tertiary sm:inline" data-testid="results-count">{{ lastPage()?.total ?? 0 }} results</span>
       <label for="servers-sort" class="sr-only">Sort by</label>
-      <select id="servers-sort" class="input-field h-10 sm:w-48" [ngModel]="params().sort" (ngModelChange)="set({ sort: $event })" name="sort">
+      <select id="servers-sort" class="input-field h-9 w-auto py-0 pr-8" [ngModel]="params().sort" (ngModelChange)="set({ sort: $event })" name="sort">
         <option value="popular">Most popular</option>
         <option value="recent">Recently updated</option>
         <option value="rating">Top rated</option>
         <option value="name">Name A–Z</option>
       </select>
+      <div class="segmented" role="group" aria-label="Layout">
+        <button type="button" [attr.aria-pressed]="view.mode() === 'grid'" (click)="view.set('grid')" title="Grid"><app-icon name="layout-grid" [size]="14" /><span class="sr-only">Grid</span></button>
+        <button type="button" [attr.aria-pressed]="view.mode() === 'list'" (click)="view.set('list')" title="List"><app-icon name="list" [size]="14" /><span class="sr-only">List</span></button>
+      </div>
     </div>
 
     @if (activeFilters().length || params().q) {
-      <div class="mb-4 flex flex-wrap items-center gap-2 text-sm" data-testid="active-filters">
-        <span class="text-ink-tertiary" data-testid="results-count">{{ lastPage()?.total ?? 0 }} results</span>
+      <div class="flex flex-wrap items-center gap-1.5 text-sm" data-testid="active-filters">
         @if (params().q) {
           <span class="badge badge-accent">
             “{{ params().q }}”
@@ -75,24 +47,63 @@
         <button type="button" class="btn btn-link btn-sm" (click)="clearAll()">Clear all</button>
       </div>
     }
+  </header>
 
-    @if (servers.error()) {
-      <app-error-alert heading="Could not load servers" [error]="servers.error()" [retryable]="true" (retry)="servers.reload()" />
-    } @else if (lastPage(); as result) {
-      @if (result.items.length) {
-        <div class="grid gap-4 transition-opacity sm:grid-cols-2 xl:grid-cols-3" [class.opacity-60]="servers.isLoading()" [attr.aria-busy]="servers.isLoading()">
-          @for (s of result.items; track s.id) {
-            <app-server-card [server]="s" />
-          }
+  <div class="page-split page-split-side-left">
+    <aside class="pane-side lg:block" [class.hidden]="!filtersOpen()" aria-label="Filters">
+      <app-filter-group title="Authentication" [value]="params().auth ?? ''" [options]="authOptions" (valueChange)="set({ auth: $event })" />
+      <app-filter-group title="Transport" [value]="params().transport ?? ''" [options]="transportOptions" (valueChange)="set({ transport: $event })" />
+      <app-filter-group title="Category" [value]="params().category ?? ''" [options]="categoryOptions()" (valueChange)="set({ category: $event })" />
+      @if (topTags().length) {
+        <div class="filter-section">
+          <h2 class="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-ink-tertiary">Tags</h2>
+          <div class="flex flex-wrap gap-1 px-1">
+            @for (t of topTags(); track t.tag) {
+              <button
+                type="button"
+                class="badge cursor-pointer"
+                [class.badge-default]="params().tag === t.tag"
+                [class.badge-secondary]="params().tag !== t.tag"
+                [attr.aria-pressed]="params().tag === t.tag"
+                (click)="toggleTag(t.tag)"
+              >
+                {{ t.tag }} <span class="opacity-60">{{ t.count }}</span>
+              </button>
+            }
+          </div>
         </div>
-        <app-pagination [page]="result.page" [pageSize]="result.page_size" [total]="result.total" (pageChange)="set({ page: $event })" />
-      } @else {
-        <app-empty-state icon="boxes" title="No servers match" description="Try another search term or clear the filters.">
-          <button type="button" class="btn btn-outline" (click)="clearAll()">Clear filters</button>
-        </app-empty-state>
       }
-    } @else {
-      <app-card-grid-skeleton />
-    }
+    </aside>
+
+    <section class="pane" aria-label="Results">
+      @if (servers.error()) {
+        <app-error-alert heading="Could not load servers" [error]="servers.error()" [retryable]="true" (retry)="servers.reload()" />
+      } @else if (lastPage(); as result) {
+        @if (result.items.length) {
+          <div class="transition-opacity" [class.opacity-60]="servers.isLoading()" [attr.aria-busy]="servers.isLoading()">
+            @if (view.mode() === 'list') {
+              <div class="card divide-line overflow-hidden">
+                @for (s of result.items; track s.id) {
+                  <app-server-card [server]="s" variant="row" />
+                }
+              </div>
+            } @else {
+              <div class="catalog-grid">
+                @for (s of result.items; track s.id) {
+                  <app-server-card [server]="s" />
+                }
+              </div>
+            }
+          </div>
+          <app-pagination [page]="result.page" [pageSize]="result.page_size" [total]="result.total" (pageChange)="set({ page: $event })" />
+        } @else {
+          <app-empty-state icon="boxes" title="No servers match" description="Try another search term or clear the filters.">
+            <button type="button" class="btn btn-outline" (click)="clearAll()">Clear filters</button>
+          </app-empty-state>
+        }
+      } @else {
+        <app-card-grid-skeleton [variant]="view.mode() === 'list' ? 'row' : 'card'" />
+      }
+    </section>
   </div>
 </div>

@@ -7,7 +7,7 @@ import { IconComponent } from '../icon/icon.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (pages() > 1) {
-      <nav class="mt-8 flex items-center justify-between gap-3 text-sm text-ink-tertiary" aria-label="Pagination">
+      <nav class="mt-5 flex items-center justify-between gap-3 text-sm text-ink-tertiary" aria-label="Pagination">
         <span>Page {{ page() }} of {{ pages() }} · {{ total() }} results</span>
         <div class="flex gap-2">
           <button type="button" class="btn btn-outline btn-sm" [disabled]="page() <= 1" (click)="pageChange.emit(page() - 1)">

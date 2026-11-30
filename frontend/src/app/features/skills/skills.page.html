@@ -1,42 +1,33 @@
-<app-page-header
-  eyebrow="Agent Skills"
-  title="Skills"
-  description="Reusable, versioned folders of instructions (SKILL.md), scripts and references that agents load on demand. Validated against the Agent Skills format."
->
-  <a actions routerLink="/publish/skill" class="btn btn-gradient"><app-icon name="upload" [size]="16" /> Publish a skill</a>
-</app-page-header>
+<div class="page">
+  <header class="page-head space-y-4">
+    <app-page-header title="Agent Skills" description="Versioned folders of instructions (SKILL.md), scripts and references that agents load on demand.">
+      <a actions routerLink="/publish/skill" class="btn btn-gradient btn-sm"><app-icon name="upload" [size]="14" /> Publish skill</a>
+    </app-page-header>
 
-<div class="grid gap-8 lg:grid-cols-[240px_1fr]">
-  <aside class="space-y-6 lg:sticky lg:top-0 lg:self-start" aria-label="Filters">
-    <app-filter-group title="Category" [value]="params().category ?? ''" [options]="categoryOptions()" (valueChange)="set({ category: $event })" />
-    <div class="card p-4 text-sm">
-      <h2 class="mb-2 font-medium text-ink">What is a skill?</h2>
-      <p class="text-ink-secondary">
-        A directory with a <code class="code-inline">SKILL.md</code> whose frontmatter declares a <code class="code-inline">name</code> and
-        <code class="code-inline">description</code>, plus optional <code class="code-inline">scripts/</code>, <code class="code-inline">references/</code> and
-        <code class="code-inline">assets/</code>.
-      </p>
-    </div>
-  </aside>
-
-  <div class="min-w-0">
-    <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
-      <form class="relative flex-1" role="search" (ngSubmit)="submitSearch()">
-        <app-icon name="search" [size]="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
+    <div class="toolbar">
+      <button type="button" class="btn btn-outline btn-sm h-9 lg:hidden" [attr.aria-expanded]="filtersOpen()" (click)="filtersOpen.set(!filtersOpen())">
+        <app-icon name="sliders-horizontal" [size]="14" /> Filters
+      </button>
+      <form class="relative min-w-[200px] max-w-xl flex-1" role="search" (ngSubmit)="submitSearch()">
+        <app-icon name="search" [size]="15" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
         <label for="skills-search" class="sr-only">Search skills</label>
-        <input id="skills-search" name="q" type="search" class="input-field h-10 pl-9" placeholder="Search skills…" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+        <input id="skills-search" name="q" type="search" class="input-field h-9 pl-9" placeholder="Search skills…" [ngModel]="search()" (ngModelChange)="search.set($event)" />
       </form>
+      <span class="ml-auto hidden text-xs tabular-nums text-ink-tertiary sm:inline">{{ lastPage()?.total ?? 0 }} results</span>
       <label for="skills-sort" class="sr-only">Sort by</label>
-      <select id="skills-sort" name="sort" class="input-field h-10 sm:w-48" [ngModel]="params().sort" (ngModelChange)="set({ sort: $event })">
+      <select id="skills-sort" name="sort" class="input-field h-9 w-auto py-0 pr-8" [ngModel]="params().sort" (ngModelChange)="set({ sort: $event })">
         <option value="popular">Most popular</option>
         <option value="recent">Recently updated</option>
         <option value="name">Name A–Z</option>
       </select>
+      <div class="segmented" role="group" aria-label="Layout">
+        <button type="button" [attr.aria-pressed]="view.mode() === 'grid'" (click)="view.set('grid')" title="Grid"><app-icon name="layout-grid" [size]="14" /><span class="sr-only">Grid</span></button>
+        <button type="button" [attr.aria-pressed]="view.mode() === 'list'" (click)="view.set('list')" title="List"><app-icon name="list" [size]="14" /><span class="sr-only">List</span></button>
+      </div>
     </div>
 
     @if (params().q || params().category || params().tag) {
-      <div class="mb-4 flex flex-wrap items-center gap-2 text-sm">
-        <span class="text-ink-tertiary">{{ lastPage()?.total ?? 0 }} results</span>
+      <div class="flex flex-wrap items-center gap-1.5 text-sm">
         @if (params().q) {
           <span class="badge badge-accent">“{{ params().q }}” <button type="button" (click)="set({ q: '' })" aria-label="Clear search"><app-icon name="x" [size]="12" /></button></span>
         }
@@ -49,24 +40,48 @@
         <button type="button" class="btn btn-link btn-sm" (click)="clearAll()">Clear all</button>
       </div>
     }
+  </header>
 
-    @if (skills.error()) {
-      <app-error-alert heading="Could not load skills" [error]="skills.error()" [retryable]="true" (retry)="skills.reload()" />
-    } @else if (lastPage(); as result) {
-      @if (result.items.length) {
-        <div class="grid gap-4 transition-opacity sm:grid-cols-2 xl:grid-cols-3" [class.opacity-60]="skills.isLoading()" [attr.aria-busy]="skills.isLoading()">
-          @for (s of result.items; track s.id) {
-            <app-skill-card [skill]="s" />
-          }
-        </div>
-        <app-pagination [page]="result.page" [pageSize]="result.page_size" [total]="result.total" (pageChange)="set({ page: $event })" />
+  <div class="page-split page-split-side-left">
+    <aside class="pane-side lg:block" [class.hidden]="!filtersOpen()" aria-label="Filters">
+      <app-filter-group title="Category" [value]="params().category ?? ''" [options]="categoryOptions()" (valueChange)="set({ category: $event })" />
+      <div class="filter-section px-2 text-xs leading-relaxed text-ink-tertiary">
+        <h2 class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider">What is a skill?</h2>
+        A directory with a <code class="code-inline">SKILL.md</code> whose frontmatter declares <code class="code-inline">name</code> and
+        <code class="code-inline">description</code>, plus optional <code class="code-inline">scripts/</code>, <code class="code-inline">references/</code> and
+        <code class="code-inline">assets/</code>.
+      </div>
+    </aside>
+
+    <section class="pane" aria-label="Results">
+      @if (skills.error()) {
+        <app-error-alert heading="Could not load skills" [error]="skills.error()" [retryable]="true" (retry)="skills.reload()" />
+      } @else if (lastPage(); as result) {
+        @if (result.items.length) {
+          <div class="transition-opacity" [class.opacity-60]="skills.isLoading()" [attr.aria-busy]="skills.isLoading()">
+            @if (view.mode() === 'list') {
+              <div class="card divide-line overflow-hidden">
+                @for (s of result.items; track s.id) {
+                  <app-skill-card [skill]="s" variant="row" />
+                }
+              </div>
+            } @else {
+              <div class="catalog-grid">
+                @for (s of result.items; track s.id) {
+                  <app-skill-card [skill]="s" />
+                }
+              </div>
+            }
+          </div>
+          <app-pagination [page]="result.page" [pageSize]="result.page_size" [total]="result.total" (pageChange)="set({ page: $event })" />
+        } @else {
+          <app-empty-state icon="sparkles" title="No skills match" description="Try another search term or publish the first one.">
+            <a routerLink="/publish/skill" class="btn btn-outline">Publish a skill</a>
+          </app-empty-state>
+        }
       } @else {
-        <app-empty-state icon="sparkles" title="No skills match" description="Try another search term or publish the first one.">
-          <a routerLink="/publish/skill" class="btn btn-outline">Publish a skill</a>
-        </app-empty-state>
+        <app-card-grid-skeleton [variant]="view.mode() === 'list' ? 'row' : 'card'" />
       }
-    } @else {
-      <app-card-grid-skeleton />
-    }
+    </section>
   </div>
 </div>

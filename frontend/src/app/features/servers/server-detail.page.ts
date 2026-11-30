@@ -101,6 +101,11 @@ export class ServerDetailPage {
     });
   }
 
+  protected selectTab(key: TabKey): void {
+    const index = this.tabs().indexOf(key);
+    if (index >= 0) this.selectedTab.set(index);
+  }
+
   protected toggleInstall(): void {
     if (!this.server.hasValue()) return;
     const s = this.server.value();
