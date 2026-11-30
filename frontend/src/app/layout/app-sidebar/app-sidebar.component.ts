@@ -83,6 +83,6 @@ export class AppSidebarComponent {
   }
 
   signOut(): void {
-    void this.auth.signOut();
+    void this.router.navigate(['/logout']);
   }
 }

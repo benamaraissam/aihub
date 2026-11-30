@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { CALLBACK_PATH } from './core/auth/oidc-config.loader';
+import { AuthService } from './core/auth/auth.service';
+import { isPublicAuthPath } from './core/auth/oidc-config.loader';
 import { BootService } from './core/services/boot.service';
 import { ThemeService } from './core/services/theme.service';
 import { AppHeaderComponent } from './layout/app-header/app-header.component';
@@ -21,6 +22,7 @@ const MOBILE_QUERY = '(max-width: 768px)';
 })
 export class App {
   protected readonly boot = inject(BootService);
+  protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
   protected readonly collapsed = signal(readCollapsed());
@@ -35,7 +37,7 @@ export class App {
     ),
     { initialValue: this.router.url },
   );
-  protected readonly isCallback = computed(() => (this.url() || window.location.pathname).startsWith(CALLBACK_PATH));
+  protected readonly isPublicAuthRoute = computed(() => isPublicAuthPath(this.url() || window.location.pathname));
 
   constructor() {
     inject(ThemeService); // applies the persisted theme immediately

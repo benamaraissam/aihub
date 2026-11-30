@@ -107,7 +107,8 @@ typed into the store. Several providers can be enabled at once.
 | `Duende` (Duende IdentityServer / TheIdServer) | `Authority`, `ClientId`, `Audience` | `openid profile email offline_access theidservertokenapi` |
 | any name with `Type=Keycloak` / `Oidc` | `Authority`, `ClientId`, `Audience` | `openid profile email` |
 
-Register the redirect URI `{FrontendUrl}/auth/callback` at each provider. Full steps in
+The whole SPA sits behind a full-screen login page (Agentic behaviour). Register the redirect URI
+`{FrontendUrl}/auth/callback/<provider>` (e.g. `/auth/callback/azuread`, `/auth/callback/duende`) at each provider. Full steps in
 [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md).
 
 ## Connecting MCP clients

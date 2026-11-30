@@ -1,0 +1,188 @@
+<div class="login-page">
+  <aside class="login-aside" aria-label="Product">
+    <div class="login-aside__glow" aria-hidden="true"></div>
+    <div class="login-aside__mesh" aria-hidden="true"></div>
+    <div class="login-aside__content">
+      <div class="login-aside__brand">
+        <div class="login-aside__mark" aria-hidden="true">
+          <img
+            class="login-aside__logo"
+            src="assets/mcp-store-mark.svg"
+            width="44"
+            height="44"
+            alt=""
+          />
+        </div>
+        <span class="login-aside__name">MCP Store</span>
+      </div>
+      <h2 class="login-aside__headline">Your registry of MCP servers &amp; Agent Skills</h2>
+      <p class="login-aside__lede">
+        Discover, publish and install reviewed servers and skills for Claude, Cursor and VS Code.
+      </p>
+      <ul class="login-aside__features">
+        @for (feature of features; track feature) {
+          <li>
+            <span class="login-aside__check" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </span>
+            {{ feature }}
+          </li>
+        }
+      </ul>
+    </div>
+  </aside>
+
+  <main class="login-main">
+    <div class="login-mobile-brand">
+      <div class="login-mobile-brand__mark" aria-hidden="true">
+        <img src="assets/mcp-store-mark.svg" width="36" height="36" alt="" />
+      </div>
+      <span class="login-mobile-brand__text">MCP Store</span>
+    </div>
+
+    <div class="login-container">
+      <div class="login-card">
+        <div class="login-header">
+          <h1 class="login-title">Welcome back</h1>
+          <p class="login-subtitle">Sign in to continue to your workspace</p>
+        </div>
+
+        @if (sessionExpired() && !error()) {
+          <div class="error-message" role="status" aria-live="polite" data-testid="session-expired">
+            <svg class="error-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M12 8V12M12 16H12.01M21 12C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C16.9706 3 21 7.02944 21 12Z"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span>Your session has expired. Please sign in again to continue.</span>
+          </div>
+        }
+        @if (error(); as message) {
+          <div class="error-message" role="alert" data-testid="sign-in-error">
+            <svg class="error-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M12 8V12M12 16H12.01M21 12C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C16.9706 3 21 7.02944 21 12Z"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span>{{ message }}</span>
+          </div>
+        }
+
+        @if (enterprise().length) {
+          <div class="oauth-buttons">
+            @for (provider of enterprise(); track provider.name) {
+              <button
+                type="button"
+                [class]="'oauth-button ' + provider.type"
+                [attr.data-testid]="'sign-in-' + provider.name"
+                [disabled]="loading()"
+                (click)="loginWith(provider)"
+              >
+                @if (redirecting() === provider.name) {
+                  <span class="oauth-spinner" aria-hidden="true"></span>
+                } @else if (provider.type === 'azuread') {
+                  <svg
+                    class="oauth-icon"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M11.4 24H0V12.6h11.4V24zM24 24H12.6V12.6H24V24zM11.4 11.4H0V0h11.4v11.4zM24 11.4H12.6V0H24v11.4z"
+                    />
+                  </svg>
+                } @else if (provider.type === 'duende') {
+                  <svg
+                    class="oauth-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+                    <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+                  </svg>
+                } @else {
+                  <svg
+                    class="oauth-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="10" />
+                    <path d="M12 16v-4M12 8h.01" />
+                  </svg>
+                }
+                <span>{{ provider.display_name }}</span>
+              </button>
+            }
+          </div>
+        }
+
+        @if (dev(); as d) {
+          @if (enterprise().length) {
+            <div class="login-divider" aria-hidden="true"><span>local development</span></div>
+          }
+          <button
+            type="button"
+            class="oauth-button dev"
+            [attr.data-testid]="'sign-in-' + d.name"
+            [disabled]="loading()"
+            (click)="loginWith(d)"
+          >
+            @if (redirecting() === d.name) {
+              <span class="oauth-spinner" aria-hidden="true"></span>
+            } @else {
+              <svg
+                class="oauth-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="4 17 10 11 4 5" />
+                <line x1="12" y1="19" x2="20" y2="19" />
+              </svg>
+            }
+            <span>{{ d.display_name }}</span>
+            <span class="oauth-badge">local only</span>
+          </button>
+        }
+
+        @if (!auth.providers().length) {
+          <p class="login-subtitle">
+            No sign-in providers are configured. Check the API's
+            <code>Auth:Providers</code> settings.
+          </p>
+        }
+
+        <div class="login-footer">
+          <p>Access is granted by your identity provider. MCP Store never sees your password.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>

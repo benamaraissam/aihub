@@ -3,8 +3,22 @@ import { defer, of, throwError } from 'rxjs';
 import { AuthConfig, AuthProvider } from '../api/models';
 import { AuthStore } from './auth.store';
 
-/** Shared redirect URI of every provider (register `{origin}/auth/callback` at each identity provider). */
+/** Prefix of the redirect URIs: each provider returns to `{origin}/auth/callback/{provider}` (Agentic convention). */
 export const CALLBACK_PATH = '/auth/callback';
+
+/** Routes rendered full screen, without the app shell and without requiring a session. */
+export const PUBLIC_AUTH_PATHS = ['/login', '/sign-in', CALLBACK_PATH, '/logout'];
+
+export function isPublicAuthPath(path: string): boolean {
+  const pathname = path.split(/[?#]/)[0];
+  return PUBLIC_AUTH_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
+/** Provider named by a callback path (`/auth/callback/azuread` → `azuread`), if any. */
+export function callbackProvider(pathname: string): string | null {
+  const match = /^\/auth\/callback\/([^/?#]+)/.exec(pathname);
+  return match ? decodeURIComponent(match[1]) : null;
+}
 
 /** Providers of an `/api/auth/config` document; older APIs only describe one provider in the top-level fields. */
 export function providersOf(config: AuthConfig | null): AuthProvider[] {
@@ -27,7 +41,7 @@ export function providersOf(config: AuthConfig | null): AuthProvider[] {
   ];
 }
 
-/** Translates one provider into an `angular-auth-oidc-client` configuration (config id = provider name). */
+/** Translates one provider into an `angular-auth-oidc-client` configuration (config id = provider name, own callback). */
 export function buildOidcConfig(provider: AuthProvider, origin: string): OpenIdConfiguration {
   const scopes = provider.scopes.split(/\s+/).filter(Boolean);
   const refreshTokens = scopes.includes('offline_access');
@@ -35,7 +49,7 @@ export function buildOidcConfig(provider: AuthProvider, origin: string): OpenIdC
     configId: provider.name,
     authority: provider.issuer.replace(/\/+$/, ''),
     clientId: provider.client_id,
-    redirectUrl: `${origin}${CALLBACK_PATH}`,
+    redirectUrl: `${origin}${CALLBACK_PATH}/${provider.name}`,
     postLogoutRedirectUri: `${origin}/`,
     scope: scopes.join(' '),
     responseType: 'code',

@@ -48,7 +48,7 @@ automatically on an unknown `kid`.
 
 Register at **every** provider (replace the origin with your `Store:FrontendUrl`):
 
-- redirect URI `http://127.0.0.1:4200/auth/callback` (one shared callback for all providers)
+- redirect URI `http://127.0.0.1:4200/auth/callback/<provider>` — `/auth/callback/azuread`, `/auth/callback/duende`, … (one per provider, like Agentic)
 - post-logout redirect URI `http://127.0.0.1:4200/`
 - allowed CORS / web origin `http://127.0.0.1:4200`
 
@@ -122,7 +122,7 @@ new Client
     AllowedGrantTypes = GrantTypes.Code,
     RequirePkce = true,
     AllowOfflineAccess = true,
-    RedirectUris = { "http://127.0.0.1:4200/auth/callback" },
+    RedirectUris = { "http://127.0.0.1:4200/auth/callback/duende" },
     PostLogoutRedirectUris = { "http://127.0.0.1:4200/" },
     AllowedCorsOrigins = { "http://127.0.0.1:4200" },
     AllowedScopes = { "openid", "profile", "email", "mcp-store" },
@@ -145,7 +145,7 @@ Auth__Providers__Duende__Scopes="openid profile email offline_access mcp-store"
 Auth__Providers__Duende__Enabled=true
 ```
 
-— and add `http://127.0.0.1:4200/auth/callback` to the `spa` client's redirect URIs,
+— and add `http://127.0.0.1:4200/auth/callback/duende` to the `spa` client's redirect URIs,
 `http://127.0.0.1:4200/` to its post-logout URIs and `http://127.0.0.1:4200` to its allowed CORS origins. The
 issuer must stay exactly as TheIdServer emits it (`https://localhost:5001`), and its development certificate
 must be trusted by the machine running the API.

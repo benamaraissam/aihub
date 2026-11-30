@@ -96,7 +96,7 @@ accepted, `role` claim for Duende, …) and fails start-up on an incomplete prov
 JwtBearer scheme (`Jwt.<name>`); the `Store` policy scheme reads the token's `iss` (unvalidated) to pick the
 scheme, which then validates signature, issuer, audience and lifetime. Opaque tokens are tried against the
 `userinfo` endpoint of each provider allowing it. `/api/auth/config` lists the providers (the SPA builds one
-`angular-auth-oidc-client` config per provider, shared redirect `/auth/callback`), and RFC 9728 metadata lists
+`angular-auth-oidc-client` config per provider, redirect `/auth/callback/<provider>`), and RFC 9728 metadata lists
 every issuer in `authorization_servers` (the first, by `Order`, is the primary).
 
 JWKS are discovered and cached by `ConfigurationManager` (auto refresh on unknown `kid`). In `Dev` mode

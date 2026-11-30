@@ -6,7 +6,7 @@ import { ApiError } from '../api/api-error';
 import { ApiService } from '../api/api.service';
 import { AuthProvider, Me } from '../api/models';
 import { AuthStore } from './auth.store';
-import { CALLBACK_PATH, providersOf } from './oidc-config.loader';
+import { CALLBACK_PATH, callbackProvider, isPublicAuthPath, providersOf } from './oidc-config.loader';
 
 const RETURN_KEY = 'mcp-store:returnTo';
 const PROVIDER_KEY = 'mcp-store:auth-provider';
@@ -45,7 +45,7 @@ export class AuthService {
   readonly callbackError = signal<string | null>(null);
 
   private mePromise: Promise<Me | null> | null = null;
-  private readonly providerName = signal<string | null>(readStorage(localStorage, PROVIDER_KEY));
+  private readonly providerName = signal<string | null>(callbackProvider(window.location.pathname) ?? readStorage(localStorage, PROVIDER_KEY));
 
   private get configId(): string | undefined {
     return this.activeProvider()?.name;
@@ -55,8 +55,12 @@ export class AuthService {
   async init(): Promise<void> {
     try {
       const result = await firstValueFrom(this.oidc.checkAuth(undefined, this.configId));
-      if (!result.isAuthenticated && result.errorMessage && window.location.pathname === CALLBACK_PATH) {
-        this.callbackError.set(result.errorMessage);
+      if (!result.isAuthenticated && window.location.pathname.startsWith(CALLBACK_PATH)) {
+        const params = new URLSearchParams(window.location.search);
+        const error = params.get('error_description') ?? params.get('error') ?? result.errorMessage;
+        if (error) {
+          this.callbackError.set(error);
+        }
       }
       await this.sync(result.isAuthenticated);
     } catch (e) {
@@ -76,10 +80,10 @@ export class AuthService {
       .subscribe(() => void this.refreshFromOidc());
   }
 
-  /** Opens the sign-in page (provider choice); `returnTo` is restored after the callback. */
+  /** Opens the login page (provider choice); `returnTo` is restored after the callback. */
   signIn(returnTo?: string): void {
     const target = safeReturnTo(returnTo ?? this.router.url ?? '/');
-    void this.router.navigate(['/sign-in'], { queryParams: target === '/' ? {} : { returnTo: target } });
+    void this.router.navigate(['/login'], { queryParams: target === '/' ? {} : { returnUrl: target } });
   }
 
   /**
@@ -103,23 +107,20 @@ export class AuthService {
     try {
       const value = sessionStorage.getItem(RETURN_KEY);
       sessionStorage.removeItem(RETURN_KEY);
-      return value && value.startsWith('/') && !value.startsWith('//') ? value : '/';
+      return safeReturnTo(value);
     } catch {
       return '/';
     }
   }
 
-  /** RP-initiated logout at the provider; falls back to a local logout. */
+  /**
+   * Ends the store session (Agentic behaviour): drops the tokens of every provider locally and returns to the login
+   * page. The identity provider's own session is kept, so the next sign-in can be a single click.
+   */
   async signOut(): Promise<void> {
-    try {
-      await firstValueFrom(this.oidc.logoff(this.configId), { defaultValue: null });
-    } catch {
-      this.oidc.logoffLocal(this.configId);
-    }
+    this.oidc.logoffLocalMultiple();
     await this.sync(false);
-    if (window.location.pathname !== '/') {
-      void this.router.navigateByUrl('/');
-    }
+    await this.router.navigate(['/login'], { replaceUrl: true });
   }
 
   /** Resolves the current user, loading `/api/auth/me` if needed (used by the admin guard). */
@@ -134,8 +135,21 @@ export class AuthService {
   }
 
   private async refreshFromOidc(): Promise<void> {
+    const wasAuthenticated = this.isAuthenticated();
     const authenticated = await firstValueFrom(this.oidc.isAuthenticated(this.configId), { defaultValue: false });
     await this.sync(authenticated);
+    if (wasAuthenticated && !authenticated) {
+      this.sessionExpired();
+    }
+  }
+
+  /** The token expired and could not be renewed (or the API rejected it): back to login with a notice. */
+  private sessionExpired(): void {
+    if (isPublicAuthPath(window.location.pathname)) {
+      return;
+    }
+    const returnUrl = safeReturnTo(this.router.url);
+    void this.router.navigate(['/login'], { queryParams: { sessionExpired: 1, ...(returnUrl === '/' ? {} : { returnUrl }) } });
   }
 
   private async sync(authenticated: boolean): Promise<void> {
@@ -164,6 +178,7 @@ export class AuthService {
           this.oidc.logoffLocal(this.configId);
           this.store.accessToken.set(null);
           this.isAuthenticated.set(false);
+          this.sessionExpired();
         }
         this.me.set(null);
         return null;
@@ -189,8 +204,8 @@ async function assertReachable(provider: AuthProvider): Promise<void> {
   }
 }
 
-function safeReturnTo(value: string): string {
-  return value.startsWith('/') && !value.startsWith('//') && !value.startsWith(CALLBACK_PATH) && !value.startsWith('/sign-in') ? value : '/';
+export function safeReturnTo(value: string | null | undefined): string {
+  return !!value && value.startsWith('/') && !value.startsWith('//') && !isPublicAuthPath(value) ? value : '/';
 }
 
 function readStorage(storage: Storage, key: string): string | null {

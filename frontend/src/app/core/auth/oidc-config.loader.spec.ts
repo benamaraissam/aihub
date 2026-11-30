@@ -23,7 +23,7 @@ describe('oidc config loader', () => {
       configId: 'azuread',
       authority: 'https://login.microsoftonline.com/t/v2.0',
       clientId: 'spa-app',
-      redirectUrl: 'http://127.0.0.1:4200/auth/callback',
+      redirectUrl: 'http://127.0.0.1:4200/auth/callback/azuread',
       useRefreshToken: false,
       customParamsAuthRequest: {},
     });
