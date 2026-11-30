@@ -25,6 +25,8 @@ public static class DependencyInjection
         services.AddScoped<ISkillService, SkillService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<Seeding.IDemoDataSeeder, Seeding.DemoDataSeeder>();
+        services.AddScoped<Marketplace.IMarketplaceService, Marketplace.MarketplaceService>();
+        services.AddScoped<Registry.IRegistryV0Service, Registry.RegistryV0Service>();
         return services;
     }
 }

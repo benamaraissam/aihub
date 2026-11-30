@@ -1,0 +1,108 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using McpStore.Application.Abstractions;
+using McpStore.Application.Exceptions;
+using McpStore.Application.Options;
+using McpStore.Domain.Entities;
+using McpStore.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace McpStore.Application.Registry;
+
+/// <summary>
+/// Official MCP Registry REST API (v0) compatibility: lets registry clients (VS Code's MCP gallery via
+/// <c>chat.mcp.gallery.serviceUrl</c>, registry CLIs, sub-registries) browse the approved catalogue.
+/// </summary>
+public interface IRegistryV0Service
+{
+    Task<JsonObject> ListAsync(string? search, int limit, string? cursor, string? version, CancellationToken cancellationToken = default);
+
+    Task<JsonObject> VersionsAsync(string serverName, CancellationToken cancellationToken = default);
+
+    Task<JsonObject> VersionAsync(string serverName, string version, CancellationToken cancellationToken = default);
+}
+
+internal sealed class RegistryV0Service(IStoreDbContext db, IOptions<StoreOptions> storeOptions) : IRegistryV0Service
+{
+    public const string OfficialMeta = "io.modelcontextprotocol.registry/official";
+
+    public async Task<JsonObject> ListAsync(string? search, int limit, string? cursor, string? version, CancellationToken cancellationToken = default)
+    {
+        limit = Math.Clamp(limit, 1, 100);
+        var q = db.Servers.AsNoTracking().Include(s => s.Versions).Where(s => s.Status == PublicationStatus.Approved);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var like = $"%{search.Trim().ToLowerInvariant()}%";
+            q = q.Where(s => EF.Functions.Like(s.Name.ToLower(), like) || EF.Functions.Like(s.Title.ToLower(), like) || EF.Functions.Like(s.Summary.ToLower(), like));
+        }
+
+        if (!string.IsNullOrEmpty(cursor))
+        {
+            q = q.Where(s => string.Compare(s.Name, cursor) > 0);
+        }
+
+        var rows = await q.OrderBy(s => s.Name).Take(limit + 1).ToListAsync(cancellationToken);
+        var page = rows.Take(limit).ToList();
+        var entries = new JsonArray();
+        foreach (var server in page.Where(s => s.Versions.Count > 0))
+        {
+            if (string.IsNullOrEmpty(version) || version == "latest")
+            {
+                entries.Add(Entry(server, server.LatestVersion!));
+            }
+            else
+            {
+                foreach (var v in server.Versions.OrderByDescending(v => v.CreatedAt))
+                {
+                    entries.Add(Entry(server, v));
+                }
+            }
+        }
+
+        var metadata = new JsonObject { ["count"] = entries.Count };
+        if (rows.Count > limit)
+        {
+            metadata["nextCursor"] = page[^1].Name;
+        }
+
+        return new JsonObject { ["servers"] = entries, ["metadata"] = metadata };
+    }
+
+    public async Task<JsonObject> VersionsAsync(string serverName, CancellationToken cancellationToken = default)
+    {
+        var server = await ByNameAsync(serverName, cancellationToken);
+        var entries = new JsonArray(server.Versions.OrderByDescending(v => v.CreatedAt).Select(v => (JsonNode)Entry(server, v)).ToArray());
+        return new JsonObject { ["servers"] = entries, ["metadata"] = new JsonObject { ["count"] = entries.Count } };
+    }
+
+    public async Task<JsonObject> VersionAsync(string serverName, string version, CancellationToken cancellationToken = default)
+    {
+        var server = await ByNameAsync(serverName, cancellationToken);
+        var v = (version == "latest" ? server.LatestVersion : server.Versions.FirstOrDefault(x => x.Version == version))
+            ?? throw new NotFoundException("Version not found");
+        return Entry(server, v);
+    }
+
+    private async Task<ServerEntity> ByNameAsync(string name, CancellationToken ct)
+    {
+        var server = await db.Servers.AsNoTracking().Include(s => s.Versions)
+            .FirstOrDefaultAsync(s => s.Name == name && s.Status == PublicationStatus.Approved, ct);
+        return server is { Versions.Count: > 0 } ? server : throw new NotFoundException("Server not found");
+    }
+
+    private JsonObject Entry(ServerEntity server, ServerVersionEntity version) => new()
+    {
+        ["server"] = RegistryExport.ServerJson(server, version, storeOptions.Value),
+        ["_meta"] = new JsonObject
+        {
+            [OfficialMeta] = new JsonObject
+            {
+                ["status"] = server.Status == PublicationStatus.Approved ? "active" : "deprecated",
+                ["publishedAt"] = version.CreatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
+                ["updatedAt"] = server.UpdatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
+                ["isLatest"] = version.IsLatest,
+            },
+        },
+    };
+}

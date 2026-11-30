@@ -53,6 +53,7 @@ public static class DependencyInjection
         services.AddSingleton<Gateway.GatewayManager>();
         services.AddSingleton<IGatewayRuntime>(sp => sp.GetRequiredService<Gateway.GatewayManager>());
         services.AddHostedService(sp => sp.GetRequiredService<Gateway.GatewayManager>());
+        services.AddSingleton<IGitMarketplace, Marketplace.GitMarketplace>();
         return services;
     }
 }
