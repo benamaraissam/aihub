@@ -79,7 +79,11 @@ public static partial class MarketplaceBuilder
         ArgumentNullException.ThrowIfNull(store);
         var manifest = Manifest(ServerPluginName(server), server.Summary, version.Version, Author(server.Owner));
         manifest["homepage"] = server.Homepage ?? server.RepositoryUrl ?? store.PublicBase;
-        if (server.License is not null) manifest["license"] = server.License;
+        if (server.License is not null)
+        {
+            manifest["license"] = server.License;
+        }
+
         manifest["keywords"] = Strings(server.Tags);
         manifest["mcpServers"] = McpServersBlock(server, version, store) ?? new JsonObject();
         return DeterministicZip(new Dictionary<string, byte[]>(StringComparer.Ordinal)
@@ -94,7 +98,11 @@ public static partial class MarketplaceBuilder
         ArgumentNullException.ThrowIfNull(skill);
         ArgumentNullException.ThrowIfNull(version);
         var manifest = Manifest(SkillPluginName(skill), skill.Description, version.Version, Author(skill.Owner));
-        if (skill.License is not null) manifest["license"] = skill.License;
+        if (skill.License is not null)
+        {
+            manifest["license"] = skill.License;
+        }
+
         manifest["keywords"] = Strings(skill.Tags);
         manifest["skills"] = new JsonArray($"./skills/{skill.Name}");
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal) { [".claude-plugin/plugin.json"] = Json(manifest) };
@@ -103,7 +111,10 @@ public static partial class MarketplaceBuilder
         {
             var path = $"skills/{skill.Name}/{f.Path}";
             files[path] = f.GetBytes();
-            if (f.Executable) executable.Add(path);
+            if (f.Executable)
+            {
+                executable.Add(path);
+            }
         }
 
         return DeterministicZip(files, executable);
@@ -225,7 +236,11 @@ public static partial class MarketplaceBuilder
                 manifest["mcpServers"] = block.DeepClone();
                 files[$"{folder}/.mcp.json"] = Json(new JsonObject { ["mcpServers"] = block.DeepClone() });
                 var server = serverByName[name].Server;
-                if (server.License is not null) manifest["license"] = server.License;
+                if (server.License is not null)
+                {
+                    manifest["license"] = server.License;
+                }
+
                 readme = string.IsNullOrEmpty(server.Readme) ? $"# {server.Title}\n\n{server.Summary}\n" : server.Readme;
                 readme += "\n\n## Usage\n\nThis plugin connects your agent to a remote MCP server over Streamable HTTP; nothing is installed or run " +
                     "on your machine. When the server is hosted or wrapped by the store gateway, sign in with your store account " +
@@ -240,7 +255,11 @@ public static partial class MarketplaceBuilder
                     files[$"{folder}/skills/{skill.Name}/{f.Path}"] = f.GetBytes();
                 }
 
-                if (skill.License is not null) manifest["license"] = skill.License;
+                if (skill.License is not null)
+                {
+                    manifest["license"] = skill.License;
+                }
+
                 readme = $"# {skill.Name}\n\n{skill.Description}\n\n## Usage\n\nThis plugin installs the `{skill.Name}` Agent Skill " +
                     $"(`skills/{skill.Name}/SKILL.md` and its supporting files). The agent loads the skill on demand when a task matches " +
                     "its description; no MCP server or local service is required.\n";

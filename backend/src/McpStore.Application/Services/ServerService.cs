@@ -149,16 +149,56 @@ internal sealed class ServerService(
         currentUser.EnsureManage(server.OwnerId);
         await updateValidator.EnsureValidAsync(request, cancellationToken);
 
-        if (request.Title is not null) server.Title = request.Title.Trim();
-        if (request.Summary is not null) server.Summary = request.Summary.Trim();
-        if (request.Readme is not null) server.Readme = request.Readme;
-        if (request.IconUrl is not null) server.IconUrl = NullIfEmpty(request.IconUrl);
-        if (request.Homepage is not null) server.Homepage = NullIfEmpty(request.Homepage);
-        if (request.RepositoryUrl is not null) server.RepositoryUrl = NullIfEmpty(request.RepositoryUrl);
-        if (request.License is not null) server.License = NullIfEmpty(request.License);
-        if (request.Tags is not null) server.SetTags(request.Tags);
-        if (request.AuthType is { } authType) server.AuthType = authType;
-        if (request.OauthMetadata is not null) server.OAuthMetadata = request.OauthMetadata;
+        if (request.Title is not null)
+        {
+            server.Title = request.Title.Trim();
+        }
+
+        if (request.Summary is not null)
+        {
+            server.Summary = request.Summary.Trim();
+        }
+
+        if (request.Readme is not null)
+        {
+            server.Readme = request.Readme;
+        }
+
+        if (request.IconUrl is not null)
+        {
+            server.IconUrl = NullIfEmpty(request.IconUrl);
+        }
+
+        if (request.Homepage is not null)
+        {
+            server.Homepage = NullIfEmpty(request.Homepage);
+        }
+
+        if (request.RepositoryUrl is not null)
+        {
+            server.RepositoryUrl = NullIfEmpty(request.RepositoryUrl);
+        }
+
+        if (request.License is not null)
+        {
+            server.License = NullIfEmpty(request.License);
+        }
+
+        if (request.Tags is not null)
+        {
+            server.SetTags(request.Tags);
+        }
+
+        if (request.AuthType is { } authType)
+        {
+            server.AuthType = authType;
+        }
+
+        if (request.OauthMetadata is not null)
+        {
+            server.OAuthMetadata = request.OauthMetadata;
+        }
+
         if (request.CategorySlug is not null)
         {
             server.Category = await db.CategoryBySlugAsync(request.CategorySlug, cancellationToken);

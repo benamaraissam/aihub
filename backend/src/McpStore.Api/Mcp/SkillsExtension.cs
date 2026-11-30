@@ -182,8 +182,16 @@ internal static class SkillsExtension
     internal static JsonObject Entry(SkillEntity skill, SkillVersionEntity version)
     {
         var frontmatter = version.Frontmatter.DeepClone().AsObject();
-        if (!frontmatter.ContainsKey("name")) frontmatter["name"] = skill.Name;
-        if (!frontmatter.ContainsKey("description")) frontmatter["description"] = skill.Description;
+        if (!frontmatter.ContainsKey("name"))
+        {
+            frontmatter["name"] = skill.Name;
+        }
+
+        if (!frontmatter.ContainsKey("description"))
+        {
+            frontmatter["description"] = skill.Description;
+        }
+
         return new JsonObject
         {
             ["uri"] = SkillUris.For(skill.Name, "SKILL.md"),

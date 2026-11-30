@@ -130,8 +130,16 @@ internal sealed class SkillService(
         currentUser.RequireUserId();
         var skill = await db.FindSkillAsync(idOrName, cancellationToken);
         currentUser.EnsureManage(skill.OwnerId);
-        if (request.Tags is not null) skill.SetTags(request.Tags);
-        if (request.RepositoryUrl is not null) skill.RepositoryUrl = string.IsNullOrWhiteSpace(request.RepositoryUrl) ? null : request.RepositoryUrl.Trim();
+        if (request.Tags is not null)
+        {
+            skill.SetTags(request.Tags);
+        }
+
+        if (request.RepositoryUrl is not null)
+        {
+            skill.RepositoryUrl = string.IsNullOrWhiteSpace(request.RepositoryUrl) ? null : request.RepositoryUrl.Trim();
+        }
+
         if (request.CategorySlug is not null)
         {
             skill.Category = await db.CategoryBySlugAsync(request.CategorySlug, cancellationToken);
@@ -251,13 +259,20 @@ internal sealed class SkillService(
 
             skill.Description = parsed.Description;
             skill.License = parsed.License;
-            if (request.Tags.Count > 0) skill.SetTags(request.Tags);
+            if (request.Tags.Count > 0)
+            {
+                skill.SetTags(request.Tags);
+            }
+
             if (!string.IsNullOrWhiteSpace(request.CategorySlug))
             {
                 skill.Category = await db.CategoryBySlugAsync(request.CategorySlug, ct);
             }
 
-            if (!string.IsNullOrWhiteSpace(request.RepositoryUrl)) skill.RepositoryUrl = request.RepositoryUrl.Trim();
+            if (!string.IsNullOrWhiteSpace(request.RepositoryUrl))
+            {
+                skill.RepositoryUrl = request.RepositoryUrl.Trim();
+            }
         }
 
         var version = BuildVersion(parsed, request.Version, request.Changelog, now);

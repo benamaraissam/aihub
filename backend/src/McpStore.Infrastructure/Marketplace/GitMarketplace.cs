@@ -65,8 +65,15 @@ public sealed partial class GitMarketplace(IOptions<StoreOptions> storeOptions, 
         env["REMOTE_ADDR"] = "127.0.0.1";
         env["CONTENT_TYPE"] = request.ContentType ?? string.Empty;
         env["CONTENT_LENGTH"] = request.Body.Length.ToString(CultureInfo.InvariantCulture);
-        if (!string.IsNullOrEmpty(request.GitProtocol)) env["GIT_PROTOCOL"] = request.GitProtocol;
-        if (!string.IsNullOrEmpty(request.ContentEncoding)) env["HTTP_CONTENT_ENCODING"] = request.ContentEncoding;
+        if (!string.IsNullOrEmpty(request.GitProtocol))
+        {
+            env["GIT_PROTOCOL"] = request.GitProtocol;
+        }
+
+        if (!string.IsNullOrEmpty(request.ContentEncoding))
+        {
+            env["HTTP_CONTENT_ENCODING"] = request.ContentEncoding;
+        }
 
         var (exitCode, stdout, stderr) = await RunAsync(["http-backend"], env, null, request.Body, cancellationToken);
         if (exitCode != 0 && stdout.Length == 0)

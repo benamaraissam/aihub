@@ -46,8 +46,16 @@ internal sealed class AdminService(
             ?? throw new NotFoundException("Server not found");
         server.Status = request.Status;
         server.ModerationNote = request.Note;
-        if (request.IsFeatured is { } featured) server.IsFeatured = featured;
-        if (request.IsVerified is { } verified) server.IsVerified = verified;
+        if (request.IsFeatured is { } featured)
+        {
+            server.IsFeatured = featured;
+        }
+
+        if (request.IsVerified is { } verified)
+        {
+            server.IsVerified = verified;
+        }
+
         server.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
         return server.ToSummaryDto(storeOptions.Value);
@@ -61,7 +69,11 @@ internal sealed class AdminService(
             ?? throw new NotFoundException("Skill not found");
         skill.Status = request.Status;
         skill.ModerationNote = request.Note;
-        if (request.IsFeatured is { } featured) skill.IsFeatured = featured;
+        if (request.IsFeatured is { } featured)
+        {
+            skill.IsFeatured = featured;
+        }
+
         skill.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
         return skill.ToSummaryDto();
