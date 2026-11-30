@@ -7,13 +7,14 @@
 </header>
 
 <div class="page-split page-split-side-right">
-  <div class="pane">
-  <mat-tab-group (selectedIndexChange)="onTabChange($event)" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
+  <div class="flex min-h-[560px] min-w-0 flex-col lg:min-h-0">
+  <mat-tab-group class="tabs-fill" (selectedIndexChange)="onTabChange($event)" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
     <mat-tab>
       <ng-template mat-tab-label><app-icon name="file-code-2" [size]="16" /> Editor</ng-template>
-      <div class="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
-        <div class="card h-fit p-2">
-          <ul aria-label="Skill files">
+      <div class="grid h-full min-h-[420px] gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
+        <div class="card flex min-h-0 flex-col p-2 md:h-full">
+          <div class="mb-1 px-2 pt-1 text-[11px] font-semibold uppercase tracking-wider text-ink-tertiary">Files</div>
+          <ul class="min-h-0 flex-1 overflow-y-auto" aria-label="Skill files">
             @for (f of files(); track f.path) {
               <li class="group flex items-center gap-1 rounded-md px-2 py-1 font-mono text-xs hover:bg-surface-hover" [class.is-active]="active() === f.path">
                 <button type="button" class="flex-1 truncate text-left text-ink-secondary" [attr.aria-current]="active() === f.path ? 'true' : null" (click)="active.set(f.path)">
@@ -45,11 +46,14 @@
             }
           </form>
         </div>
-        <div class="min-w-0">
+        <div class="flex min-h-0 min-w-0 flex-col">
+          <div class="mb-1.5 flex items-center justify-between text-xs text-ink-tertiary">
+            <span class="font-mono">{{ active() }}</span>
+          </div>
           <label for="file-editor" class="sr-only">Content of {{ active() }}</label>
           <textarea
             id="file-editor"
-            class="input-field min-h-[520px] font-mono text-xs leading-5"
+            class="input-field min-h-[360px] flex-1 resize-none font-mono text-xs leading-5"
             spellcheck="false"
             [ngModel]="current()?.content ?? ''"
             (ngModelChange)="updateContent($event)"
@@ -78,7 +82,8 @@
   </mat-tab-group>
   </div>
 
-  <aside class="pane-side space-y-4" aria-label="Validation and metadata">
+  <aside class="pane-side flex flex-col p-0 lg:overflow-hidden lg:p-0" aria-label="Validation and metadata">
+    <div class="min-h-0 flex-1 space-y-4 p-4 lg:overflow-y-auto lg:px-5">
     <section class="rounded-lg border border-line-light bg-surface-ground p-4" aria-live="polite" data-testid="validation-panel">
       <h2 class="mb-3 text-sm font-semibold text-ink">Validation</h2>
       @if (mode() === 'zip') {
@@ -151,13 +156,14 @@
       @if (publishError()) {
         <app-error-alert heading="The skill was rejected" [error]="publishError()" data-testid="publish-error" />
       }
-      <div class="sticky bottom-0 -mx-1 bg-surface-card px-1 pb-1 pt-3">
-        <button type="button" class="btn btn-gradient w-full" [disabled]="!canPublish()" (click)="publish()" data-testid="publish-skill">
-          <app-icon name="rocket" [size]="16" />
-          {{ publishing() ? 'Publishing…' : mode() === 'zip' ? 'Upload & publish' : 'Publish skill' }}
-        </button>
-      </div>
     </section>
+    </div>
+    <div class="shrink-0 border-t border-line-light bg-surface-card p-4 lg:px-5">
+      <button type="button" class="btn btn-gradient w-full" [disabled]="!canPublish()" (click)="publish()" data-testid="publish-skill">
+        <app-icon name="rocket" [size]="16" />
+        {{ publishing() ? 'Publishing…' : mode() === 'zip' ? 'Upload & publish' : 'Publish skill' }}
+      </button>
+    </div>
   </aside>
 </div>
 </div>
