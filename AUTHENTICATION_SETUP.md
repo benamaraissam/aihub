@@ -35,9 +35,11 @@ Redirect URIs to register for the SPA (replace the origin with your `Store:Front
 
 - `http://127.0.0.1:4200/auth/callback` (sign-in)
 - `http://127.0.0.1:4200/` (post-logout)
-- `http://127.0.0.1:4200/silent-renew.html` (only if your provider does not issue refresh tokens to SPAs)
 
 Allowed CORS / web origins: `http://127.0.0.1:4200`.
+
+The SPA renews sessions with **refresh tokens** (requested when the scopes include `offline_access`);
+without `offline_access` users sign in again when the access token expires.
 
 ## Development identity provider (`Auth:Mode=Dev`)
 
@@ -92,7 +94,7 @@ new Client
     AllowedGrantTypes = GrantTypes.Code,
     RequirePkce = true,
     AllowOfflineAccess = true,
-    RedirectUris = { "http://127.0.0.1:4200/auth/callback", "http://127.0.0.1:4200/silent-renew.html" },
+    RedirectUris = { "http://127.0.0.1:4200/auth/callback" },
     PostLogoutRedirectUris = { "http://127.0.0.1:4200/" },
     AllowedCorsOrigins = { "http://127.0.0.1:4200" },
     AllowedScopes = { "openid", "profile", "email", "mcp-store" },

@@ -41,7 +41,7 @@ services:
       Auth__Authority: ${AUTH_AUTHORITY:-}
       Auth__Audience: ${AUTH_AUDIENCE:-}
       Auth__ClientId: ${AUTH_CLIENT_ID:-mcp-store-web}
-      Auth__Scopes: ${AUTH_SCOPES:-openid profile email}
+      Auth__Scopes: ${AUTH_SCOPES:-openid profile email offline_access}
     volumes:
       - api-data:/data
     ports:
