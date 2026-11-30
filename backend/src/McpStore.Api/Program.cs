@@ -1,3 +1,4 @@
+using McpStore.Api.Mcp;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using McpStore.Api.Authentication;
@@ -33,6 +34,7 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddMemoryCache();
 builder.Services.AddStoreAuthentication(builder.Configuration);
+builder.Services.AddStoreMcp();
 
 // ---- Web -----------------------------------------------------------------------------------
 builder.Services.AddControllers()
@@ -135,6 +137,7 @@ app.MapGet("/api/health", (IOptions<AuthOptions> auth, IOptions<StoreOptions> st
 })).WithTags("meta");
 
 var controllers = app.MapControllers();
+app.MapMcp("/mcp").RequireAuthorization().WithTags("mcp");
 if (authMode != AuthMode.Dev)
 {
     // The dev IdP controller is part of the assembly; hide it outside dev mode.

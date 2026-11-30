@@ -1,0 +1,34 @@
+using McpStore.Application.Options;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol.Protocol;
+
+namespace McpStore.Api.Mcp;
+
+/// <summary>Registers the store MCP server (stateless Streamable HTTP at <c>/mcp</c>).</summary>
+internal static class McpSetup
+{
+    public const string Instructions =
+        "Search and retrieve MCP servers and Agent Skills from the store. Skills are exposed through the " +
+        "io.modelcontextprotocol/skills extension (`skills/list`, `skills/get`, `resources/directory/read`, `resources/read` on " +
+        "skill:// URIs). Convenience tools: `search_servers` / `search_skills` to discover, `get_server` for install " +
+        "configuration, `get_skill` and `read_skill_file` for hosts without extension support.";
+
+    public static IServiceCollection AddStoreMcp(this IServiceCollection services)
+    {
+        services.AddMcpServer()
+            .WithHttpTransport(o =>
+            {
+                o.Stateless = true;
+                o.ConfigureSessionOptions = (context, options, _) =>
+                {
+                    var store = context.RequestServices.GetRequiredService<IOptions<StoreOptions>>().Value;
+                    options.ServerInfo = new Implementation { Name = "mcp-store", Title = store.AppName, Version = typeof(McpSetup).Assembly.GetName().Version?.ToString(3) ?? "1.0.0" };
+                    options.ServerInstructions = Instructions;
+                    return Task.CompletedTask;
+                };
+            })
+            .WithTools<StoreMcpTools>();
+        services.Configure<ModelContextProtocol.Server.McpServerOptions>(SkillsExtension.Register);
+        return services;
+    }
+}
