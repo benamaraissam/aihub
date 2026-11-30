@@ -109,9 +109,9 @@ if (authMode == AuthMode.Dev)
 
 // ---- Pipeline ------------------------------------------------------------------------------
 app.UseForwardedHeaders();
+app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-app.UseSerilogRequestLogging();
 app.Use(async (context, next) =>
 {
     context.Response.Headers.XContentTypeOptions = "nosniff";

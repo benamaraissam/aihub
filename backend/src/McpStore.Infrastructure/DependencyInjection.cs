@@ -27,7 +27,7 @@ public static class DependencyInjection
                 throw new InvalidOperationException("ConnectionStrings:Store is required for the PostgreSQL provider");
             }
 
-            services.AddDbContext<PostgresStoreDbContext>(o => o.UseNpgsql(connectionString));
+            services.AddDbContext<PostgresStoreDbContext>(o => o.UseNpgsql(connectionString, n => n.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
             services.AddScoped<StoreDbContext>(sp => sp.GetRequiredService<PostgresStoreDbContext>());
         }
         else
@@ -38,7 +38,7 @@ public static class DependencyInjection
                 connectionString = $"Data Source={Path.Combine(store.DataDirectory, "mcp-store.db")}";
             }
 
-            services.AddDbContext<SqliteStoreDbContext>(o => o.UseSqlite(connectionString));
+            services.AddDbContext<SqliteStoreDbContext>(o => o.UseSqlite(connectionString, n => n.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
             services.AddScoped<StoreDbContext>(sp => sp.GetRequiredService<SqliteStoreDbContext>());
         }
 

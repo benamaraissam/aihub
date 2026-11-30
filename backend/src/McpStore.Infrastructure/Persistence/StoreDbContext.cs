@@ -34,6 +34,12 @@ public abstract class StoreDbContext(DbContextOptions options) : DbContext(optio
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(StoreDbContext).Assembly);
+
+        // Ids are generated client-side (Guid.NewGuid in EntityBase): entities discovered through navigations are new.
+        foreach (var entity in modelBuilder.Model.GetEntityTypes().Where(t => typeof(Domain.Entities.EntityBase).IsAssignableFrom(t.ClrType)))
+        {
+            modelBuilder.Entity(entity.ClrType).Property(nameof(Domain.Entities.EntityBase.Id)).ValueGeneratedNever();
+        }
     }
 }
 

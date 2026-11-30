@@ -1,3 +1,5 @@
+using McpStore.Application.Options;
+using McpStore.Application.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -8,6 +10,8 @@ namespace McpStore.Infrastructure.Persistence;
 public sealed partial class DatabaseInitializer(
     StoreDbContext db,
     IOptions<DatabaseOptions> options,
+    IOptions<StoreOptions> storeOptions,
+    IDemoDataSeeder seeder,
     ILogger<DatabaseInitializer> logger)
 {
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
@@ -16,6 +20,11 @@ public sealed partial class DatabaseInitializer(
         {
             await db.Database.MigrateAsync(cancellationToken);
             LogMigrated(logger, db.Database.ProviderName ?? "unknown");
+        }
+
+        if (storeOptions.Value.SeedDemoData)
+        {
+            await seeder.SeedAsync(cancellationToken);
         }
     }
 

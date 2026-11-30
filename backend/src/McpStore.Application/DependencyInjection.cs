@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentValidation;
 using McpStore.Application.Interfaces;
 using McpStore.Application.Services;
@@ -11,9 +12,19 @@ public static class DependencyInjection
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddSingleton(TimeProvider.System);
+        ValidatorOptions.Global.LanguageManager.Culture = System.Globalization.CultureInfo.GetCultureInfo("en");
+        ValidatorOptions.Global.PropertyNameResolver = (_, member, _) =>
+            member is null ? null : JsonNamingPolicy.SnakeCaseLower.ConvertName(member.Name);
+        ValidatorOptions.Global.DisplayNameResolver = (_, member, _) =>
+            member is null ? null : JsonNamingPolicy.SnakeCaseLower.ConvertName(member.Name);
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly, includeInternalTypes: true);
         services.AddScoped<IUserProvisioningService, UserProvisioningService>();
         services.AddScoped<IAccessTokenService, AccessTokenService>();
+        services.AddScoped<ICatalogService, CatalogService>();
+        services.AddScoped<IServerService, ServerService>();
+        services.AddScoped<ISkillService, SkillService>();
+        services.AddScoped<IAdminService, AdminService>();
+        services.AddScoped<Seeding.IDemoDataSeeder, Seeding.DemoDataSeeder>();
         return services;
     }
 }
