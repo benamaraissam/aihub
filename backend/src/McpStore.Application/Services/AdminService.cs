@@ -8,6 +8,7 @@ using McpStore.Application.Validation;
 using McpStore.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using ValidationException = McpStore.Application.Exceptions.ValidationException;
 
 namespace McpStore.Application.Services;
 
@@ -16,7 +17,9 @@ internal sealed class AdminService(
     IStoreDbContext db,
     IOptions<StoreOptions> storeOptions,
     TimeProvider clock,
-    IValidator<ModerationRequest> moderationValidator) : IAdminService
+    IValidator<ModerationRequest> moderationValidator,
+    ISecretProtector secrets,
+    IGatewayRuntime gateway) : IAdminService
 {
     public async Task<StatsDto> StatsAsync(CancellationToken cancellationToken = default) => new(
         await db.Servers.CountAsync(cancellationToken),
@@ -80,5 +83,59 @@ internal sealed class AdminService(
         return new MyInstallsDto(
             servers.Select(s => s.ToSummaryDto(storeOptions.Value)).ToList(),
             skills.Select(s => s.ToSummaryDto()).ToList());
+    }
+
+    public async Task<GatewayConfigDto> GetGatewayAsync(Guid serverId, CancellationToken cancellationToken = default)
+    {
+        var server = await db.Servers.Include(s => s.Versions).FirstOrDefaultAsync(s => s.Id == serverId, cancellationToken)
+            ?? throw new NotFoundException("Server not found");
+        return GatewayDto(server);
+    }
+
+    public async Task<GatewayConfigDto> ConfigureGatewayAsync(Guid serverId, GatewayConfigRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var server = await db.Servers.Include(s => s.Versions).FirstOrDefaultAsync(s => s.Id == serverId, cancellationToken)
+            ?? throw new NotFoundException("Server not found");
+        foreach (var key in request.Env.Keys)
+        {
+            if (string.IsNullOrWhiteSpace(key) || key.Length > 200 || key.Any(c => char.IsWhiteSpace(c) || c == '=' || c == ':'))
+            {
+                throw new ValidationException($"Invalid variable or header name '{key}'", new Dictionary<string, string[]> { ["env"] = [$"Invalid name '{key}'"] });
+            }
+        }
+
+        var values = new Dictionary<string, string>(secrets.Unprotect(server.GatewaySecretsProtected), StringComparer.Ordinal);
+        foreach (var (key, value) in request.Env)
+        {
+            values[key] = value;
+        }
+
+        foreach (var key in request.RemoveEnv)
+        {
+            values.Remove(key);
+        }
+
+        server.GatewaySecretsProtected = values.Count == 0 ? null : secrets.Protect(values);
+        server.GatewayEnabled = request.Enabled;
+        server.UpdatedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(cancellationToken);
+        await gateway.EvictAsync(server.Slug);
+        return GatewayDto(server);
+    }
+
+    private GatewayConfigDto GatewayDto(Domain.Entities.ServerEntity server)
+    {
+        var status = gateway.Status(server.Slug);
+        var keys = secrets.Unprotect(server.GatewaySecretsProtected).Keys.Order(StringComparer.Ordinal).ToList();
+        var kind = server.LatestVersion?.IsRemote == true ? "remote" : "stdio";
+        return new GatewayConfigDto(
+            server.GatewayEnabled,
+            server.GatewayEnabled ? storeOptions.Value.GatewayUrl(server.Slug) : null,
+            keys,
+            status.Running,
+            status.Error,
+            status.Tools,
+            kind);
     }
 }

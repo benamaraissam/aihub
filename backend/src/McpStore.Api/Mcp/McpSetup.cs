@@ -21,6 +21,12 @@ internal static class McpSetup
                 o.Stateless = true;
                 o.ConfigureSessionOptions = (context, options, _) =>
                 {
+                    if (context.Items[GatewayProxy.UpstreamItem] is McpStore.Infrastructure.Gateway.GatewayUpstream upstream)
+                    {
+                        GatewayProxy.Configure(options, upstream, context.RequestServices.GetRequiredService<McpStore.Infrastructure.Gateway.GatewayManager>());
+                        return Task.CompletedTask;
+                    }
+
                     var store = context.RequestServices.GetRequiredService<IOptions<StoreOptions>>().Value;
                     options.ServerInfo = new Implementation { Name = "mcp-store", Title = store.AppName, Version = typeof(McpSetup).Assembly.GetName().Version?.ToString(3) ?? "1.0.0" };
                     options.ServerInstructions = Instructions;

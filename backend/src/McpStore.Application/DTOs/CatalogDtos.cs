@@ -263,3 +263,16 @@ public sealed record MyInstallsDto(IReadOnlyList<ServerSummaryDto> Servers, IRea
 public sealed record ModerationQueueDto(IReadOnlyList<ServerSummaryDto> Servers, IReadOnlyList<SkillSummaryDto> Skills);
 
 public sealed record StatsDto(int ServersTotal, int ServersPending, int SkillsTotal, int SkillsPending, int UsersTotal, int InstallsTotal);
+
+/// <summary>Gateway configuration change (admin). For stdio servers <c>env</c> is the process environment; for remote servers each entry is an HTTP header sent upstream.</summary>
+public sealed record GatewayConfigRequest
+{
+    public bool Enabled { get; init; }
+
+    public IReadOnlyDictionary<string, string> Env { get; init; } = new Dictionary<string, string>();
+
+    public IReadOnlyList<string> RemoveEnv { get; init; } = [];
+}
+
+/// <summary>Gateway state of a server (secret values are never returned).</summary>
+public sealed record GatewayConfigDto(bool Enabled, string? Url, IReadOnlyList<string> EnvKeys, bool Running, string? Error, IReadOnlyList<string> Tools, string Kind);

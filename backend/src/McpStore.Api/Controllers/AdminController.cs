@@ -37,4 +37,14 @@ public sealed class AdminController(IAdminService admin) : ControllerBase
     /// <summary>Most recent users (200).</summary>
     [HttpGet("users")]
     public Task<IReadOnlyList<UserDto>> Users(CancellationToken cancellationToken) => admin.UsersAsync(cancellationToken);
+
+    /// <summary>Gateway state of a server (environment/header names only, never values).</summary>
+    [HttpGet("servers/{serverId:guid}/gateway")]
+    public Task<GatewayConfigDto> Gateway(Guid serverId, CancellationToken cancellationToken) =>
+        admin.GetGatewayAsync(serverId, cancellationToken);
+
+    /// <summary>Enables/disables the store-hosted Streamable HTTP endpoint and sets its secrets (stdio environment or remote HTTP headers).</summary>
+    [HttpPut("servers/{serverId:guid}/gateway")]
+    public Task<GatewayConfigDto> ConfigureGateway(Guid serverId, GatewayConfigRequest request, CancellationToken cancellationToken) =>
+        admin.ConfigureGatewayAsync(serverId, request, cancellationToken);
 }

@@ -24,4 +24,9 @@
     <Using Include="Xunit" />
     <Using Include="FluentAssertions" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Built so the gateway tests can spawn it (stdio upstream and remote HTTP upstream). -->
+    <ProjectReference Include="..\McpStore.TestUpstream\McpStore.TestUpstream.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
 </Project>

@@ -108,4 +108,8 @@ public interface IAdminService
     Task<IReadOnlyList<UserDto>> UsersAsync(CancellationToken cancellationToken = default);
 
     Task<MyInstallsDto> InstallsForAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    Task<GatewayConfigDto> GetGatewayAsync(Guid serverId, CancellationToken cancellationToken = default);
+
+    Task<GatewayConfigDto> ConfigureGatewayAsync(Guid serverId, GatewayConfigRequest request, CancellationToken cancellationToken = default);
 }

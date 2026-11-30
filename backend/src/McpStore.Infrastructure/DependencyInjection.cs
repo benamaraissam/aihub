@@ -49,6 +49,10 @@ public static class DependencyInjection
             .SetApplicationName("McpStore")
             .PersistKeysToDbContext<StoreDbContext>();
         services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
+        services.AddOptions<Gateway.GatewayOptions>().Bind(configuration.GetSection(Gateway.GatewayOptions.SectionName));
+        services.AddSingleton<Gateway.GatewayManager>();
+        services.AddSingleton<IGatewayRuntime>(sp => sp.GetRequiredService<Gateway.GatewayManager>());
+        services.AddHostedService(sp => sp.GetRequiredService<Gateway.GatewayManager>());
         return services;
     }
 }

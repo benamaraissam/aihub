@@ -124,6 +124,7 @@ app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use((context, next) => GatewayProxy.ResolveUpstreamAsync(context, () => next(context)));
 
 app.MapOpenApi();
 app.MapScalarApiReference("/docs", o => o.WithTitle("MCP Store API"));
@@ -138,6 +139,7 @@ app.MapGet("/api/health", (IOptions<AuthOptions> auth, IOptions<StoreOptions> st
 
 var controllers = app.MapControllers();
 app.MapMcp("/mcp").RequireAuthorization().WithTags("mcp");
+app.MapMcp("/gateway/{slug}/mcp").RequireAuthorization().WithMetadata(new GatewayProxy.EndpointMarker()).WithTags("gateway");
 if (authMode != AuthMode.Dev)
 {
     // The dev IdP controller is part of the assembly; hide it outside dev mode.
