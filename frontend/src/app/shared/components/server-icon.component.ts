@@ -1,0 +1,29 @@
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+
+/** Publisher icon, or a deterministic gradient tile with the first letter of the title. */
+@Component({
+  selector: 'app-server-icon',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'inline-flex shrink-0' },
+  template: `
+    @if (iconUrl() && !failed()) {
+      <img [src]="iconUrl()" alt="" class="object-cover" [class]="sizeClass()" (error)="failed.set(true)" />
+    } @else {
+      <span class="flex items-center justify-center font-semibold text-white" [class]="sizeClass()" [style.background]="gradient()" aria-hidden="true">
+        {{ letter() }}
+      </span>
+    }
+  `,
+})
+export class ServerIconComponent {
+  readonly title = input.required<string>();
+  readonly iconUrl = input<string | null>(null);
+  readonly large = input(false);
+  protected readonly failed = signal(false);
+  protected readonly letter = computed(() => this.title().charAt(0).toUpperCase());
+  protected readonly sizeClass = computed(() => (this.large() ? 'h-16 w-16 rounded-2xl text-2xl' : 'h-11 w-11 rounded-lg text-lg'));
+  protected readonly gradient = computed(() => {
+    const hue = ((this.title().charCodeAt(0) || 0) * 37) % 360;
+    return `linear-gradient(135deg, hsl(${hue} 70% 55%), hsl(${(hue + 40) % 360} 70% 45%))`;
+  });
+}

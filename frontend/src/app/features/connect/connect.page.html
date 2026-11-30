@@ -1,0 +1,152 @@
+<div class="mx-auto max-w-4xl">
+  <app-page-header
+    eyebrow="Connect"
+    title="Use the store from your agent"
+    description="The catalogue is itself an MCP server. Any MCP client that supports the authorization specification can connect, sign in with OAuth 2.0 and search servers or load skills on demand."
+  />
+
+  <div class="mb-8 grid gap-4 sm:grid-cols-3">
+    <div class="card p-4">
+      <div class="text-xs uppercase text-ink-tertiary">MCP endpoint</div>
+      <div class="mt-1 flex items-start gap-1">
+        <span class="min-w-0 flex-1 break-all font-mono text-sm text-ink" data-testid="mcp-endpoint">{{ mcpUrl }}</span>
+      </div>
+    </div>
+    <div class="card p-4">
+      <div class="text-xs uppercase text-ink-tertiary">Authorization server</div>
+      <div class="mt-1 break-all font-mono text-sm text-ink">{{ issuer() }}</div>
+    </div>
+    <div class="card p-4">
+      <div class="text-xs uppercase text-ink-tertiary">Transport</div>
+      <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
+        <span class="badge badge-outline font-mono">streamable-http</span>
+        <span class="badge badge-info"><app-icon name="shield-check" [size]="12" /> OAuth 2.0</span>
+      </div>
+    </div>
+  </div>
+
+  <mat-tab-group animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
+    <mat-tab>
+      <ng-template mat-tab-label><app-icon name="terminal" [size]="16" /> Claude Code</ng-template>
+      <div class="space-y-4">
+        <p class="text-sm text-ink-secondary">
+          Claude Code discovers the authorization server via RFC 9728 metadata, registers dynamically (RFC 7591) when the provider allows it and opens the browser for a PKCE login.
+        </p>
+        <app-code-block title="terminal" [code]="snippets().claudeCode" />
+      </div>
+    </mat-tab>
+    <mat-tab label="Claude Desktop">
+      <div class="space-y-4">
+        <p class="text-sm text-ink-secondary">
+          Claude Desktop: Settings → Connectors → Add custom connector and paste the endpoint URL. Alternatively use <code class="code-inline">mcp-remote</code>:
+        </p>
+        <app-code-block title="claude_desktop_config.json" [code]="snippets().claudeDesktop" />
+      </div>
+    </mat-tab>
+    <mat-tab label="Cursor / VS Code">
+      <div class="space-y-4">
+        <app-code-block title=".cursor/mcp.json" [code]="snippets().cursor" />
+        <app-code-block title=".vscode/mcp.json" [code]="snippets().vscode" />
+      </div>
+    </mat-tab>
+    <mat-tab label="Marketplace">
+      <div class="space-y-4">
+        <p class="text-sm text-ink-secondary">
+          The store is also a <b>plugin marketplace</b> served as a Git repository (the format used by VS Code and Claude Code plugins). Every plugin is remote-only: it adds a
+          <code class="code-inline">type: "http"</code> MCP server pointing at a Streamable HTTP endpoint — the publisher's own or the store gateway — so nothing is installed locally.
+          Skills are shipped as skill plugins.
+        </p>
+        @if (marketplace.error()) {
+          <div class="alert alert-warning" role="status">
+            <app-icon name="triangle-alert" [size]="16" class="mt-0.5" />
+            <span>Marketplace details are unavailable from this API; the snippets below use the default locations.</span>
+          </div>
+        }
+        <div class="card p-4 text-sm">
+          <p class="font-medium text-ink">VS Code (GitHub Copilot)</p>
+          <ol class="mt-2 list-decimal space-y-1 pl-5 text-ink-secondary">
+            <li>Make sure <code class="code-inline">chat.plugins.enabled</code> is <code class="code-inline">true</code>.</li>
+            <li>Run <b>Chat: Open Customizations</b> → <b>Browse</b> → source menu → <b>Configure Marketplaces</b> → <b>Add Marketplace</b>, or add the setting below.</li>
+            <li>Pick a plugin and select <b>Install</b>, then enable it: its MCP server then appears in the MCP server list. <i>Adding a marketplace alone installs nothing.</i></li>
+          </ol>
+          @if (mp()?.vscode?.note; as note) {
+            <p class="mt-3 text-xs text-ink-tertiary">{{ note }}</p>
+          }
+        </div>
+        <app-code-block title="VS Code · settings.json (local store → documented file:/// form)" [code]="snippets().vscodeFile" />
+        <app-code-block title="VS Code · settings.json (https deployment)" [code]="snippets().vscodeHttp" />
+        <app-code-block title="Claude Code" [code]="snippets().pluginAdd" />
+        <app-code-block title="terminal (inspect)" [code]="snippets().gitClone" />
+        @if (mp(); as m) {
+          <p class="text-xs text-ink-tertiary">
+            Plugins currently published ({{ m.plugins.length }}): <span class="font-mono">{{ m.plugins.join(', ') || '–' }}</span>. An https-only JSON variant with archive sources is
+            available at <code class="code-inline">{{ m.json_url }}</code>.
+          </p>
+        }
+      </div>
+    </mat-tab>
+    <mat-tab label="Registry API">
+      <div class="space-y-4">
+        <p class="text-sm text-ink-secondary">
+          The catalogue implements the official MCP Registry REST API (v0), so registry-aware tools can browse it. In VS Code, point the MCP gallery at the store:
+        </p>
+        <app-code-block title="settings.json" [code]="snippets().gallery" />
+        <app-code-block title="terminal" [code]="snippets().registry" />
+      </div>
+    </mat-tab>
+    <mat-tab>
+      <ng-template mat-tab-label><app-icon name="key-round" [size]="16" /> Personal token</ng-template>
+      <div class="space-y-4">
+        <p class="text-sm text-ink-secondary">
+          For headless environments create a personal access token in your
+          <a routerLink="/dashboard" [queryParams]="{ tab: 'tokens' }" class="text-primary-600 hover:underline dark:text-primary-400">dashboard</a> and send it as a bearer token.
+        </p>
+        <app-code-block title="terminal" [code]="snippets().pat" />
+      </div>
+    </mat-tab>
+  </mat-tab-group>
+
+  <section class="mt-12" aria-labelledby="skills-ext-title">
+    <h2 id="skills-ext-title" class="mb-3 flex items-center gap-2 text-xl font-semibold text-ink"><app-icon name="plug" [size]="20" class="text-primary-500" /> Skills extension &amp; tools</h2>
+    <p class="mb-3 text-sm text-ink-secondary">
+      The endpoint implements the official MCP <b>Skills extension</b> (<code class="code-inline">io.modelcontextprotocol/skills</code>, SEP-2640). Hosts that negotiate it discover skills
+      with <code class="code-inline">skills/list</code>, verify them with sha256 digests and lazily read <code class="code-inline">skill://</code> resources. Convenience tools remain for
+      hosts without extension support.
+    </p>
+    <dl class="card divide-line">
+      @for (m of methods; track m[0]) {
+        <div class="flex flex-col gap-1 p-3 sm:flex-row sm:items-center sm:justify-between">
+          <dt><code class="font-mono text-sm text-ink">{{ m[0] }}</code></dt>
+          <dd class="text-sm text-ink-secondary sm:text-right">{{ m[1] }}</dd>
+        </div>
+      }
+    </dl>
+  </section>
+
+  <section class="mt-12 rounded-2xl border border-line-light bg-gradient-to-br from-primary-500/10 to-violet-500/10 p-6" aria-labelledby="auth-flow-title">
+    <h2 id="auth-flow-title" class="flex items-center gap-2 text-lg font-semibold text-ink"><app-icon name="shield-check" [size]="20" class="text-primary-500" /> How authentication works</h2>
+    <ol class="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-ink-secondary">
+      <li>
+        The client calls <code class="code-inline">{{ mcpUrl }}</code> and receives <code class="code-inline">401</code> with
+        <code class="code-inline">WWW-Authenticate: Bearer resource_metadata=…</code>.
+      </li>
+      <li>It fetches <code class="code-inline">/.well-known/oauth-protected-resource</code> and learns the authorization server: <code class="code-inline">{{ issuer() }}</code>.</li>
+      <li>Using the server's discovery document it runs Authorization Code + PKCE (and dynamic client registration when supported).</li>
+      <li>
+        The API validates the JWT signature against the provider's JWKS, checks <code class="code-inline">iss</code>, <code class="code-inline">exp</code> and
+        <code class="code-inline">aud</code>
+        @if (audience(); as aud) {
+          (<code class="code-inline">{{ aud }}</code>)
+        }
+        , and maps role claims to permissions.
+      </li>
+    </ol>
+    <p class="mt-4 text-sm text-ink-secondary">
+      The same flow powers this web app. Swap the provider by changing <code class="code-inline">AUTH_AUTHORITY</code> and <code class="code-inline">AUTH_CLIENT_ID</code> on the API:
+      Duende IdentityServer, Microsoft Entra ID, Keycloak, Auth0, Okta… nothing else changes.
+    </p>
+    <a class="btn btn-outline btn-sm mt-4" [href]="apiOrigin + '/.well-known/oauth-protected-resource'" target="_blank" rel="noopener noreferrer">
+      View resource metadata <app-icon name="external-link" [size]="14" />
+    </a>
+  </section>
+</div>

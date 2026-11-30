@@ -1,0 +1,13 @@
+node_modules
+dist
+coverage
+test-results
+playwright-report
+blob-report
+.angular
+.vscode
+.idea
+*.log
+.DS_Store
+Dockerfile
+.dockerignore

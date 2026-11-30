@@ -1,0 +1,93 @@
+<h2 mat-dialog-title>{{ remote ? 'Wrap “' + server.title + '” behind the store gateway' : 'Host “' + server.title + '” on the store gateway' }}</h2>
+<mat-dialog-content>
+  <p class="mb-4 text-sm text-ink-secondary">
+    @if (remote) {
+      The store connects to the publisher's Streamable HTTP endpoint on behalf of users and re-exposes it under the store's URL with the store's OAuth 2.0. Each entry
+      below is sent to the upstream as an HTTP header (e.g. X-API-Key, Authorization: Bearer …); users never see these secrets.
+    } @else {
+      The store runs this stdio server itself and exposes it as a Streamable HTTP endpoint protected by OAuth 2.0. Users connect to the URL; nothing is installed on
+      their machine. Environment values are stored server-side and never shown again.
+    }
+  </p>
+
+  @if (config.error()) {
+    @if (notAvailable()) {
+      <div class="alert alert-warning" role="status">
+        <app-icon name="triangle-alert" [size]="16" class="mt-0.5" />
+        <span>Gateway management is not available on this API version yet. Try again after upgrading the backend.</span>
+      </div>
+    } @else {
+      <app-error-alert heading="Could not load the gateway configuration" [error]="config.error()" [retryable]="true" (retry)="config.reload()" />
+    }
+  } @else if (config.hasValue()) {
+    @let cfg = config.value();
+    <div class="space-y-4 text-sm">
+      <div class="flex items-center justify-between gap-4 rounded-lg border border-line-light p-3">
+        <div>
+          <div class="font-medium text-ink" id="gw-enabled-label">Enabled</div>
+          <div class="text-xs text-ink-tertiary">
+            @if (cfg.running) {
+              Running · tools: {{ cfg.tools.join(', ') || '–' }}
+            } @else if (cfg.error) {
+              <span class="text-error-600 dark:text-error-400">Last error: {{ cfg.error }}</span>
+            } @else {
+              Starts lazily on the first request
+            }
+          </div>
+        </div>
+        <mat-slide-toggle [checked]="enabled()" (change)="enabled.set($event.checked)" aria-labelledby="gw-enabled-label" />
+      </div>
+      @if (cfg.url) {
+        <app-code-block title="endpoint" [code]="cfg.url" />
+      }
+      <div>
+        <div class="mb-2 flex items-center justify-between">
+          <span class="font-medium text-ink">{{ remote ? 'Upstream HTTP headers' : 'Environment' }}</span>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="addRow()"><app-icon name="plus" [size]="14" /> Add</button>
+        </div>
+        @if (cfg.env_keys.length) {
+          <div class="mb-2 flex flex-wrap gap-1" aria-label="Stored keys">
+            @for (k of cfg.env_keys; track k) {
+              <span class="badge font-mono" [class.badge-destructive]="remove().includes(k)" [class.badge-secondary]="!remove().includes(k)">
+                {{ k }}
+                <button type="button" (click)="toggleRemove(k)" [attr.aria-label]="(remove().includes(k) ? 'Keep ' : 'Remove ') + k" [attr.aria-pressed]="remove().includes(k)">
+                  <app-icon name="trash-2" [size]="12" />
+                </button>
+              </span>
+            }
+          </div>
+        }
+        <div class="space-y-2">
+          @for (r of rows(); track $index; let i = $index) {
+            <div class="grid grid-cols-[1fr_1.5fr_auto] gap-2">
+              <input
+                class="input-field font-mono"
+                [placeholder]="remote ? 'X-API-Key' : 'NAME'"
+                aria-label="Name"
+                [ngModel]="r.key"
+                (ngModelChange)="updateRow(i, { key: remote ? $event : $event.toUpperCase() })"
+              />
+              <input class="input-field" type="password" placeholder="value (secret)" aria-label="Secret value" autocomplete="off" [ngModel]="r.value" (ngModelChange)="updateRow(i, { value: $event })" />
+              <button type="button" class="btn btn-ghost btn-icon" (click)="removeRow(i)" aria-label="Remove row"><app-icon name="trash-2" [size]="16" /></button>
+            </div>
+          }
+          @if (!rows().length && !declared.length) {
+            <p class="text-xs text-ink-tertiary">
+              {{ remote ? 'No headers declared by the publisher; add the ones the upstream requires, if any.' : 'This server declares no environment variables.' }}
+            </p>
+          }
+          @if (undeclaredMissing().length) {
+            <button type="button" class="btn btn-outline btn-sm" (click)="prefill()">Prefill declared {{ remote ? 'headers' : 'variables' }} ({{ undeclaredMissing().join(', ') }})</button>
+          }
+        </div>
+      </div>
+      <app-error-alert [error]="saveError()" />
+    </div>
+  } @else {
+    <div class="skeleton h-32"></div>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button type="button" class="btn btn-ghost" mat-dialog-close>Cancel</button>
+  <button type="button" class="btn btn-primary" (click)="save()" [disabled]="!config.hasValue() || saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+</mat-dialog-actions>

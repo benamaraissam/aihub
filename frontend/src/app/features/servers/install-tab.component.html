@@ -1,0 +1,63 @@
+@if (configs.error()) {
+  <app-error-alert heading="Install instructions unavailable" [error]="configs.error()" [retryable]="true" (retry)="configs.reload()" />
+} @else if (configs.hasValue()) {
+  @let data = configs.value();
+  @if (data.mode !== 'local') {
+    <div class="space-y-6">
+      <section class="rounded-xl border border-success-200 bg-success-50/60 p-4 text-sm dark:border-success-900 dark:bg-success-900/10" aria-labelledby="endpoint-title">
+        <div class="flex items-start gap-3">
+          <app-icon name="cloud" [size]="20" class="mt-0.5 text-success-600" />
+          <div class="min-w-0 flex-1">
+            <h3 id="endpoint-title" class="font-medium text-ink">Streamable HTTP — nothing to install locally</h3>
+            <p class="text-ink-secondary">
+              @if (data.mode === 'gateway') {
+                @if (data.local_stdio) {
+                  This server runs on the store's gateway. Your client connects with your store sign-in; the package never runs on your machine.
+                } @else {
+                  The store wraps the publisher's remote endpoint: your client connects to the store with your store sign-in, and the store forwards requests with the credentials it holds.
+                }
+              } @else {
+                This is a remote server. Your client connects directly to the publisher's endpoint with the publisher's own authentication.
+              }
+            </p>
+            @if (data.url) {
+              <div class="mt-3 flex items-center gap-2">
+                <code class="min-w-0 truncate rounded-md border border-line-light bg-surface-card px-2 py-1 font-mono text-xs text-ink" data-testid="streamable-http-url">{{ data.url }}</code>
+                <app-copy-button [text]="data.url" label="Copy endpoint URL" />
+              </div>
+            }
+          </div>
+        </div>
+      </section>
+
+      <section aria-label="Client configuration">
+        <h3 class="section-title mb-3">Client configuration</h3>
+        <app-config-tabs [data]="data" idPrefix="remote" />
+      </section>
+
+      @if (data.local_stdio) {
+        <details class="rounded-xl border border-line-light p-4 text-sm">
+          <summary class="flex cursor-pointer items-center gap-2 font-medium text-ink">
+            <app-icon name="terminal" [size]="16" /> Prefer to run it locally instead?
+          </summary>
+          <div class="mt-4">
+            <app-config-tabs [data]="data.local_stdio" prefix="local · " idPrefix="local" ariaLabel="Local stdio configuration" />
+          </div>
+        </details>
+      }
+    </div>
+  } @else {
+    <div class="space-y-4">
+      <div class="alert alert-info">
+        <app-icon name="terminal" [size]="16" class="mt-0.5" />
+        <span>This server runs locally over stdio. Paste the snippet for your client; required environment variables appear as placeholders.</span>
+      </div>
+      <app-config-tabs [data]="data" [order]="localOrder" idPrefix="local" />
+    </div>
+  }
+} @else {
+  <div class="space-y-3" aria-busy="true">
+    <div class="skeleton h-24"></div>
+    <div class="skeleton h-40"></div>
+  </div>
+}

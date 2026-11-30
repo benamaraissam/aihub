@@ -1,0 +1,45 @@
+@if (boot.error(); as error) {
+  <div class="flex min-h-screen flex-col items-center justify-center gap-4 bg-surface-ground p-6 text-center" role="alert">
+    <img src="assets/mcp-store-mark.svg" width="48" height="48" alt="" />
+    <h1 class="text-xl font-semibold text-ink">Cannot reach the MCP Store API</h1>
+    <p class="max-w-md text-sm text-ink-secondary">{{ error }}</p>
+    <p class="max-w-md text-xs text-ink-tertiary">Check that the backend is running and that <code class="code-inline">assets/config.json</code> points to it.</p>
+    <button type="button" class="btn btn-gradient" (click)="reload()"><app-icon name="refresh-cw" [size]="16" /> Retry</button>
+  </div>
+} @else if (isCallback()) {
+  <main class="min-h-screen overflow-y-auto bg-surface-ground"><router-outlet /></main>
+} @else {
+  <div class="app-container" [class.app-sidebar-collapsed]="collapsed()">
+    <button type="button" class="skip-link" (click)="focusMain()">Skip to content</button>
+    <app-sidebar
+      [isCollapsed]="collapsed()"
+      [mobileOpen]="isMobile() && mobileOpen()"
+      (collapseToggled)="toggleCollapse()"
+      (mobileDrawerClose)="mobileOpen.set(false)"
+    />
+    <div class="app-content">
+      <app-header (toggleSidebar)="toggleSidebar()" />
+      <main class="main-content">
+        <div id="main-content" class="content-area overflow-y-auto" tabindex="-1">
+          <div class="mx-auto w-full max-w-[var(--content-max-width)]">
+            <router-outlet />
+          </div>
+          <footer class="mx-auto mt-16 flex w-full max-w-[var(--content-max-width)] flex-col gap-3 border-t border-line-light pt-6 text-xs text-ink-tertiary sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              MCP Store · Model Context Protocol registry &amp; Agent Skills · OAuth 2.0 via
+              <span class="font-mono text-ink-secondary">{{ issuer() }}</span>
+            </div>
+            <div class="flex gap-4">
+              <a routerLink="/connect" class="hover:text-ink">Connect a client</a>
+              <a [href]="docsUrl()" target="_blank" rel="noopener noreferrer" class="hover:text-ink">API docs</a>
+              <a href="https://modelcontextprotocol.io" target="_blank" rel="noopener noreferrer" class="hover:text-ink">MCP spec</a>
+            </div>
+          </footer>
+        </div>
+      </main>
+    </div>
+    @if (isMobile() && mobileOpen()) {
+      <div class="sidebar-overlay" (click)="mobileOpen.set(false)" aria-hidden="true"></div>
+    }
+  </div>
+}

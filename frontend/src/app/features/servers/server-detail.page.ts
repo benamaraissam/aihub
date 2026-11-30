@@ -1,0 +1,133 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { MatDialog } from '@angular/material/dialog';
+import { MatTabsModule } from '@angular/material/tabs';
+import { RouterLink } from '@angular/router';
+import { ApiService } from '../../core/api/api.service';
+import { AuthService } from '../../core/auth/auth.service';
+import { NotifyService } from '../../core/services/notify.service';
+import { AppTitleStrategy } from '../../core/services/title.strategy';
+import { json } from '../../core/utils/format';
+import { CompactNumberPipe, ShortDatePipe, TimeAgoPipe } from '../../core/utils/format.pipes';
+import { AvatarComponent } from '../../shared/components/avatar.component';
+import { AuthTypeBadgeComponent, StatusBadgeComponent, TransportBadgeComponent } from '../../shared/components/catalog-badges';
+import { CodeBlockComponent } from '../../shared/components/code-block.component';
+import { EmptyStateComponent } from '../../shared/components/empty-state.component';
+import { MarkdownComponent } from '../../shared/components/markdown.component';
+import { ServerIconComponent } from '../../shared/components/server-icon.component';
+import { IconComponent } from '../../shared/icon/icon.component';
+import { AddVersionDialogComponent, AddVersionData } from './add-version-dialog.component';
+import { AuthTabComponent } from './auth-tab.component';
+import { BundledSkillsComponent } from './bundled-skills.component';
+import { InstallTabComponent } from './install-tab.component';
+import { ReviewsTabComponent } from './reviews-tab.component';
+
+const TABS = ['overview', 'install', 'tools', 'auth', 'versions', 'reviews', 'skills'] as const;
+type TabKey = (typeof TABS)[number];
+
+@Component({
+  selector: 'app-server-detail-page',
+  imports: [
+    RouterLink,
+    MatTabsModule,
+    IconComponent,
+    ServerIconComponent,
+    AuthTypeBadgeComponent,
+    TransportBadgeComponent,
+    StatusBadgeComponent,
+    AvatarComponent,
+    CodeBlockComponent,
+    MarkdownComponent,
+    EmptyStateComponent,
+    InstallTabComponent,
+    AuthTabComponent,
+    ReviewsTabComponent,
+    BundledSkillsComponent,
+    CompactNumberPipe,
+    ShortDatePipe,
+    TimeAgoPipe,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './server-detail.page.html',
+})
+export class ServerDetailPage {
+  private readonly api = inject(ApiService);
+  private readonly dialog = inject(MatDialog);
+  private readonly notify = inject(NotifyService);
+  private readonly titles = inject(AppTitleStrategy);
+  protected readonly auth = inject(AuthService);
+
+  readonly slug = input.required<string>();
+  /** Optional deep link to a tab, e.g. `?tab=install`. */
+  readonly tab = input<string>();
+
+  protected readonly json = json;
+  protected readonly installing = signal(false);
+  protected readonly selectedTab = signal(0);
+
+  protected readonly server = rxResource({
+    // Re-fetch when the session changes (the `installed` flag depends on the caller).
+    params: () => ({ slug: this.slug(), signedIn: this.auth.isAuthenticated() }),
+    stream: ({ params }) => this.api.server(params.slug),
+  });
+
+  protected readonly tabs = computed<TabKey[]>(() => {
+    const s = this.server.hasValue() ? this.server.value() : null;
+    return TABS.filter((t) => t !== 'skills' || !!s?.latest_version?.bundled_skills.length);
+  });
+
+  protected readonly hosted = computed(() => {
+    const s = this.server.hasValue() ? this.server.value() : null;
+    return !!s && s.gateway_enabled && s.latest_version?.transport === 'stdio';
+  });
+
+  protected readonly canManage = computed(() => {
+    const me = this.auth.me();
+    const s = this.server.hasValue() ? this.server.value() : null;
+    return !!me && !!s && (me.is_admin || me.id === s.owner.id);
+  });
+
+  protected readonly serverJsonUrl = computed(() => this.api.serverJsonUrl(this.slug()));
+
+  constructor() {
+    effect(() => {
+      if (this.server.hasValue()) {
+        this.titles.setPageTitle(this.server.value().title);
+      }
+    });
+    effect(() => {
+      const index = this.tabs().indexOf((this.tab() ?? 'overview') as TabKey);
+      this.selectedTab.set(index < 0 ? 0 : index);
+    });
+  }
+
+  protected toggleInstall(): void {
+    if (!this.server.hasValue()) return;
+    const s = this.server.value();
+    this.installing.set(true);
+    (s.installed ? this.api.uninstallServer(s.slug) : this.api.installServer(s.slug)).subscribe({
+      next: (res) => {
+        this.installing.set(false);
+        this.server.update((current) => (current ? { ...current, installed: res.installed, install_count: res.install_count } : current));
+        this.notify.success(res.installed ? 'Added to your workspace' : 'Removed from your workspace');
+      },
+      error: (e: unknown) => {
+        this.installing.set(false);
+        this.notify.error(e instanceof Error ? e.message : 'Could not update your workspace');
+      },
+    });
+  }
+
+  protected openAddVersion(): void {
+    if (!this.server.hasValue()) return;
+    this.dialog
+      .open<AddVersionDialogComponent, AddVersionData>(AddVersionDialogComponent, { data: { server: this.server.value() }, width: '520px', maxWidth: '95vw' })
+      .afterClosed()
+      .subscribe((v) => {
+        if (v) {
+          this.notify.success(`Version ${v.version} published`);
+          this.server.reload();
+        }
+      });
+  }
+}

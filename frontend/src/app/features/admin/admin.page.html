@@ -1,0 +1,163 @@
+<app-page-header eyebrow="Administration" title="Moderation & insights" description="Review submissions, feature or verify publications and keep an eye on platform activity." />
+
+@if (stats.error()) {
+  <app-error-alert class="mb-6 block" heading="Could not load statistics" [error]="stats.error()" [retryable]="true" (retry)="stats.reload()" />
+}
+@let st = stats.hasValue() ? stats.value() : null;
+<div class="mb-8 grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+  <app-stat-card label="Servers" [value]="st?.servers_total ?? '–'" icon="boxes" [hint]="(st?.servers_pending ?? 0) + ' pending'" />
+  <app-stat-card label="Skills" [value]="st?.skills_total ?? '–'" icon="sparkles" [hint]="(st?.skills_pending ?? 0) + ' pending'" />
+  <app-stat-card label="Users" [value]="st?.users_total ?? '–'" icon="users" />
+  <app-stat-card label="Installs" [value]="st?.installs_total ?? '–'" icon="download" />
+  <app-stat-card label="Queue" [value]="st ? st.servers_pending + st.skills_pending : '–'" icon="shield-check" hint="awaiting review" />
+</div>
+
+<mat-tab-group animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
+  <mat-tab label="Moderation queue">
+    <div class="mb-4 flex items-center gap-3">
+      <label for="queue-status" class="text-sm text-ink-tertiary">Show</label>
+      <select id="queue-status" class="input-field w-44" [ngModel]="status()" (ngModelChange)="status.set($event)" data-testid="queue-status">
+        @for (s of statuses; track s) {
+          <option [value]="s">{{ s | titlecase }}</option>
+        }
+      </select>
+    </div>
+
+    @if (queue.error()) {
+      <app-error-alert heading="Could not load the moderation queue" [error]="queue.error()" [retryable]="true" (retry)="queue.reload()" />
+    } @else if (queue.hasValue()) {
+      @let q = queue.value();
+      @if (!q.servers.length && !q.skills.length) {
+        <app-empty-state icon="check" title="Queue is empty" [description]="'No ' + status() + ' publications.'" />
+      } @else {
+        <ul class="space-y-3" aria-label="Publications" [attr.aria-busy]="queue.isLoading()">
+          @for (s of q.servers; track s.id) {
+            <li class="card p-4">
+              <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="badge badge-outline"><app-icon name="boxes" [size]="12" /> server</span>
+                    <a [routerLink]="['/servers', s.slug]" class="font-medium text-ink hover:underline">{{ s.title }}</a>
+                    <app-status-badge [status]="s.status" />
+                    <app-auth-type-badge [type]="s.auth_type" />
+                    @if (s.is_featured) {
+                      <span class="badge badge-warning"><app-icon name="star" [size]="12" /> featured</span>
+                    }
+                    @if (s.is_verified) {
+                      <span class="badge badge-info">verified</span>
+                    }
+                    @if (s.gateway_enabled) {
+                      <span class="badge badge-accent"><app-icon name="cloud" [size]="12" /> hosted</span>
+                    }
+                  </div>
+                  <div class="mt-1 break-all font-mono text-xs text-ink-tertiary">{{ s.name }} · {{ versionSource(s) }}</div>
+                  <p class="mt-2 text-sm text-ink-secondary">{{ s.summary }}</p>
+                  <p class="mt-1 text-xs text-ink-tertiary">by {{ s.owner.display_name || s.owner.username }} · {{ s.updated_at | timeAgo }}</p>
+                </div>
+                <div class="flex w-full flex-col gap-2 md:w-80">
+                  <label class="sr-only" [for]="'note-' + s.id">Note to the publisher</label>
+                  <textarea [id]="'note-' + s.id" class="input-field min-h-14 text-xs" placeholder="Note to the publisher (optional)" [ngModel]="notes()[s.id] ?? ''" (ngModelChange)="setNote(s.id, $event)"></textarea>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-primary btn-sm" [disabled]="busy() === s.id" (click)="moderate('server', s, { status: 'approved' })"><app-icon name="check" [size]="14" /> Approve</button>
+                    <button type="button" class="btn btn-danger btn-sm" [disabled]="busy() === s.id" (click)="moderate('server', s, { status: 'rejected' })"><app-icon name="x" [size]="14" /> Reject</button>
+                    <button type="button" class="btn btn-sm" [class.btn-ghost]="s.is_featured" [class.btn-outline]="!s.is_featured" [attr.aria-pressed]="s.is_featured" [disabled]="busy() === s.id" (click)="moderate('server', s, { status: s.status, is_featured: !s.is_featured })">
+                      <app-icon name="star" [size]="14" /> {{ s.is_featured ? 'Unfeature' : 'Feature' }}
+                    </button>
+                    <button type="button" class="btn btn-sm" [class.btn-ghost]="s.is_verified" [class.btn-outline]="!s.is_verified" [attr.aria-pressed]="s.is_verified" [disabled]="busy() === s.id" (click)="moderate('server', s, { status: s.status, is_verified: !s.is_verified })">
+                      <app-icon name="shield-check" [size]="14" /> {{ s.is_verified ? 'Unverify' : 'Verify' }}
+                    </button>
+                    <button type="button" class="btn btn-outline btn-sm" (click)="openGateway(s)" [attr.aria-label]="'Gateway settings for ' + s.title"><app-icon name="cloud" [size]="14" /> Gateway</button>
+                  </div>
+                </div>
+              </div>
+            </li>
+          }
+          @for (s of q.skills; track s.id) {
+            <li class="card p-4">
+              <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="badge badge-outline"><app-icon name="sparkles" [size]="12" /> skill</span>
+                    <a [routerLink]="['/skills', s.name]" class="font-mono font-medium text-ink hover:underline">{{ s.name }}</a>
+                    <app-status-badge [status]="s.status" />
+                    @if (s.is_featured) {
+                      <span class="badge badge-warning"><app-icon name="star" [size]="12" /> featured</span>
+                    }
+                  </div>
+                  <p class="mt-2 text-sm text-ink-secondary">{{ s.description }}</p>
+                  <p class="mt-1 text-xs text-ink-tertiary">
+                    by {{ s.owner.display_name || s.owner.username }} · v{{ s.latest_version?.version }} · {{ s.latest_version?.files?.length ?? 0 }} files
+                  </p>
+                </div>
+                <div class="flex w-full flex-col gap-2 md:w-80">
+                  <label class="sr-only" [for]="'note-' + s.id">Note to the publisher</label>
+                  <textarea [id]="'note-' + s.id" class="input-field min-h-14 text-xs" placeholder="Note to the publisher (optional)" [ngModel]="notes()[s.id] ?? ''" (ngModelChange)="setNote(s.id, $event)"></textarea>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-primary btn-sm" [disabled]="busy() === s.id" (click)="moderate('skill', s, { status: 'approved' })"><app-icon name="check" [size]="14" /> Approve</button>
+                    <button type="button" class="btn btn-danger btn-sm" [disabled]="busy() === s.id" (click)="moderate('skill', s, { status: 'rejected' })"><app-icon name="x" [size]="14" /> Reject</button>
+                    <button type="button" class="btn btn-sm" [class.btn-ghost]="s.is_featured" [class.btn-outline]="!s.is_featured" [attr.aria-pressed]="s.is_featured" [disabled]="busy() === s.id" (click)="moderate('skill', s, { status: s.status, is_featured: !s.is_featured })">
+                      <app-icon name="star" [size]="14" /> {{ s.is_featured ? 'Unfeature' : 'Feature' }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    } @else {
+      <div class="skeleton h-48" aria-busy="true"></div>
+    }
+  </mat-tab>
+  <mat-tab label="Users">
+    <ng-template matTabContent>
+      @if (users.error()) {
+        <app-error-alert heading="Could not load users" [error]="users.error()" [retryable]="true" (retry)="users.reload()" />
+      } @else if (users.hasValue()) {
+        <div class="card overflow-x-auto">
+          <table class="w-full text-sm">
+            <caption class="sr-only">Registered users</caption>
+            <thead class="bg-surface-hover/60 text-left text-xs uppercase text-ink-tertiary">
+              <tr>
+                <th scope="col" class="px-4 py-2">User</th>
+                <th scope="col" class="px-4 py-2">Email</th>
+                <th scope="col" class="px-4 py-2">Role</th>
+                <th scope="col" class="px-4 py-2">Joined</th>
+              </tr>
+            </thead>
+            <tbody class="divide-line">
+              @for (u of users.value(); track u.id) {
+                <tr>
+                  <td class="px-4 py-2">
+                    <span class="flex items-center gap-2 text-ink">
+                      <app-avatar [name]="u.display_name || u.username" [src]="u.avatar_url" [size]="24" />
+                      {{ u.display_name || u.username }} <span class="text-xs text-ink-tertiary">&#64;{{ u.username }}</span>
+                    </span>
+                  </td>
+                  <td class="px-4 py-2 text-ink-secondary">{{ u.email || '–' }}</td>
+                  <td class="px-4 py-2">
+                    @if (u.is_admin) {
+                      <span class="badge badge-info">admin</span>
+                    } @else {
+                      <span class="badge badge-secondary">member</span>
+                    }
+                  </td>
+                  <td class="px-4 py-2 text-ink-secondary">{{ u.created_at | shortDate }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="4" class="px-4 py-6 text-center text-ink-tertiary">No users yet.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <p class="border-t border-line-light p-3 text-xs text-ink-tertiary">
+            Roles are managed in your identity provider (claim <code class="code-inline">roles</code>); the store mirrors them on each sign-in.
+          </p>
+        </div>
+      } @else {
+        <div class="skeleton h-48" aria-busy="true"></div>
+      }
+    </ng-template>
+  </mat-tab>
+</mat-tab-group>

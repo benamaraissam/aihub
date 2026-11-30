@@ -1,0 +1,129 @@
+<app-page-header eyebrow="Workspace" [title]="greeting()">
+  <p description class="mt-2 flex flex-wrap items-center gap-1 text-sm text-ink-secondary">
+    @if (auth.me(); as me) {
+      Signed in via <span class="font-mono text-xs">{{ me.issuer }}</span>
+      @if (me.roles.length) {
+        · roles:
+        @for (r of me.roles; track r) {
+          <span class="badge badge-secondary">{{ r }}</span>
+        }
+      }
+    }
+  </p>
+  <ng-container actions>
+    <a routerLink="/publish/skill" class="btn btn-outline"><app-icon name="sparkles" [size]="16" /> New skill</a>
+    <a routerLink="/publish/server" class="btn btn-gradient"><app-icon name="plus" [size]="16" /> New server</a>
+  </ng-container>
+</app-page-header>
+
+<div class="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  <app-stat-card label="My servers" [value]="stats().servers" icon="boxes" />
+  <app-stat-card label="My skills" [value]="stats().skills" icon="sparkles" />
+  <app-stat-card label="Installed servers" [value]="stats().installedServers" icon="download" />
+  <app-stat-card label="Installed skills" [value]="stats().installedSkills" icon="download" />
+</div>
+
+<mat-tab-group [selectedIndex]="tabIndex()" (selectedIndexChange)="selectTab($event)" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
+  <mat-tab label="My servers">
+    <ng-template matTabContent>
+      @if (servers.error()) {
+        <app-error-alert [error]="servers.error()" [retryable]="true" (retry)="servers.reload()" />
+      } @else if (servers.hasValue()) {
+        @if (servers.value().length) {
+          <ul class="card divide-line">
+            @for (s of servers.value(); track s.id) {
+              <li class="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div class="min-w-0">
+                  <a [routerLink]="['/servers', s.slug]" class="font-medium text-ink hover:underline">{{ s.title }}</a>
+                  <div class="truncate font-mono text-xs text-ink-tertiary">{{ s.name }}</div>
+                </div>
+                <div class="flex items-center gap-3 text-sm text-ink-tertiary">
+                  <span>v{{ s.latest_version?.version }}</span>
+                  <span>{{ s.install_count }} installs</span>
+                  <app-status-badge [status]="s.status" />
+                </div>
+              </li>
+            }
+          </ul>
+        } @else {
+          <app-empty-state icon="boxes" title="No servers yet" description="Publish your first MCP server to see it here.">
+            <a routerLink="/publish/server" class="btn btn-gradient">Publish a server</a>
+          </app-empty-state>
+        }
+      } @else {
+        <div class="skeleton h-40"></div>
+      }
+    </ng-template>
+  </mat-tab>
+  <mat-tab label="My skills">
+    <ng-template matTabContent>
+      @if (skills.error()) {
+        <app-error-alert [error]="skills.error()" [retryable]="true" (retry)="skills.reload()" />
+      } @else if (skills.hasValue()) {
+        @if (skills.value().length) {
+          <ul class="card divide-line">
+            @for (s of skills.value(); track s.id) {
+              <li class="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div class="min-w-0">
+                  <a [routerLink]="['/skills', s.name]" class="font-mono font-medium text-ink hover:underline">{{ s.name }}</a>
+                  <div class="line-clamp-1 text-xs text-ink-tertiary">{{ s.description }}</div>
+                </div>
+                <div class="flex items-center gap-3 text-sm text-ink-tertiary">
+                  <span>v{{ s.latest_version?.version }}</span>
+                  <span>{{ s.install_count }} installs</span>
+                  <app-status-badge [status]="s.status" />
+                </div>
+              </li>
+            }
+          </ul>
+        } @else {
+          <app-empty-state icon="sparkles" title="No skills yet" description="Author or upload your first skill.">
+            <a routerLink="/publish/skill" class="btn btn-gradient">Publish a skill</a>
+          </app-empty-state>
+        }
+      } @else {
+        <div class="skeleton h-40"></div>
+      }
+    </ng-template>
+  </mat-tab>
+  <mat-tab label="Workspace">
+    <ng-template matTabContent>
+      @if (installs.error()) {
+        <app-error-alert [error]="installs.error()" [retryable]="true" (retry)="installs.reload()" />
+      } @else if (installs.hasValue()) {
+        <div class="space-y-8">
+          <section>
+            <h3 class="mb-3 font-medium text-ink">Servers</h3>
+            @if (installs.value().servers.length) {
+              <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                @for (s of installs.value().servers; track s.id) {
+                  <app-server-card [server]="s" />
+                }
+              </div>
+            } @else {
+              <p class="text-sm text-ink-tertiary">Nothing installed yet.</p>
+            }
+          </section>
+          <section>
+            <h3 class="mb-3 font-medium text-ink">Skills</h3>
+            @if (installs.value().skills.length) {
+              <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                @for (s of installs.value().skills; track s.id) {
+                  <app-skill-card [skill]="s" />
+                }
+              </div>
+            } @else {
+              <p class="text-sm text-ink-tertiary">Nothing installed yet.</p>
+            }
+          </section>
+        </div>
+      } @else {
+        <div class="skeleton h-40"></div>
+      }
+    </ng-template>
+  </mat-tab>
+  <mat-tab>
+    <ng-template mat-tab-label><app-icon name="key-round" [size]="16" /> Access tokens</ng-template>
+    <ng-template matTabContent><app-tokens-panel /></ng-template>
+  </mat-tab>
+</mat-tab-group>

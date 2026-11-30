@@ -1,0 +1,257 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable, catchError, throwError } from 'rxjs';
+import { AppConfigService } from '../config/app-config.service';
+import { toApiError } from './api-error';
+import {
+  ApiToken,
+  ApiTokenCreated,
+  AuthConfig,
+  Category,
+  ClientConfigs,
+  GatewayConfig,
+  GatewayUpdate,
+  InstallResult,
+  MarketplaceInfo,
+  Me,
+  ModerationInput,
+  ModerationQueue,
+  MyInstalls,
+  Page,
+  PublicationStatus,
+  Review,
+  ReviewInput,
+  ServerCreateInput,
+  ServerDetail,
+  ServerListParams,
+  ServerSummary,
+  ServerVersion,
+  ServerVersionInput,
+  SkillDetail,
+  SkillFileContent,
+  SkillListParams,
+  SkillPublishInput,
+  SkillSummary,
+  SkillUploadInput,
+  SkillValidation,
+  Stats,
+  TagCount,
+  User,
+} from './models';
+
+type QueryValue = string | number | boolean | null | undefined;
+
+/** Builds query params, dropping empty values (same semantics as the React client). */
+export function toParams(query?: object): HttpParams {
+  let params = new HttpParams();
+  if (!query) {
+    return params;
+  }
+  for (const [key, value] of Object.entries(query as Record<string, QueryValue>)) {
+    if (value !== undefined && value !== null && value !== '') {
+      params = params.set(key, String(value));
+    }
+  }
+  return params;
+}
+
+const enc = encodeURIComponent;
+
+/** Typed client for the MCP Store REST API. Every failure is mapped to an `ApiError`. */
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private readonly http = inject(HttpClient);
+  private readonly config = inject(AppConfigService);
+
+  private get<T>(path: string, query?: object): Observable<T> {
+    return this.http.get<T>(this.config.url(path), { params: toParams(query) }).pipe(catchError((e: unknown) => throwError(() => toApiError(e))));
+  }
+
+  private send<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Observable<T> {
+    return this.http
+      .request<T>(method, this.config.url(path), { body: body ?? null })
+      .pipe(catchError((e: unknown) => throwError(() => toApiError(e))));
+  }
+
+  // ─── Auth ──────────────────────────────────────────────────────────────────
+  authConfig(): Observable<AuthConfig> {
+    return this.get('/api/auth/config');
+  }
+
+  me(): Observable<Me> {
+    return this.get('/api/auth/me');
+  }
+
+  listTokens(): Observable<ApiToken[]> {
+    return this.get('/api/auth/tokens');
+  }
+
+  createToken(body: { name: string; scopes?: string[]; expires_in_days?: number | null }): Observable<ApiTokenCreated> {
+    return this.send('POST', '/api/auth/tokens', body);
+  }
+
+  deleteToken(id: string): Observable<void> {
+    return this.send('DELETE', `/api/auth/tokens/${enc(id)}`);
+  }
+
+  // ─── Catalog ───────────────────────────────────────────────────────────────
+  categories(): Observable<Category[]> {
+    return this.get('/api/categories');
+  }
+
+  tags(): Observable<TagCount[]> {
+    return this.get('/api/tags');
+  }
+
+  marketplaceInfo(): Observable<MarketplaceInfo> {
+    return this.get('/api/marketplace/info');
+  }
+
+  // ─── Servers ───────────────────────────────────────────────────────────────
+  listServers(params?: ServerListParams): Observable<Page<ServerSummary>> {
+    return this.get('/api/servers', params);
+  }
+
+  featuredServers(): Observable<ServerSummary[]> {
+    return this.get('/api/servers/featured');
+  }
+
+  server(slug: string): Observable<ServerDetail> {
+    return this.get(`/api/servers/${enc(slug)}`);
+  }
+
+  createServer(body: ServerCreateInput): Observable<ServerDetail> {
+    return this.send('POST', '/api/servers', body);
+  }
+
+  addServerVersion(slug: string, body: ServerVersionInput): Observable<ServerVersion> {
+    return this.send('POST', `/api/servers/${enc(slug)}/versions`, body);
+  }
+
+  serverConfigs(slug: string, version?: string): Observable<ClientConfigs> {
+    return this.get(`/api/servers/${enc(slug)}/configs`, { version });
+  }
+
+  serverSkills(slug: string): Observable<SkillSummary[]> {
+    return this.get(`/api/servers/${enc(slug)}/skills`);
+  }
+
+  installServer(slug: string): Observable<InstallResult> {
+    return this.send('POST', `/api/servers/${enc(slug)}/install`);
+  }
+
+  uninstallServer(slug: string): Observable<InstallResult> {
+    return this.send('DELETE', `/api/servers/${enc(slug)}/install`);
+  }
+
+  serverReviews(slug: string): Observable<Review[]> {
+    return this.get(`/api/servers/${enc(slug)}/reviews`);
+  }
+
+  reviewServer(slug: string, body: ReviewInput): Observable<Review> {
+    return this.send('POST', `/api/servers/${enc(slug)}/reviews`, body);
+  }
+
+  serverJsonUrl(slug: string): string {
+    return this.config.url(`/api/servers/${enc(slug)}/server.json`);
+  }
+
+  // ─── Skills ────────────────────────────────────────────────────────────────
+  listSkills(params?: SkillListParams): Observable<Page<SkillSummary>> {
+    return this.get('/api/skills', params);
+  }
+
+  featuredSkills(): Observable<SkillSummary[]> {
+    return this.get('/api/skills/featured');
+  }
+
+  skill(name: string): Observable<SkillDetail> {
+    return this.get(`/api/skills/${enc(name)}`);
+  }
+
+  validateSkill(body: SkillPublishInput): Observable<SkillValidation> {
+    return this.send('POST', '/api/skills/validate', body);
+  }
+
+  publishSkill(body: SkillPublishInput): Observable<SkillDetail> {
+    return this.send('POST', '/api/skills', body);
+  }
+
+  uploadSkill(input: SkillUploadInput): Observable<SkillDetail> {
+    const form = new FormData();
+    form.append('file', input.file, input.fileName);
+    form.append('version', input.version);
+    const optional: [string, string | undefined][] = [
+      ['changelog', input.changelog],
+      ['tags', input.tags],
+      ['category_slug', input.category_slug],
+      ['repository_url', input.repository_url],
+    ];
+    for (const [key, value] of optional) {
+      if (value?.trim()) {
+        form.append(key, value.trim());
+      }
+    }
+    return this.send('POST', '/api/skills/upload', form);
+  }
+
+  skillFile(name: string, path: string, version?: string): Observable<SkillFileContent> {
+    const encodedPath = path.split('/').map(enc).join('/');
+    return this.get(`/api/skills/${enc(name)}/files/${encodedPath}`, { version });
+  }
+
+  skillDownloadUrl(name: string, version?: string): string {
+    const query = toParams({ version }).toString();
+    return this.config.url(`/api/skills/${enc(name)}/download${query ? `?${query}` : ''}`);
+  }
+
+  installSkill(name: string): Observable<InstallResult> {
+    return this.send('POST', `/api/skills/${enc(name)}/install`);
+  }
+
+  uninstallSkill(name: string): Observable<InstallResult> {
+    return this.send('DELETE', `/api/skills/${enc(name)}/install`);
+  }
+
+  // ─── Me ────────────────────────────────────────────────────────────────────
+  myServers(): Observable<ServerSummary[]> {
+    return this.get('/api/me/servers');
+  }
+
+  mySkills(): Observable<SkillSummary[]> {
+    return this.get('/api/me/skills');
+  }
+
+  myInstalls(): Observable<MyInstalls> {
+    return this.get('/api/me/installs');
+  }
+
+  // ─── Admin ─────────────────────────────────────────────────────────────────
+  adminStats(): Observable<Stats> {
+    return this.get('/api/admin/stats');
+  }
+
+  adminQueue(status: PublicationStatus = 'pending'): Observable<ModerationQueue> {
+    return this.get('/api/admin/queue', { status });
+  }
+
+  moderateServer(id: string, body: ModerationInput): Observable<ServerSummary> {
+    return this.send('POST', `/api/admin/servers/${enc(id)}/moderate`, body);
+  }
+
+  moderateSkill(id: string, body: ModerationInput): Observable<SkillSummary> {
+    return this.send('POST', `/api/admin/skills/${enc(id)}/moderate`, body);
+  }
+
+  adminUsers(): Observable<User[]> {
+    return this.get('/api/admin/users');
+  }
+
+  gateway(serverId: string): Observable<GatewayConfig> {
+    return this.get(`/api/admin/servers/${enc(serverId)}/gateway`);
+  }
+
+  configureGateway(serverId: string, body: GatewayUpdate): Observable<GatewayConfig> {
+    return this.send('PUT', `/api/admin/servers/${enc(serverId)}/gateway`, body);
+  }
+}

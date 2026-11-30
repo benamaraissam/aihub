@@ -1,0 +1,186 @@
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { MatTabsModule } from '@angular/material/tabs';
+import { Router } from '@angular/router';
+import { switchMap, timer } from 'rxjs';
+import { ApiService } from '../../core/api/api.service';
+import { SkillDetail, SkillFileInput, SkillPublishInput } from '../../core/api/models';
+import { NotifyService } from '../../core/services/notify.service';
+import { splitList } from '../../core/utils/format';
+import { BytesPipe } from '../../core/utils/format.pipes';
+import { ErrorAlertComponent } from '../../shared/components/error-alert.component';
+import { PageHeaderComponent } from '../../shared/components/page-header.component';
+import { IconComponent } from '../../shared/icon/icon.component';
+
+export const SKILL_TEMPLATE = `---
+name: my-skill
+description: What this skill does and when the agent should use it. Be specific - this is the only text the agent sees before deciding to load the skill.
+license: MIT
+allowed-tools: Read Grep Bash
+metadata:
+  author: your-name
+---
+# My skill
+
+## When to use
+Describe the trigger conditions.
+
+## Steps
+1. ...
+2. ...
+
+## References
+See references/guide.md for details.
+`;
+
+export const VALIDATION_DEBOUNCE_MS = 400;
+const MAX_ZIP_BYTES = 5 * 1024 * 1024;
+const ALLOWED_DIRS = ['scripts/', 'references/', 'assets/'];
+
+export interface SkillMeta {
+  version: string;
+  changelog: string;
+  tags: string;
+  category_slug: string;
+  repository_url: string;
+}
+
+@Component({
+  selector: 'app-publish-skill-page',
+  imports: [FormsModule, MatTabsModule, PageHeaderComponent, ErrorAlertComponent, IconComponent, BytesPipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './publish-skill.page.html',
+})
+export class PublishSkillPage {
+  private readonly api = inject(ApiService);
+  private readonly router = inject(Router);
+  private readonly notify = inject(NotifyService);
+
+  protected readonly files = signal<SkillFileInput[]>([
+    { path: 'SKILL.md', content: SKILL_TEMPLATE },
+    { path: 'references/guide.md', content: '# Guide\n\nSupporting material loaded on demand.\n' },
+  ]);
+  protected readonly active = signal('SKILL.md');
+  protected readonly newPath = signal('');
+  protected readonly newPathError = signal<string | null>(null);
+  protected readonly meta = signal<SkillMeta>({ version: '1.0.0', changelog: '', tags: '', category_slug: '', repository_url: '' });
+  protected readonly mode = signal<'editor' | 'zip'>('editor');
+  protected readonly zip = signal<File | null>(null);
+  protected readonly zipError = signal<string | null>(null);
+  protected readonly publishing = signal(false);
+  protected readonly publishError = signal<unknown>(null);
+
+  protected readonly categories = rxResource({ stream: () => this.api.categories() });
+
+  protected readonly current = computed(() => this.files().find((f) => f.path === this.active()) ?? null);
+
+  protected readonly body = computed<SkillPublishInput>(() => {
+    const m = this.meta();
+    return {
+      version: m.version.trim(),
+      changelog: m.changelog.trim() || null,
+      files: this.files(),
+      tags: splitList(m.tags),
+      category_slug: m.category_slug || null,
+      repository_url: m.repository_url.trim() || null,
+    };
+  });
+
+  /** Live dry-run validation (`POST /api/skills/validate`), debounced; a newer edit cancels the pending call. */
+  protected readonly validation = rxResource({
+    params: () => ({ files: this.files(), version: this.meta().version.trim() || '1.0.0' }),
+    stream: ({ params }) =>
+      timer(VALIDATION_DEBOUNCE_MS).pipe(switchMap(() => this.api.validateSkill({ version: params.version, files: params.files, tags: [] }))),
+  });
+
+  protected readonly canPublish = computed(() => {
+    if (this.publishing() || !this.meta().version.trim()) return false;
+    return this.mode() === 'zip' ? !!this.zip() : this.validation.hasValue() && !this.validation.isLoading();
+  });
+
+  protected setMeta<K extends keyof SkillMeta>(key: K, value: SkillMeta[K]): void {
+    this.meta.update((m) => ({ ...m, [key]: value }));
+  }
+
+  protected updateContent(content: string): void {
+    const path = this.active();
+    this.files.update((fs) => fs.map((f) => (f.path === path ? { ...f, content } : f)));
+  }
+
+  protected addFile(): void {
+    const path = this.newPath().trim().replace(/^\/+/, '');
+    if (!path) return;
+    if (this.files().some((f) => f.path === path)) {
+      this.newPathError.set('A file with this path already exists.');
+      return;
+    }
+    if (!ALLOWED_DIRS.some((d) => path.startsWith(d)) || path.endsWith('/') || path.includes('..')) {
+      this.newPathError.set('Files must live under scripts/, references/ or assets/.');
+      return;
+    }
+    this.files.update((fs) => [...fs, { path, content: '' }]);
+    this.active.set(path);
+    this.newPath.set('');
+    this.newPathError.set(null);
+  }
+
+  protected removeFile(path: string): void {
+    if (path === 'SKILL.md') return;
+    this.files.update((fs) => fs.filter((f) => f.path !== path));
+    if (this.active() === path) this.active.set('SKILL.md');
+  }
+
+  protected onTabChange(index: number): void {
+    this.mode.set(index === 1 ? 'zip' : 'editor');
+    this.publishError.set(null);
+  }
+
+  protected onZipSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    this.publishError.set(null);
+    if (file && file.size > MAX_ZIP_BYTES) {
+      this.zip.set(null);
+      this.zipError.set(`The archive is ${(file.size / 1024 / 1024).toFixed(1)} MB; the limit is 5 MB.`);
+      return;
+    }
+    if (file && !/\.zip$/i.test(file.name)) {
+      this.zip.set(null);
+      this.zipError.set('Choose a .zip archive of the skill folder.');
+      return;
+    }
+    this.zipError.set(null);
+    this.zip.set(file);
+  }
+
+  protected publish(): void {
+    if (!this.canPublish()) return;
+    this.publishing.set(true);
+    this.publishError.set(null);
+    const m = this.meta();
+    const zip = this.zip();
+    const request =
+      this.mode() === 'zip' && zip
+        ? this.api.uploadSkill({
+            file: zip,
+            fileName: zip.name,
+            version: m.version.trim(),
+            changelog: m.changelog,
+            tags: m.tags,
+            category_slug: m.category_slug,
+            repository_url: m.repository_url,
+          })
+        : this.api.publishSkill(this.body());
+    request.subscribe({
+      next: (s: SkillDetail) => {
+        this.notify.success(s.status === 'approved' ? 'Skill published' : 'Submitted for review');
+        void this.router.navigate(['/skills', s.name]);
+      },
+      error: (e: unknown) => {
+        this.publishing.set(false);
+        this.publishError.set(e);
+      },
+    });
+  }
+}

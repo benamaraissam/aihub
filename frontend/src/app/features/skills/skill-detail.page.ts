@@ -1,0 +1,131 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { MatTabsModule } from '@angular/material/tabs';
+import { RouterLink } from '@angular/router';
+import { ApiService } from '../../core/api/api.service';
+import { JsonObject } from '../../core/api/models';
+import { AuthService } from '../../core/auth/auth.service';
+import { AppConfigService } from '../../core/config/app-config.service';
+import { NotifyService } from '../../core/services/notify.service';
+import { AppTitleStrategy } from '../../core/services/title.strategy';
+import { json } from '../../core/utils/format';
+import { BytesPipe, CompactNumberPipe, ShortDatePipe, TimeAgoPipe } from '../../core/utils/format.pipes';
+import { AvatarComponent } from '../../shared/components/avatar.component';
+import { StatusBadgeComponent } from '../../shared/components/catalog-badges';
+import { CodeBlockComponent } from '../../shared/components/code-block.component';
+import { EmptyStateComponent } from '../../shared/components/empty-state.component';
+import { MarkdownComponent } from '../../shared/components/markdown.component';
+import { IconComponent } from '../../shared/icon/icon.component';
+import { FileBrowserComponent } from './file-browser.component';
+import { FileViewerComponent } from './file-viewer.component';
+
+function display(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
+}
+
+@Component({
+  selector: 'app-skill-detail-page',
+  imports: [
+    RouterLink,
+    MatTabsModule,
+    IconComponent,
+    StatusBadgeComponent,
+    AvatarComponent,
+    CodeBlockComponent,
+    MarkdownComponent,
+    EmptyStateComponent,
+    FileBrowserComponent,
+    FileViewerComponent,
+    BytesPipe,
+    CompactNumberPipe,
+    ShortDatePipe,
+    TimeAgoPipe,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './skill-detail.page.html',
+})
+export class SkillDetailPage {
+  private readonly api = inject(ApiService);
+  private readonly config = inject(AppConfigService);
+  private readonly notify = inject(NotifyService);
+  private readonly titles = inject(AppTitleStrategy);
+  protected readonly auth = inject(AuthService);
+
+  readonly name = input.required<string>();
+
+  protected readonly selectedVersion = signal<string | null>(null);
+  protected readonly installing = signal(false);
+
+  protected readonly skill = rxResource({
+    params: () => ({ name: this.name(), signedIn: this.auth.isAuthenticated() }),
+    stream: ({ params }) => this.api.skill(params.name),
+  });
+
+  protected readonly version = computed(() => {
+    if (!this.skill.hasValue()) return null;
+    const s = this.skill.value();
+    return s.versions.find((v) => v.version === this.selectedVersion()) ?? s.latest_version ?? s.versions[0] ?? null;
+  });
+
+  protected readonly isLatest = computed(() => {
+    const s = this.skill.hasValue() ? this.skill.value() : null;
+    return !!s && this.version()?.id === s.latest_version?.id;
+  });
+
+  protected readonly frontmatter = computed(() => {
+    const fm: JsonObject = this.version()?.frontmatter ?? {};
+    const meta = fm['metadata'];
+    return {
+      entries: Object.entries(fm)
+        .filter(([k]) => k !== 'metadata')
+        .map(([k, v]) => [k, display(v)] as const),
+      metadata: meta && typeof meta === 'object' ? Object.entries(meta as JsonObject).map(([k, v]) => [k, display(v)] as const) : [],
+    };
+  });
+
+  protected readonly metadataAuthor = computed(() => {
+    const meta = this.version()?.frontmatter['metadata'];
+    const author = meta && typeof meta === 'object' ? (meta as JsonObject)['author'] : undefined;
+    return typeof author === 'string' ? author : null;
+  });
+
+  protected readonly downloadUrl = computed(() => this.api.skillDownloadUrl(this.name(), this.version()?.version));
+
+  protected readonly snippets = computed(() => {
+    const name = this.name();
+    const base = this.config.apiOrigin;
+    return {
+      download: `curl -L "${base}/api/skills/${name}/download" -o ${name}.zip\nunzip ${name}.zip -d ~/.claude/skills/`,
+      skillsGet: json({ method: 'skills/get', params: { uri: `skill://${name}/SKILL.md` } }),
+      resourcesRead: json({ method: 'resources/read', params: { uri: `skill://${name}/SKILL.md` } }),
+      toolCall: json({ name: 'get_skill', arguments: { name, version: this.version()?.version } }),
+      raw: `${base}/api/skills/${name}/SKILL.md`,
+    };
+  });
+
+  constructor() {
+    effect(() => {
+      if (this.skill.hasValue()) {
+        this.titles.setPageTitle(this.skill.value().name);
+      }
+    });
+  }
+
+  protected toggleInstall(): void {
+    if (!this.skill.hasValue()) return;
+    const s = this.skill.value();
+    this.installing.set(true);
+    (s.installed ? this.api.uninstallSkill(s.name) : this.api.installSkill(s.name)).subscribe({
+      next: (res) => {
+        this.installing.set(false);
+        this.skill.update((current) => (current ? { ...current, installed: res.installed, install_count: res.install_count } : current));
+        this.notify.success(res.installed ? 'Added to your workspace' : 'Removed from your workspace');
+      },
+      error: (e: unknown) => {
+        this.installing.set(false);
+        this.notify.error(e instanceof Error ? e.message : 'Could not update your workspace');
+      },
+    });
+  }
+}

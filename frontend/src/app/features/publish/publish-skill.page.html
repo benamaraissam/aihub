@@ -1,0 +1,156 @@
+<app-page-header
+  eyebrow="Publish"
+  title="Publish an Agent Skill"
+  description="Author the skill right here or upload a zipped folder. The store validates the SKILL.md frontmatter, file layout and size limits before anything is stored."
+/>
+
+<div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+  <mat-tab-group (selectedIndexChange)="onTabChange($event)" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
+    <mat-tab>
+      <ng-template mat-tab-label><app-icon name="file-code-2" [size]="16" /> Editor</ng-template>
+      <div class="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
+        <div class="card h-fit p-2">
+          <ul aria-label="Skill files">
+            @for (f of files(); track f.path) {
+              <li class="group flex items-center gap-1 rounded-md px-2 py-1 font-mono text-xs hover:bg-surface-hover" [class.is-active]="active() === f.path">
+                <button type="button" class="flex-1 truncate text-left text-ink-secondary" [attr.aria-current]="active() === f.path ? 'true' : null" (click)="active.set(f.path)">
+                  {{ f.path }}
+                </button>
+                @if (f.path !== 'SKILL.md') {
+                  <button type="button" class="opacity-60 hover:opacity-100 focus:opacity-100" (click)="removeFile(f.path)" [attr.aria-label]="'Remove ' + f.path">
+                    <app-icon name="trash-2" [size]="14" class="text-ink-tertiary" />
+                  </button>
+                }
+              </li>
+            }
+          </ul>
+          <form class="mt-2 border-t border-line-light pt-2" (ngSubmit)="addFile()">
+            <label for="new-file" class="sr-only">New file path</label>
+            <div class="flex gap-1">
+              <input
+                id="new-file"
+                name="newPath"
+                class="input-field h-8 px-2 font-mono text-xs"
+                placeholder="scripts/run.sh"
+                [ngModel]="newPath()"
+                (ngModelChange)="newPath.set($event); newPathError.set(null)"
+              />
+              <button type="submit" class="btn btn-ghost btn-icon h-8 w-8" aria-label="Add file" [disabled]="!newPath().trim()"><app-icon name="plus" [size]="16" /></button>
+            </div>
+            @if (newPathError(); as e) {
+              <p class="field-error">{{ e }}</p>
+            }
+          </form>
+        </div>
+        <div class="min-w-0">
+          <label for="file-editor" class="sr-only">Content of {{ active() }}</label>
+          <textarea
+            id="file-editor"
+            class="input-field min-h-[520px] font-mono text-xs leading-5"
+            spellcheck="false"
+            [ngModel]="current()?.content ?? ''"
+            (ngModelChange)="updateContent($event)"
+            data-testid="skill-editor"
+          ></textarea>
+        </div>
+      </div>
+    </mat-tab>
+    <mat-tab>
+      <ng-template mat-tab-label><app-icon name="file-up" [size]="16" /> Upload zip</ng-template>
+      <label
+        class="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-line p-12 text-center transition-colors hover:border-primary-400 hover:bg-surface-hover focus-within:border-primary-500"
+      >
+        <app-icon name="file-up" [size]="32" class="mb-3 text-ink-tertiary" />
+        <span class="font-medium text-ink">{{ zip()?.name ?? 'Choose a .zip of your skill folder' }}</span>
+        @if (zip(); as z) {
+          <span class="mt-1 text-xs text-ink-tertiary">{{ z.size | bytes }}</span>
+        }
+        <span class="mt-1 text-xs text-ink-tertiary">The folder name must match the frontmatter <code class="code-inline">name</code>. Max 5 MB.</span>
+        <input type="file" accept=".zip,application/zip" class="sr-only" (change)="onZipSelected($event)" />
+      </label>
+      @if (zipError(); as e) {
+        <p class="field-error mt-2" role="alert">{{ e }}</p>
+      }
+    </mat-tab>
+  </mat-tab-group>
+
+  <aside class="space-y-5" aria-label="Validation and metadata">
+    <section class="card p-5" aria-live="polite" data-testid="validation-panel">
+      <h2 class="mb-4 font-medium text-ink">Validation</h2>
+      @if (mode() === 'zip') {
+        <p class="text-sm text-ink-tertiary">The archive is validated when you upload it; any problem is reported here.</p>
+      } @else if (validation.error()) {
+        <app-error-alert heading="Not a valid Agent Skill" [error]="validation.error()" />
+      } @else if (validation.isLoading() || !validation.hasValue()) {
+        <p class="flex items-center gap-2 text-sm text-ink-tertiary"><span class="h-3 w-3 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"></span> Validating…</p>
+      } @else {
+        @let v = validation.value();
+        <div class="space-y-3 text-sm">
+          <div class="flex items-center gap-2 font-medium text-success-600 dark:text-success-400"><app-icon name="circle-check" [size]="16" /> Valid Agent Skill</div>
+          <dl class="space-y-1.5">
+            <div class="flex justify-between gap-3">
+              <dt class="text-ink-tertiary">name</dt>
+              <dd class="truncate font-mono text-ink">{{ v.name }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+              <dt class="text-ink-tertiary">files</dt>
+              <dd class="text-ink">{{ v.files.length }} · {{ v.total_bytes | bytes }}</dd>
+            </div>
+            @if (v.license) {
+              <div class="flex justify-between gap-3">
+                <dt class="text-ink-tertiary">license</dt>
+                <dd class="text-ink">{{ v.license }}</dd>
+              </div>
+            }
+          </dl>
+          @if (v.allowed_tools.length) {
+            <div class="flex flex-wrap gap-1">
+              @for (t of v.allowed_tools; track t) {
+                <span class="badge badge-info font-mono">{{ t }}</span>
+              }
+            </div>
+          }
+          <p class="line-clamp-3 text-xs text-ink-tertiary">{{ v.description }}</p>
+        </div>
+      }
+    </section>
+
+    <section class="card space-y-4 p-5">
+      <div>
+        <label class="field-label" for="sk-version">Version <span class="text-error-500">*</span></label>
+        <input id="sk-version" class="input-field font-mono" [ngModel]="meta().version" (ngModelChange)="setMeta('version', $event)" />
+      </div>
+      <div>
+        <label class="field-label" for="sk-changelog">Changelog</label>
+        <textarea id="sk-changelog" class="input-field min-h-16" [ngModel]="meta().changelog" (ngModelChange)="setMeta('changelog', $event)"></textarea>
+      </div>
+      <div>
+        <label class="field-label" for="sk-category">Category</label>
+        <select id="sk-category" class="input-field" [ngModel]="meta().category_slug" (ngModelChange)="setMeta('category_slug', $event)">
+          <option value="">Choose…</option>
+          @if (categories.hasValue()) {
+            @for (c of categories.value(); track c.id) {
+              <option [value]="c.slug">{{ c.name }}</option>
+            }
+          }
+        </select>
+      </div>
+      <div>
+        <label class="field-label" for="sk-tags">Tags</label>
+        <input id="sk-tags" class="input-field" [ngModel]="meta().tags" (ngModelChange)="setMeta('tags', $event)" />
+        <p class="field-hint">Comma separated</p>
+      </div>
+      <div>
+        <label class="field-label" for="sk-repo">Repository URL</label>
+        <input id="sk-repo" class="input-field" [ngModel]="meta().repository_url" (ngModelChange)="setMeta('repository_url', $event)" />
+      </div>
+      @if (publishError()) {
+        <app-error-alert heading="The skill was rejected" [error]="publishError()" data-testid="publish-error" />
+      }
+      <button type="button" class="btn btn-gradient w-full" [disabled]="!canPublish()" (click)="publish()" data-testid="publish-skill">
+        <app-icon name="rocket" [size]="16" />
+        {{ publishing() ? 'Publishing…' : mode() === 'zip' ? 'Upload & publish' : 'Publish skill' }}
+      </button>
+    </section>
+  </aside>
+</div>

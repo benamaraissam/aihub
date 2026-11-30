@@ -1,0 +1,314 @@
+<div class="mx-auto max-w-3xl">
+  <app-page-header
+    eyebrow="Publish"
+    title="Publish an MCP server"
+    description="Submissions are validated against the registry schema and reviewed by moderators before they appear in the catalogue."
+  />
+
+  <ol class="mb-8 flex flex-wrap items-center gap-2 text-sm" aria-label="Steps">
+    @for (s of steps; track s; let i = $index) {
+      <li class="flex items-center gap-2" [attr.aria-current]="i === step() ? 'step' : null">
+        <span
+          class="flex h-6 w-6 items-center justify-center rounded-full border text-xs font-medium"
+          [class.border-success-500]="i < step()"
+          [class.bg-success-500]="i < step()"
+          [class.text-white]="i <= step()"
+          [class.border-primary-600]="i === step()"
+          [class.bg-primary-600]="i === step()"
+          [class.border-line]="i > step()"
+          [class.text-ink-tertiary]="i > step()"
+        >
+          @if (i < step()) {
+            <app-icon name="check" [size]="14" />
+          } @else {
+            {{ i + 1 }}
+          }
+        </span>
+        <span class="hidden sm:inline" [class.font-medium]="i === step()" [class.text-ink]="i === step()" [class.text-ink-tertiary]="i !== step()">{{ s }}</span>
+        @if (i < steps.length - 1) {
+          <span class="mx-1 h-px w-6 bg-line" aria-hidden="true"></span>
+        }
+      </li>
+    }
+  </ol>
+
+  <div class="card p-6 sm:p-8">
+    @switch (step()) {
+      @case (0) {
+        <div class="grid gap-5">
+          <div>
+            <label class="field-label" for="ps-name">Registry name <span class="text-error-500">*</span></label>
+            <input
+              id="ps-name"
+              class="input-field font-mono"
+              placeholder="io.github.acme/weather"
+              [ngModel]="form().name"
+              (ngModelChange)="set('name', $event.toLowerCase())"
+              [attr.aria-invalid]="!!fieldError('name')"
+              aria-describedby="ps-name-hint"
+            />
+            @if (fieldError('name'); as e) {
+              <p class="field-error">{{ e }}</p>
+            } @else {
+              <p class="field-hint" id="ps-name-hint">Reverse-DNS namespace you control, e.g. io.github.&lt;user&gt;/&lt;server&gt;</p>
+            }
+          </div>
+          <div class="grid gap-5 sm:grid-cols-2">
+            <div>
+              <label class="field-label" for="ps-title">Display title <span class="text-error-500">*</span></label>
+              <input id="ps-title" class="input-field" placeholder="Weather" [ngModel]="form().title" (ngModelChange)="set('title', $event)" [attr.aria-invalid]="!!fieldError('title')" />
+              @if (fieldError('title'); as e) {
+                <p class="field-error">{{ e }}</p>
+              }
+            </div>
+            <div>
+              <label class="field-label" for="ps-category">Category</label>
+              <select id="ps-category" class="input-field" [ngModel]="form().category_slug" (ngModelChange)="set('category_slug', $event)">
+                <option value="">Choose…</option>
+                @if (categories.hasValue()) {
+                  @for (c of categories.value(); track c.id) {
+                    <option [value]="c.slug">{{ c.name }}</option>
+                  }
+                }
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="field-label" for="ps-summary">Summary <span class="text-error-500">*</span></label>
+            <textarea id="ps-summary" class="input-field" [ngModel]="form().summary" (ngModelChange)="set('summary', $event)" [attr.aria-invalid]="!!fieldError('summary')"></textarea>
+            @if (fieldError('summary'); as e) {
+              <p class="field-error">{{ e }}</p>
+            } @else {
+              <p class="field-hint">One or two sentences shown on cards (10–500 characters)</p>
+            }
+          </div>
+          <div>
+            <label class="field-label" for="ps-readme">README (Markdown)</label>
+            <textarea id="ps-readme" class="input-field min-h-48 font-mono text-xs" [ngModel]="form().readme" (ngModelChange)="set('readme', $event)"></textarea>
+          </div>
+          <div class="grid gap-5 sm:grid-cols-2">
+            <div>
+              <label class="field-label" for="ps-repo">Repository URL</label>
+              <input id="ps-repo" class="input-field" placeholder="https://github.com/acme/mcp-weather" [ngModel]="form().repository_url" (ngModelChange)="set('repository_url', $event)" />
+            </div>
+            <div>
+              <label class="field-label" for="ps-homepage">Homepage</label>
+              <input id="ps-homepage" class="input-field" [ngModel]="form().homepage" (ngModelChange)="set('homepage', $event)" />
+            </div>
+            <div>
+              <label class="field-label" for="ps-license">License</label>
+              <input id="ps-license" class="input-field" [ngModel]="form().license" (ngModelChange)="set('license', $event)" />
+            </div>
+            <div>
+              <label class="field-label" for="ps-tags">Tags</label>
+              <input id="ps-tags" class="input-field" placeholder="weather, forecast" [ngModel]="form().tags" (ngModelChange)="set('tags', $event)" />
+              <p class="field-hint">Comma separated</p>
+            </div>
+          </div>
+        </div>
+      }
+
+      @case (1) {
+        <div class="grid gap-5">
+          <div class="grid gap-5 sm:grid-cols-2">
+            <div>
+              <label class="field-label" for="ps-version">Version <span class="text-error-500">*</span></label>
+              <input id="ps-version" class="input-field font-mono" [ngModel]="form().version" (ngModelChange)="set('version', $event)" [attr.aria-invalid]="!!errors().version" />
+              @if (errors().version; as e) {
+                <p class="field-error">{{ e }}</p>
+              }
+            </div>
+            <div>
+              <label class="field-label" for="ps-distribution">Distribution <span class="text-error-500">*</span></label>
+              <select id="ps-distribution" class="input-field" [ngModel]="form().registry_type" (ngModelChange)="set('registry_type', $event)">
+                @for (d of distributions; track d.value) {
+                  <option [value]="d.value">{{ d.label }}</option>
+                }
+              </select>
+            </div>
+          </div>
+          @if (isRemote()) {
+            <div class="alert alert-info text-xs">
+              <span>
+                Remote server: the store will list its Streamable HTTP URL. If the endpoint needs an API key or a static token, declare the header name below and
+                ask an admin to <b>wrap it behind the store gateway</b> so the secret stays server-side.
+              </span>
+            </div>
+            <div>
+              <label class="field-label" for="ps-remote">Remote URL <span class="text-error-500">*</span></label>
+              <input id="ps-remote" class="input-field font-mono" placeholder="https://mcp.example.com/mcp" [ngModel]="form().remote_url" (ngModelChange)="set('remote_url', $event)" [attr.aria-invalid]="!!fieldError('remote_url')" />
+              @if (fieldError('remote_url'); as e) {
+                <p class="field-error">{{ e }}</p>
+              } @else {
+                <p class="field-hint">Must be https</p>
+              }
+            </div>
+            <div>
+              <label class="field-label" for="ps-headers">Required headers</label>
+              <input id="ps-headers" class="input-field font-mono" placeholder="X-API-Key, Authorization" [ngModel]="form().header_names" (ngModelChange)="set('header_names', $event)" />
+              <p class="field-hint">Comma separated header names the upstream expects (values are provided by the admin when wrapping)</p>
+            </div>
+            <div>
+              <label class="field-label" for="ps-transport">Transport</label>
+              <select id="ps-transport" class="input-field" [ngModel]="form().transport === 'stdio' ? 'streamable-http' : form().transport" (ngModelChange)="set('transport', $event)">
+                <option value="streamable-http">Streamable HTTP (recommended)</option>
+                <option value="sse">SSE (legacy)</option>
+              </select>
+            </div>
+          } @else {
+            <div>
+              <label class="field-label" for="ps-package">Package identifier <span class="text-error-500">*</span></label>
+              <input id="ps-package" class="input-field font-mono" [ngModel]="form().package_identifier" (ngModelChange)="set('package_identifier', $event)" [attr.aria-invalid]="!!fieldError('package_identifier')" />
+              @if (fieldError('package_identifier'); as e) {
+                <p class="field-error">{{ e }}</p>
+              } @else {
+                <p class="field-hint">e.g. &#64;acme/mcp-weather, acme-weather, ghcr.io/acme/weather:1.0</p>
+              }
+            </div>
+            <div class="grid gap-5 sm:grid-cols-2">
+              <div>
+                <label class="field-label" for="ps-runtime">Runtime hint</label>
+                <input id="ps-runtime" class="input-field font-mono" [ngModel]="form().runtime_hint" (ngModelChange)="set('runtime_hint', $event)" />
+                <p class="field-hint">npx, uvx, docker, dnx (auto when empty)</p>
+              </div>
+              <div>
+                <label class="field-label" for="ps-args">Runtime arguments</label>
+                <input id="ps-args" class="input-field font-mono" [ngModel]="form().run_args" (ngModelChange)="set('run_args', $event)" />
+                <p class="field-hint">Space separated</p>
+              </div>
+            </div>
+          }
+          <div>
+            <div class="mb-2 flex items-center justify-between">
+              <span class="text-sm font-medium text-ink" id="env-label">Environment variables</span>
+              <button type="button" class="btn btn-outline btn-sm" (click)="addEnv()"><app-icon name="plus" [size]="14" /> Add</button>
+            </div>
+            <div class="space-y-2" aria-labelledby="env-label">
+              @for (e of envVars(); track $index; let i = $index) {
+                <div class="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_1.5fr_auto_auto_auto]">
+                  <input class="input-field font-mono" placeholder="NAME" aria-label="Variable name" [ngModel]="e.name" (ngModelChange)="updateEnv(i, { name: $event.toUpperCase() })" />
+                  <input class="input-field" placeholder="Description" aria-label="Variable description" [ngModel]="e.description ?? ''" (ngModelChange)="updateEnv(i, { description: $event })" />
+                  <label class="flex items-center gap-1 text-xs text-ink-secondary"><input type="checkbox" class="rounded" [ngModel]="!!e.required" (ngModelChange)="updateEnv(i, { required: $event })" /> required</label>
+                  <label class="flex items-center gap-1 text-xs text-ink-secondary"><input type="checkbox" class="rounded" [ngModel]="!!e.secret" (ngModelChange)="updateEnv(i, { secret: $event })" /> secret</label>
+                  <button type="button" class="btn btn-ghost btn-icon" (click)="removeEnv(i)" aria-label="Remove variable"><app-icon name="trash-2" [size]="16" /></button>
+                </div>
+              } @empty {
+                <p class="text-xs text-ink-tertiary">None declared.</p>
+              }
+            </div>
+          </div>
+        </div>
+      }
+
+      @case (2) {
+        <div class="grid gap-5">
+          <div>
+            <div class="mb-2 flex items-center justify-between">
+              <span class="text-sm font-medium text-ink">Tools manifest</span>
+              <button type="button" class="btn btn-outline btn-sm" (click)="addTool()"><app-icon name="plus" [size]="14" /> Add tool</button>
+            </div>
+            <div class="space-y-2">
+              @for (t of tools(); track $index; let i = $index) {
+                <div class="grid grid-cols-[1fr_2fr_auto] gap-2">
+                  <input class="input-field font-mono" placeholder="tool_name" aria-label="Tool name" [ngModel]="t.name" (ngModelChange)="updateTool(i, { name: $event })" />
+                  <input class="input-field" placeholder="What it does" aria-label="Tool description" [ngModel]="t.description ?? ''" (ngModelChange)="updateTool(i, { description: $event })" />
+                  <button type="button" class="btn btn-ghost btn-icon" (click)="removeTool(i)" aria-label="Remove tool"><app-icon name="trash-2" [size]="16" /></button>
+                </div>
+              } @empty {
+                <p class="text-xs text-ink-tertiary">No tools declared.</p>
+              }
+            </div>
+          </div>
+          <div>
+            <label class="field-label" for="ps-skills">Bundled skills</label>
+            <input id="ps-skills" class="input-field font-mono" placeholder="pdf-processing, sql-query-review" [ngModel]="form().bundled_skills" (ngModelChange)="set('bundled_skills', $event)" />
+            <p class="field-hint">Names of published skills this server recommends (comma separated)</p>
+          </div>
+        </div>
+      }
+
+      @case (3) {
+        <div class="grid gap-5">
+          <div>
+            <label class="field-label" for="ps-auth">Authentication model <span class="text-error-500">*</span></label>
+            <select id="ps-auth" class="input-field" [ngModel]="form().auth_type" (ngModelChange)="set('auth_type', $event)">
+              <option value="none">No authentication</option>
+              <option value="api_key">API key / environment secrets</option>
+              <option value="oauth2">OAuth 2.0 (MCP authorization spec)</option>
+            </select>
+          </div>
+          @if (form().auth_type === 'oauth2') {
+            <div class="alert alert-info">
+              <span>
+                Declare the RFC 9728 Protected Resource Metadata of your server. Clients use it to find the authorization server and request the right scopes. Any
+                OAuth 2.0 provider works: Duende IdentityServer, Microsoft Entra ID, Keycloak, Auth0, GitHub…
+              </span>
+            </div>
+            <div>
+              <label class="field-label" for="ps-issuers">Authorization server issuer(s) <span class="text-error-500">*</span></label>
+              <textarea
+                id="ps-issuers"
+                class="input-field font-mono text-xs"
+                placeholder="https://login.microsoftonline.com/<tenant>/v2.0"
+                [ngModel]="form().authorization_servers"
+                (ngModelChange)="set('authorization_servers', $event)"
+                [attr.aria-invalid]="!!errors().authorization_servers"
+              ></textarea>
+              @if (errors().authorization_servers; as e) {
+                <p class="field-error">{{ e }}</p>
+              } @else {
+                <p class="field-hint">One per line or comma separated</p>
+              }
+            </div>
+            <div>
+              <label class="field-label" for="ps-scopes">Scopes supported</label>
+              <input id="ps-scopes" class="input-field font-mono" placeholder="mcp:read mcp:write" [ngModel]="form().scopes_supported" (ngModelChange)="set('scopes_supported', $event)" />
+              <p class="field-hint">Space or comma separated</p>
+            </div>
+          }
+          @if (form().auth_type === 'api_key') {
+            <p class="text-sm text-ink-secondary">
+              @if (isRemote()) {
+                Declare the header the upstream expects (e.g. X-API-Key) in the Distribution step. After approval an administrator can wrap the server behind the store
+                gateway: the store keeps the key and users only sign in to the store.
+              } @else {
+                Mark the relevant environment variables as secret in the Distribution step. After approval an administrator can host the server on the store gateway and
+                provide those values server-side.
+              }
+            </p>
+          }
+        </div>
+      }
+
+      @case (4) {
+        <div class="space-y-4">
+          <p class="text-sm text-ink-secondary">This is the registry document (<code class="code-inline">server.json</code> compatible) that will be created:</p>
+          <app-code-block title="payload" [code]="payloadJson()" maxHeight="480px" />
+        </div>
+      }
+    }
+
+    @if (stepErrors().length) {
+      <ul class="alert alert-warning mt-6 flex-col gap-1 text-xs" role="status" data-testid="step-errors">
+        <li class="font-medium">To continue, fix:</li>
+        @for (e of stepErrors(); track e) {
+          <li>• {{ e }}</li>
+        }
+      </ul>
+    }
+    @if (submitError()) {
+      <app-error-alert class="mt-6 block" heading="The server could not be published" [error]="submitError()" />
+    }
+
+    <div class="mt-8 flex items-center justify-between border-t border-line-light pt-6">
+      <button type="button" class="btn btn-ghost" [disabled]="step() === 0" (click)="back()"><app-icon name="arrow-left" [size]="16" /> Back</button>
+      @if (step() < steps.length - 1) {
+        <button type="button" class="btn btn-primary" [disabled]="stepErrors().length > 0" (click)="next()">Continue <app-icon name="arrow-right" [size]="16" /></button>
+      } @else {
+        <button type="button" class="btn btn-gradient" [disabled]="submitting()" (click)="submit()">
+          <app-icon name="rocket" [size]="16" /> {{ submitting() ? 'Submitting…' : 'Submit for publication' }}
+        </button>
+      }
+    </div>
+  </div>
+</div>

@@ -1,0 +1,126 @@
+<div class="space-y-16">
+  <section class="card relative overflow-hidden px-6 py-14 text-center sm:px-12 sm:py-20">
+    <div class="hero-glow pointer-events-none absolute inset-0" aria-hidden="true"></div>
+    <div class="relative mx-auto max-w-3xl">
+      <span class="badge badge-accent mb-5 px-3 py-1">
+        <app-icon name="shield-check" [size]="12" /> OAuth 2.0 secured · {{ providerLabel() }}
+      </span>
+      <h1 class="text-balance text-4xl font-bold tracking-tight text-ink sm:text-5xl">
+        The registry for
+        <span class="bg-gradient-to-r from-primary-500 to-violet-500 bg-clip-text text-transparent">MCP servers</span>
+        and
+        <span class="bg-gradient-to-r from-violet-500 to-fuchsia-500 bg-clip-text text-transparent">Agent Skills</span>
+      </h1>
+      <p class="mx-auto mt-5 max-w-2xl text-pretty text-base text-ink-secondary sm:text-lg">
+        Discover, publish and install Model Context Protocol servers and reusable skills for your agents. Every publication is reviewed,
+        versioned and ready to paste into Claude, Cursor or VS Code.
+      </p>
+      <form class="relative mx-auto mt-8 max-w-xl" role="search" (ngSubmit)="search()">
+        <app-icon name="search" [size]="20" class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-muted" />
+        <label for="hero-search" class="sr-only">Search the catalogue</label>
+        <input
+          id="hero-search"
+          name="q"
+          type="search"
+          [ngModel]="query()"
+          (ngModelChange)="query.set($event)"
+          placeholder="Search e.g. postgres, github, pdf…"
+          class="h-14 w-full rounded-2xl border border-line bg-surface-card pl-12 pr-32 text-base text-ink shadow-lg placeholder:text-ink-muted focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-surface-elevated"
+        />
+        <button type="submit" class="btn btn-gradient absolute right-2 top-2 h-10 rounded-xl px-5">Search</button>
+      </form>
+      <div class="mt-6 flex flex-wrap items-center justify-center gap-2 text-sm text-ink-tertiary">
+        <span>Popular:</span>
+        @for (t of popular; track t) {
+          <a [routerLink]="['/servers']" [queryParams]="{ q: t }" class="rounded-full border border-line px-3 py-1 hover:bg-surface-hover hover:text-ink">{{ t }}</a>
+        }
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="featured-servers">
+    <div class="mb-5 flex items-center justify-between">
+      <h2 id="featured-servers" class="flex items-center gap-2 text-xl font-semibold tracking-tight text-ink">
+        <app-icon name="boxes" [size]="20" class="text-primary-500" /> Featured servers
+      </h2>
+      <a routerLink="/servers" class="btn btn-ghost btn-sm">View all <app-icon name="arrow-right" [size]="14" /></a>
+    </div>
+    @if (servers.error()) {
+      <app-error-alert [error]="servers.error()" [retryable]="true" (retry)="servers.reload()" />
+    } @else if (servers.hasValue()) {
+      @if (servers.value().length) {
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          @for (s of servers.value().slice(0, 6); track s.id) {
+            <app-server-card [server]="s" />
+          }
+        </div>
+      } @else {
+        <app-empty-state icon="boxes" title="No featured servers yet" description="Administrators can feature approved servers from the moderation queue." />
+      }
+    } @else {
+      <app-card-grid-skeleton />
+    }
+  </section>
+
+  <section aria-labelledby="featured-skills">
+    <div class="mb-5 flex items-center justify-between">
+      <h2 id="featured-skills" class="flex items-center gap-2 text-xl font-semibold tracking-tight text-ink">
+        <app-icon name="sparkles" [size]="20" class="text-primary-500" /> Featured skills
+      </h2>
+      <a routerLink="/skills" class="btn btn-ghost btn-sm">View all <app-icon name="arrow-right" [size]="14" /></a>
+    </div>
+    @if (skills.error()) {
+      <app-error-alert [error]="skills.error()" [retryable]="true" (retry)="skills.reload()" />
+    } @else if (skills.hasValue()) {
+      @if (skills.value().length) {
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          @for (s of skills.value().slice(0, 6); track s.id) {
+            <app-skill-card [skill]="s" />
+          }
+        </div>
+      } @else {
+        <app-empty-state icon="sparkles" title="No featured skills yet" />
+      }
+    } @else {
+      <app-card-grid-skeleton [count]="3" />
+    }
+  </section>
+
+  <section aria-labelledby="categories">
+    <h2 id="categories" class="mb-5 flex items-center gap-2 text-xl font-semibold tracking-tight text-ink">
+      <app-icon name="plug" [size]="20" class="text-primary-500" /> Browse by category
+    </h2>
+    @if (categories.error()) {
+      <app-error-alert [error]="categories.error()" [retryable]="true" (retry)="categories.reload()" />
+    } @else if (categories.hasValue()) {
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        @for (c of categories.value(); track c.id) {
+          <a [routerLink]="['/servers']" [queryParams]="{ category: c.slug }" class="group card card-hover flex items-center gap-4 p-4">
+            <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-50 text-primary-600 dark:bg-primary-950 dark:text-primary-300">
+              <app-icon [name]="categoryIcon(c.icon)" [size]="20" />
+            </span>
+            <span class="min-w-0">
+              <span class="block truncate font-medium text-ink group-hover:text-primary-600 dark:group-hover:text-primary-400">{{ c.name }}</span>
+              <span class="block text-xs text-ink-tertiary">{{ c.server_count }} servers · {{ c.skill_count }} skills</span>
+            </span>
+          </a>
+        }
+      </div>
+    } @else {
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        @for (i of [1, 2, 3, 4]; track i) {
+          <div class="skeleton h-[74px]"></div>
+        }
+      </div>
+    }
+  </section>
+
+  <section class="grid gap-6 rounded-2xl border border-line-light bg-gradient-to-br from-primary-500/10 via-surface-card to-violet-500/10 p-8 md:grid-cols-3">
+    @for (f of features; track f.title) {
+      <div>
+        <h3 class="font-semibold text-ink">{{ f.title }}</h3>
+        <p class="mt-2 text-sm text-ink-secondary">{{ f.body }}</p>
+      </div>
+    }
+  </section>
+</div>

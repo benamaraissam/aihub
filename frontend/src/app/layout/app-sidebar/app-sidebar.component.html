@@ -1,0 +1,111 @@
+<aside class="sidebar" [class.collapsed]="isCollapsed()" [class.open]="mobileOpen()" aria-label="Sidebar">
+  <header class="sidebar-header">
+    <div class="sidebar-header__top">
+      <a routerLink="/" class="sidebar-brand" aria-label="MCP Store home" (click)="onNavClick()">
+        <div class="sidebar-brand__mark" aria-hidden="true">
+          <img class="logo-icon" src="assets/mcp-store-mark.svg" width="40" height="40" alt="" />
+        </div>
+        @if (expanded()) {
+          <div class="sidebar-brand__text">
+            <span class="sidebar-brand__name">MCP Store</span>
+            <span class="sidebar-brand__tagline">
+              Registry
+              @if (isDevIdp()) {
+                <span class="sidebar-brand__badge" title="Development identity provider">dev IdP</span>
+              }
+            </span>
+          </div>
+        }
+      </a>
+      <button
+        type="button"
+        class="sidebar-collapse-toggle"
+        (click)="collapseToggled.emit()"
+        [attr.aria-label]="isCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
+        [attr.aria-expanded]="!isCollapsed()"
+        [title]="isCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
+      >
+        <app-icon [name]="isCollapsed() ? 'chevron-right' : 'chevron-left'" [size]="17" svgClass="toggle-icon" />
+      </button>
+    </div>
+  </header>
+
+  <nav class="sidebar-nav" aria-label="Main navigation">
+    @for (section of sections(); track section.title) {
+      <div class="nav-section">
+        @if (expanded()) {
+          <p class="nav-section-title">{{ section.title }}</p>
+        }
+        <ul class="nav-list">
+          @for (item of section.items; track item.link) {
+            <li>
+              <a
+                [routerLink]="item.link"
+                [queryParams]="item.queryParams"
+                routerLinkActive="active"
+                [routerLinkActiveOptions]="{ exact: !!item.exact }"
+                #rla="routerLinkActive"
+                [attr.aria-current]="rla.isActive ? 'page' : null"
+                class="nav-item"
+                [title]="item.label"
+                [attr.aria-label]="expanded() ? null : item.label"
+                (click)="onNavClick()"
+              >
+                <span class="nav-item__icon" aria-hidden="true">
+                  <app-icon [name]="item.icon" [size]="20" [strokeWidth]="1.75" />
+                </span>
+                @if (expanded()) {
+                  <span class="nav-label">{{ item.label }}</span>
+                }
+              </a>
+            </li>
+          }
+        </ul>
+      </div>
+    }
+  </nav>
+
+  <footer class="sidebar-footer">
+    @if (auth.isAuthenticated()) {
+      <div class="sidebar-user" [class.sidebar-user--collapsed]="!expanded()" data-testid="sidebar-user">
+        <div class="sidebar-user__avatar" [attr.title]="auth.displayName() ?? 'User'" aria-hidden="true">
+          {{ userInitials() }}
+        </div>
+        @if (expanded()) {
+          <div class="sidebar-user__meta">
+            <span class="sidebar-user__name">{{ auth.displayName() ?? 'Signed in' }}</span>
+            <span class="sidebar-user__email">{{ auth.me()?.email ?? (auth.isAdmin() ? 'Administrator' : '') }}</span>
+          </div>
+        }
+      </div>
+      <button
+        type="button"
+        class="logout-button"
+        [class.logout-button--icon]="!expanded()"
+        (click)="signOut()"
+        title="Sign out"
+        [attr.aria-label]="expanded() ? null : 'Sign out'"
+      >
+        <app-icon name="log-out" [size]="17" [strokeWidth]="1.75" svgClass="logout-icon" />
+        @if (expanded()) {
+          <span>Sign out</span>
+        }
+      </button>
+    } @else {
+      <button
+        type="button"
+        class="login-button"
+        [class.login-button--icon]="!expanded()"
+        (click)="signIn()"
+        [disabled]="auth.isLoading()"
+        title="Sign in"
+        [attr.aria-label]="expanded() ? null : 'Sign in'"
+      >
+        <app-icon name="log-in" [size]="17" />
+        @if (expanded()) {
+          <span>Sign in</span>
+        }
+      </button>
+    }
+  </footer>
+</aside>

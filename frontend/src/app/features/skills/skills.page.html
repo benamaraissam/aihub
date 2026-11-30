@@ -1,0 +1,72 @@
+<app-page-header
+  eyebrow="Agent Skills"
+  title="Skills"
+  description="Reusable, versioned folders of instructions (SKILL.md), scripts and references that agents load on demand. Validated against the Agent Skills format."
+>
+  <a actions routerLink="/publish/skill" class="btn btn-gradient"><app-icon name="upload" [size]="16" /> Publish a skill</a>
+</app-page-header>
+
+<div class="grid gap-8 lg:grid-cols-[240px_1fr]">
+  <aside class="space-y-6 lg:sticky lg:top-0 lg:self-start" aria-label="Filters">
+    <app-filter-group title="Category" [value]="params().category ?? ''" [options]="categoryOptions()" (valueChange)="set({ category: $event })" />
+    <div class="card p-4 text-sm">
+      <h2 class="mb-2 font-medium text-ink">What is a skill?</h2>
+      <p class="text-ink-secondary">
+        A directory with a <code class="code-inline">SKILL.md</code> whose frontmatter declares a <code class="code-inline">name</code> and
+        <code class="code-inline">description</code>, plus optional <code class="code-inline">scripts/</code>, <code class="code-inline">references/</code> and
+        <code class="code-inline">assets/</code>.
+      </p>
+    </div>
+  </aside>
+
+  <div class="min-w-0">
+    <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+      <form class="relative flex-1" role="search" (ngSubmit)="submitSearch()">
+        <app-icon name="search" [size]="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
+        <label for="skills-search" class="sr-only">Search skills</label>
+        <input id="skills-search" name="q" type="search" class="input-field h-10 pl-9" placeholder="Search skills…" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+      </form>
+      <label for="skills-sort" class="sr-only">Sort by</label>
+      <select id="skills-sort" name="sort" class="input-field h-10 sm:w-48" [ngModel]="params().sort" (ngModelChange)="set({ sort: $event })">
+        <option value="popular">Most popular</option>
+        <option value="recent">Recently updated</option>
+        <option value="name">Name A–Z</option>
+      </select>
+    </div>
+
+    @if (params().q || params().category || params().tag) {
+      <div class="mb-4 flex flex-wrap items-center gap-2 text-sm">
+        <span class="text-ink-tertiary">{{ lastPage()?.total ?? 0 }} results</span>
+        @if (params().q) {
+          <span class="badge badge-accent">“{{ params().q }}” <button type="button" (click)="set({ q: '' })" aria-label="Clear search"><app-icon name="x" [size]="12" /></button></span>
+        }
+        @if (params().category) {
+          <span class="badge badge-accent">category:{{ params().category }} <button type="button" (click)="set({ category: '' })" aria-label="Remove category filter"><app-icon name="x" [size]="12" /></button></span>
+        }
+        @if (params().tag) {
+          <span class="badge badge-accent">tag:{{ params().tag }} <button type="button" (click)="set({ tag: '' })" aria-label="Remove tag filter"><app-icon name="x" [size]="12" /></button></span>
+        }
+        <button type="button" class="btn btn-link btn-sm" (click)="clearAll()">Clear all</button>
+      </div>
+    }
+
+    @if (skills.error()) {
+      <app-error-alert heading="Could not load skills" [error]="skills.error()" [retryable]="true" (retry)="skills.reload()" />
+    } @else if (lastPage(); as result) {
+      @if (result.items.length) {
+        <div class="grid gap-4 transition-opacity sm:grid-cols-2 xl:grid-cols-3" [class.opacity-60]="skills.isLoading()" [attr.aria-busy]="skills.isLoading()">
+          @for (s of result.items; track s.id) {
+            <app-skill-card [skill]="s" />
+          }
+        </div>
+        <app-pagination [page]="result.page" [pageSize]="result.page_size" [total]="result.total" (pageChange)="set({ page: $event })" />
+      } @else {
+        <app-empty-state icon="sparkles" title="No skills match" description="Try another search term or publish the first one.">
+          <a routerLink="/publish/skill" class="btn btn-outline">Publish a skill</a>
+        </app-empty-state>
+      }
+    } @else {
+      <app-card-grid-skeleton />
+    }
+  </div>
+</div>
