@@ -48,7 +48,7 @@ with warnings-as-errors and central package management.
  │ /.well-known/*  RFC 9728/8414    /marketplace.git  git smart HTTP  /v0/*  registry   │
  └───────┬───────────────────────────────┬──────────────────────────────┬──────────────┘
          │ EF Core 10                    │ stdio / HTTP                  │ git http-backend
-   PostgreSQL 16 (prod) / SQLite (dev)   npx · uvx · docker · remote     data/marketplace.git
+   PostgreSQL 17 (prod) / SQLite (dev)   npx · uvx · docker · remote     data/marketplace.git
 ```
 
 Any OIDC issuer can replace the dev IdP (Duende IdentityServer, Microsoft Entra ID, Keycloak, Auth0…):
@@ -62,7 +62,7 @@ src/McpStore.Domain          Entities (ServerEntity, ServerVersionEntity, SkillE
 src/McpStore.Application     Use cases: services + interfaces, DTOs, FluentValidation validators,
                              skill package parser (YamlDotNet), registry export (server.json, client
                              configs), plugin packaging, skills-extension projections, abstractions
-                             (IStoreDbContext, ICurrentUser, IGatewayRuntime, IMarketplaceRepository,
+                             (IStoreDbContext, ICurrentUser, IGatewayRuntime, IGitMarketplace,
                              ISecretProtector, IClock), application exceptions.
 src/McpStore.Infrastructure  EF Core DbContext + migrations (SQLite + PostgreSQL), seeding, Data
                              Protection secret protector, gateway runtime (MCP C# SDK clients over
@@ -124,14 +124,18 @@ extension, binaries as blobs). Unknown skills / foreign schemes / non-directorie
 
 For `/gateway/{slug}/mcp`, `HttpServerTransportOptions.ConfigureSessionOptions` (invoked per request in
 stateless mode) swaps the store handlers for proxy handlers bound to the upstream `McpClient` held by
-`GatewayRuntime` (singleton, one lazily started client per slug, evicted when the admin changes the
-configuration).
+`GatewayManager` (singleton hosted service, one lazily started client per slug, evicted when the admin changes the
+configuration, idle ones evicted after `Gateway:IdleTimeout`).
 
 ## 5. Marketplace
 
-`MarketplaceService` builds the repository tree from approved publications; the fingerprint (SHA-256
+`MarketplaceBuilder` (Application) turns approved publications into plugins: remote MCP servers
+(`type: "http"`/`"sse"`, server-side headers only for wrapped remotes behind the gateway), stdio servers
+only when the gateway hosts them (`/gateway/<slug>/mcp`), and skill plugins (`skills/<name>/…`).
+`/marketplace.json` uses archive sources (deterministic zips + `sha256`); the git repository uses
+relative `./plugins/<name>` sources. `MarketplaceService` builds the repository tree; the fingerprint (SHA-256
 of paths + bytes) is persisted next to the bare repo, so regeneration only happens on catalogue change.
-`GitMarketplaceRepository` commits with `git` (temporary work tree) and `GitHttpBackend` bridges
+`GitMarketplace` (Infrastructure) commits with `git` (temporary work tree) and bridges
 `/marketplace.git/*` to `git http-backend` (CGI), giving clone/fetch over smart HTTP v2.
 
 ## 6. Frontend (`frontend/`)
@@ -146,8 +150,8 @@ lazy feature routes. `core/` (config, auth, api services, interceptors, guards, 
 
 | Python test | .NET test |
 | --- | --- |
-| `test_auth.py` | `Api.Tests/AuthTests.cs`, `Api.Tests/DevIdpTests.cs` |
-| `test_servers.py` | `Api.Tests/ServersTests.cs`, `Api.Tests/RegistryV0Tests.cs` |
+| `test_auth.py` | `Api.Tests/AuthTests.cs` (dev IdP, PKCE, DCR, PATs, OIDC settings) |
+| `test_servers.py` | `Api.Tests/ServersTests.cs`, `Api.Tests/MarketplaceTests.cs` (registry v0) |
 | `test_skills.py` | `Application.Tests/SkillPackageParserTests.cs`, `Api.Tests/SkillsTests.cs` |
 | `test_mcp.py` | `Api.Tests/McpEndpointTests.cs`, `Api.Tests/SkillsExtensionConformanceTests.cs` |
 | `test_gateway.py` | `Api.Tests/GatewayTests.cs` (stdio + remote HTTP fixtures) |

@@ -1,0 +1,64 @@
+# MCP Store: PostgreSQL + .NET API + Angular (nginx).
+#   docker compose up --build
+#   UI   http://127.0.0.1:4200   (dev IdP accounts: admin/admin, alice/alice, bob/bob)
+#   API  http://127.0.0.1:5080   (/docs, /mcp, /gateway/<slug>/mcp, /marketplace.git, /v0/servers)
+# Bound to 127.0.0.1 on purpose. Override STORE_PUBLIC_URL / STORE_FRONTEND_URL when exposing it elsewhere,
+# and switch AUTH_MODE to Oidc with a real provider (see AUTHENTICATION_SETUP.md) before going to production.
+name: mcp-store
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mcpstore
+      POSTGRES_USER: mcpstore
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mcpstore-dev-only}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mcpstore -d mcpstore"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: ./backend
+    image: mcp-store-api:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      Database__Provider: Postgres
+      Database__MigrateOnStartup: "true"
+      ConnectionStrings__Store: Host=db;Port=5432;Database=mcpstore;Username=mcpstore;Password=${POSTGRES_PASSWORD:-mcpstore-dev-only}
+      Store__PublicUrl: ${STORE_PUBLIC_URL:-http://127.0.0.1:5080}
+      Store__FrontendUrl: ${STORE_FRONTEND_URL:-http://127.0.0.1:4200}
+      Store__SeedDemoData: ${STORE_SEED_DEMO_DATA:-true}
+      Cors__AllowedOrigins__0: ${STORE_FRONTEND_URL:-http://127.0.0.1:4200}
+      Auth__Mode: ${AUTH_MODE:-Dev}
+      Auth__Authority: ${AUTH_AUTHORITY:-}
+      Auth__Audience: ${AUTH_AUDIENCE:-}
+      Auth__ClientId: ${AUTH_CLIENT_ID:-mcp-store-web}
+      Auth__Scopes: ${AUTH_SCOPES:-openid profile email}
+    volumes:
+      - api-data:/data
+    ports:
+      - "127.0.0.1:5080:8080"
+
+  web:
+    build: ./frontend
+    image: mcp-store-web:latest
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_BASE_URL: ${STORE_PUBLIC_URL:-http://127.0.0.1:5080}
+    ports:
+      - "127.0.0.1:4200:80"
+
+volumes:
+  db-data:
+  api-data:

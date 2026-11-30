@@ -225,7 +225,11 @@ public static partial class MarketplaceBuilder
                 manifest["mcpServers"] = block.DeepClone();
                 files[$"{folder}/.mcp.json"] = Json(new JsonObject { ["mcpServers"] = block.DeepClone() });
                 var server = serverByName[name].Server;
+                if (server.License is not null) manifest["license"] = server.License;
                 readme = string.IsNullOrEmpty(server.Readme) ? $"# {server.Title}\n\n{server.Summary}\n" : server.Readme;
+                readme += "\n\n## Usage\n\nThis plugin connects your agent to a remote MCP server over Streamable HTTP; nothing is installed or run " +
+                    "on your machine. When the server is hosted or wrapped by the store gateway, sign in with your store account " +
+                    "the first time the client connects (OAuth), and the store adds any required API keys on the server side.\n";
             }
             else
             {
@@ -236,7 +240,10 @@ public static partial class MarketplaceBuilder
                     files[$"{folder}/skills/{skill.Name}/{f.Path}"] = f.GetBytes();
                 }
 
-                readme = $"# {skill.Name}\n\n{skill.Description}\n";
+                if (skill.License is not null) manifest["license"] = skill.License;
+                readme = $"# {skill.Name}\n\n{skill.Description}\n\n## Usage\n\nThis plugin installs the `{skill.Name}` Agent Skill " +
+                    $"(`skills/{skill.Name}/SKILL.md` and its supporting files). The agent loads the skill on demand when a task matches " +
+                    "its description; no MCP server or local service is required.\n";
             }
 
             files[$"{folder}/.claude-plugin/plugin.json"] = Json(manifest);
