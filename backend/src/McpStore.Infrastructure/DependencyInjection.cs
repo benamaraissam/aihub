@@ -1,0 +1,54 @@
+using McpStore.Application.Abstractions;
+using McpStore.Application.Options;
+using McpStore.Infrastructure.Persistence;
+using McpStore.Infrastructure.Security;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace McpStore.Infrastructure;
+
+/// <summary>Registers persistence, security and runtime adapters.</summary>
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        services.Configure<DatabaseOptions>(configuration.GetSection(DatabaseOptions.SectionName));
+        var database = configuration.GetSection(DatabaseOptions.SectionName).Get<DatabaseOptions>() ?? new DatabaseOptions();
+        var store = configuration.GetSection(StoreOptions.SectionName).Get<StoreOptions>() ?? new StoreOptions();
+        var connectionString = configuration.GetConnectionString("Store");
+
+        if (database.Provider == DatabaseProvider.Postgres)
+        {
+            if (string.IsNullOrWhiteSpace(connectionString))
+            {
+                throw new InvalidOperationException("ConnectionStrings:Store is required for the PostgreSQL provider");
+            }
+
+            services.AddDbContext<PostgresStoreDbContext>(o => o.UseNpgsql(connectionString));
+            services.AddScoped<StoreDbContext>(sp => sp.GetRequiredService<PostgresStoreDbContext>());
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(connectionString))
+            {
+                Directory.CreateDirectory(store.DataDirectory);
+                connectionString = $"Data Source={Path.Combine(store.DataDirectory, "mcp-store.db")}";
+            }
+
+            services.AddDbContext<SqliteStoreDbContext>(o => o.UseSqlite(connectionString));
+            services.AddScoped<StoreDbContext>(sp => sp.GetRequiredService<SqliteStoreDbContext>());
+        }
+
+        services.AddScoped<IStoreDbContext>(sp => sp.GetRequiredService<StoreDbContext>());
+        services.AddScoped<DatabaseInitializer>();
+
+        services.AddDataProtection()
+            .SetApplicationName("McpStore")
+            .PersistKeysToDbContext<StoreDbContext>();
+        services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
+        return services;
+    }
+}

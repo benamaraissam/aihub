@@ -1,0 +1,28 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+coverage/
+*.db
+*.db-shm
+*.db-wal
+backend/src/McpStore.Api/data/
+data/
+# Node / Angular
+node_modules/
+frontend/dist/
+frontend/.angular/
+frontend/coverage/
+frontend/test-results/
+frontend/playwright-report/
+# OS / editors
+.DS_Store
+.idea/
+*.swp
+# Secrets
+.env
+*.pem
+appsettings.*.local.json

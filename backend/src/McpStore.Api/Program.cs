@@ -1,0 +1,156 @@
+using System.Text.Json;
+using System.Threading.RateLimiting;
+using McpStore.Api.Authentication;
+using McpStore.Api.DevIdp;
+using McpStore.Api.ErrorHandling;
+using McpStore.Application;
+using McpStore.Application.Options;
+using McpStore.Infrastructure;
+using McpStore.Infrastructure.Persistence;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using Scalar.AspNetCore;
+using Serilog;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Host.UseSerilog((context, services, logger) => logger
+    .ReadFrom.Configuration(context.Configuration)
+    .ReadFrom.Services(services)
+    .Enrich.FromLogContext()
+    .WriteTo.Console(formatProvider: System.Globalization.CultureInfo.InvariantCulture));
+
+// ---- Options -------------------------------------------------------------------------------
+builder.Services.AddOptions<StoreOptions>().Bind(builder.Configuration.GetSection(StoreOptions.SectionName))
+    .Validate(o => Uri.IsWellFormedUriString(o.PublicUrl, UriKind.Absolute), "Store:PublicUrl must be an absolute URL")
+    .ValidateOnStart();
+builder.Services.AddOptions<AuthOptions>().Bind(builder.Configuration.GetSection(AuthOptions.SectionName));
+builder.Services.AddOptions<DevIdpOptions>().Bind(builder.Configuration.GetSection(DevIdpOptions.SectionName));
+
+// ---- Layers --------------------------------------------------------------------------------
+builder.Services.AddApplication();
+builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddMemoryCache();
+builder.Services.AddStoreAuthentication(builder.Configuration);
+
+// ---- Web -----------------------------------------------------------------------------------
+builder.Services.AddControllers()
+    .AddJsonOptions(o =>
+    {
+        // REST contract uses snake_case (same as the reference implementation); documents built with
+        // JsonObject (server.json, marketplace.json, MCP client configs) keep their own key casing.
+        o.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
+        o.JsonSerializerOptions.DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never;
+    });
+builder.Services.Configure<ApiBehaviorOptions>(o => o.InvalidModelStateResponseFactory = context =>
+{
+    var problem = new ValidationProblemDetails(context.ModelState)
+    {
+        Status = StatusCodes.Status422UnprocessableEntity,
+        Title = "Validation failed",
+        Detail = string.Join("; ", context.ModelState.Where(kv => kv.Value?.Errors.Count > 0)
+            .SelectMany(kv => kv.Value!.Errors.Select(e => string.IsNullOrEmpty(kv.Key) ? e.ErrorMessage : $"{kv.Key}: {e.ErrorMessage}"))),
+    };
+    return new UnprocessableEntityObjectResult(problem) { ContentTypes = { "application/problem+json" } };
+});
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<AppExceptionHandler>();
+builder.Services.AddOpenApi();
+builder.Services.AddHealthChecks().AddDbContextCheck<StoreDbContext>("database");
+
+var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? ["http://127.0.0.1:4200", "http://localhost:4200"];
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
+    .WithOrigins(corsOrigins)
+    .AllowAnyHeader()
+    .AllowAnyMethod()
+    .WithExposedHeaders("WWW-Authenticate", "Content-Disposition", "Mcp-Session-Id")));
+
+var permitPerMinute = builder.Configuration.GetValue("RateLimiting:PermitPerMinute", 600);
+var authPermitPerMinute = builder.Configuration.GetValue("RateLimiting:AuthPermitPerMinute", 30);
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "local",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = permitPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    o.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "local",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = authPermitPerMinute, Window = TimeSpan.FromMinutes(1) }));
+});
+
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    o.KnownIPNetworks.Clear();
+    o.KnownProxies.Clear();
+});
+
+var app = builder.Build();
+
+// ---- Database ------------------------------------------------------------------------------
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    await scope.ServiceProvider.GetRequiredService<DatabaseInitializer>().InitializeAsync();
+}
+
+if (args.Contains("--migrate-only"))
+{
+    return;
+}
+
+var authMode = app.Services.GetRequiredService<IOptions<AuthOptions>>().Value.Mode;
+if (authMode == AuthMode.Dev)
+{
+    app.Logger.LogWarning("Auth:Mode=Dev: the built-in development identity provider is enabled at /dev-idp. Never use it in production.");
+}
+
+// ---- Pipeline ------------------------------------------------------------------------------
+app.UseForwardedHeaders();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseSerilogRequestLogging();
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    await next();
+});
+app.UseCors();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapOpenApi();
+app.MapScalarApiReference("/docs", o => o.WithTitle("MCP Store API"));
+app.MapHealthChecks("/health/ready");
+app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).ExcludeFromDescription();
+app.MapGet("/api/health", (IOptions<AuthOptions> auth, IOptions<StoreOptions> store) => Results.Ok(new
+{
+    status = "ok",
+    auth_mode = auth.Value.Mode == AuthMode.Dev ? "dev" : "oidc",
+    issuer = auth.Value.EffectiveIssuer(store.Value),
+})).WithTags("meta");
+
+var controllers = app.MapControllers();
+if (authMode != AuthMode.Dev)
+{
+    // The dev IdP controller is part of the assembly; hide it outside dev mode.
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Path.StartsWithSegments("/dev-idp", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        await next();
+    });
+}
+
+await app.RunAsync();
+
+/// <summary>Entry point (public for WebApplicationFactory).</summary>
+public partial class Program;

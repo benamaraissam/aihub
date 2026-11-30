@@ -1,0 +1,164 @@
+# MCP Store — Architecture
+
+> Source of truth is the code. If this document and the code diverge, fix one of them in the same change.
+
+MCP Store is a self-hostable registry of **Model Context Protocol servers** and **Agent Skills**. It is a
+.NET 10 + Angular 21 rebuild of the Python/FastAPI + React reference implementation (`ai hub`), keeping
+its behaviour (REST contract, MCP endpoint, skills extension, gateway, Git marketplace) while adopting the
+solution layout, coding conventions and visual language of the *Agentic* template.
+
+## 1. What we reuse
+
+### From the reference implementation (`ai hub`) — behaviours, not code
+
+| Area | Behaviour carried over |
+| --- | --- |
+| Auth | Provider-generic OAuth 2.0 / OIDC (discovery → JWKS → JWT `iss`/`exp`/`aud`), claim normalisation (`roles`, `role`, Keycloak `realm_access.roles`, `scp`/`scope`), opaque-token fallback through `userinfo`, admin role mapping, user upsert keyed by `issuer`+`subject`. Personal access tokens `mcps_…` (SHA-256 at rest). `401` + `WWW-Authenticate: Bearer resource_metadata=…` (RFC 9728) and the `/.well-known/*` documents. |
+| Dev IdP | Built-in OIDC issuer at `/dev-idp`: discovery, JWKS, authorize + PKCE S256 (login page), token (code + refresh), userinfo, Dynamic Client Registration (RFC 7591), end_session. Demo users `admin`/`alice`/`bob`. |
+| Registry | Reverse-DNS server names, slug, versions (npm/pypi/oci/nuget/binary stdio packages or remote streamable-http/sse), env vars, headers, tools/resources/prompts manifest, bundled skills, moderation (`pending` → `approved`/`rejected`), featured/verified, reviews (one per user, aggregate rating), installs, `server.json` export, remote-first client config snippets. |
+| Skills | Agent Skills validation (frontmatter `name` 1–64 `a-z0-9-`, `description` 1–1024 without tags, known keys only, folder == name, only `scripts/ references/ assets/`, per-file / total limits, no traversal, dotfiles skipped), JSON or zip publish, immutable versions, file browser, raw `SKILL.md`, zip download. |
+| MCP | `/mcp` Streamable HTTP, bearer-protected; tools `search_servers`, `get_server`, `search_skills`, `get_skill`, `read_skill_file`; MCP Skills extension `io.modelcontextprotocol/skills` (`skills/list`, `skills/get`, `resources/directory/read`, `skill://` resources with `sha256:` digests). |
+| Gateway | `/gateway/{slug}/mcp`: admin-enabled per server; stdio packages spawned by the store (npx/uvx/docker/binary) with admin-provided env; remote servers wrapped with admin-provided HTTP headers. Lazy start, status, eviction on config change. Upstream secrets never leak into configs/server.json/marketplace. |
+| Marketplace | Generated Git repo (`.claude-plugin/marketplace.json`, `plugins/<name>/{.claude-plugin/plugin.json,.mcp.json,skills/…}`), only `type: "http"` MCP entries, served over Git smart HTTP at `/marketplace.git`, fingerprint-based regeneration; `/marketplace.json` with archive sources; `/api/marketplace/info`; Registry API v0 at `/v0/servers`. |
+| Tests | Every Python test (`backend/tests/*.py`) has an equivalent xUnit test (see §7). |
+
+### From the Agentic template
+
+| Area | Convention |
+| --- | --- |
+| Solution | Clean Architecture, four projects with strictly inward references: `Domain ← Application ← Infrastructure ← Api`, tests per layer under `tests/`. |
+| Code style | Controllers in the API project with XML doc comments, `*Entity` domain entities, application services behind `I*Service` interfaces, DTOs in `Application/DTOs`, `Directory.Build.props` shared settings. |
+| Auth | JwtBearer + `angular-auth-oidc-client` with the OIDC configuration loaded at runtime from `GET /api/auth/config` (the template's `oidc-config.loader.ts` pattern). |
+| UI | `src/design-system.css` tokens copied verbatim (indigo → violet brand gradient, slate neutrals, light/dark surfaces), Tailwind theme mapped to CSS variables (`surface-*`, `ink-*`, `line-*`), fixed collapsible sidebar + glass header shell, `ThemeService` toggling `data-theme` + `.dark`, cards with `shadow-card`. Jest + `jest-preset-angular`, multi-stage Dockerfile served by nginx. |
+
+What we deliberately do differently from Agentic: no Mapster (explicit DTO projections are clearer for a
+public contract), no repository-per-entity layer (application services use an `IStoreDbContext`
+abstraction over EF Core, which keeps queries composable and testable with SQLite in-memory), analyzers
+with warnings-as-errors and central package management.
+
+## 2. Topology
+
+```
+ Angular 21 SPA (frontend/, :4200)           MCP clients (VS Code, Claude Code, …)
+   │ PKCE via angular-auth-oidc-client          │ Streamable HTTP + OAuth (DCR on dev IdP)
+   ▼                                            ▼
+ ┌──────────────────────────────── McpStore.Api (:5080) ───────────────────────────────┐
+ │ /api/*  REST controllers         /mcp            store MCP server + skills extension │
+ │ /dev-idp/*  dev OIDC issuer      /gateway/{slug}/mcp   proxy to hosted/remote server │
+ │ /.well-known/*  RFC 9728/8414    /marketplace.git  git smart HTTP  /v0/*  registry   │
+ └───────┬───────────────────────────────┬──────────────────────────────┬──────────────┘
+         │ EF Core 10                    │ stdio / HTTP                  │ git http-backend
+   PostgreSQL 16 (prod) / SQLite (dev)   npx · uvx · docker · remote     data/marketplace.git
+```
+
+Any OIDC issuer can replace the dev IdP (Duende IdentityServer, Microsoft Entra ID, Keycloak, Auth0…):
+only settings change.
+
+## 3. Backend solution (`backend/McpStore.sln`)
+
+```
+src/McpStore.Domain          Entities (ServerEntity, ServerVersionEntity, SkillEntity, …), enums,
+                             domain rules (naming, slugify, version ordering). No dependencies.
+src/McpStore.Application     Use cases: services + interfaces, DTOs, FluentValidation validators,
+                             skill package parser (YamlDotNet), registry export (server.json, client
+                             configs), plugin packaging, skills-extension projections, abstractions
+                             (IStoreDbContext, ICurrentUser, IGatewayRuntime, IMarketplaceRepository,
+                             ISecretProtector, IClock), application exceptions.
+src/McpStore.Infrastructure  EF Core DbContext + migrations (SQLite + PostgreSQL), seeding, Data
+                             Protection secret protector, gateway runtime (MCP C# SDK clients over
+                             stdio/HTTP), Git marketplace repository + http-backend CGI bridge.
+src/McpStore.Api             ASP.NET Core host: Program.cs, controllers, authentication (JwtBearer,
+                             PAT, opaque/userinfo schemes behind a policy scheme), dev IdP, MCP server
+                             (/mcp) + skills extension handlers, gateway endpoint, problem details,
+                             rate limiting, health checks, OpenAPI.
+tests/McpStore.Domain.Tests        pure unit tests
+tests/McpStore.Application.Tests   services/parser/export tests on SQLite in-memory + NSubstitute
+tests/McpStore.Api.Tests           WebApplicationFactory integration tests (dev IdP login, REST, MCP
+                                   conformance, gateway with real stdio/HTTP upstreams, git clone)
+```
+
+### Request pipeline
+
+`Serilog request logging → ProblemDetails/exception handler → CORS → rate limiter → authentication
+(policy scheme: "mcps_" → PAT, JWT → JwtBearer, opaque → userinfo) → user provisioning (claims
+enriched with the store user id / admin flag) → authorization → endpoints`.
+
+### Authentication (`Auth` section)
+
+| Setting | Meaning |
+| --- | --- |
+| `Auth:Mode` | `Dev` (embedded issuer at `{PublicUrl}/dev-idp`) or `Oidc` |
+| `Auth:Authority` | issuer URL (discovery at `/.well-known/openid-configuration`) |
+| `Auth:MetadataAddress` | optional discovery override |
+| `Auth:Audience` | expected `aud` (`api://…` for Entra, ApiResource for Duende) |
+| `Auth:ClientId`, `Auth:Scopes` | public SPA client served by `/api/auth/config` |
+| `Auth:RolesClaim`, `Auth:AdminRoles` | role claim name and values granting administration |
+| `Auth:AcceptedIssuers` | extra valid issuers (Entra v1 `https://sts.windows.net/<tid>/`) |
+| `Auth:UserInfoFallback` | accept opaque reference tokens by calling `userinfo` |
+
+JWKS are discovered and cached by `ConfigurationManager` (auto refresh on unknown `kid`). In `Dev` mode
+the API validates against the in-process dev IdP key, so no HTTP round trip is needed (and tests work
+inside `TestServer`).
+
+### Data model
+
+`UserEntity` (unique `Issuer`+`Subject`) · `ApiTokenEntity` · `CategoryEntity` · `ServerEntity` →
+`ServerVersionEntity[]` · `ReviewEntity` (unique server+user) · `InstallEntity` (unique
+user+target) · `SkillEntity` → `SkillVersionEntity[]` → `SkillFileEntity[]`. Collections (tags, env vars,
+tools…) are JSON columns via value converters (portable across SQLite and PostgreSQL); tags are also
+indexed in a `TagIndex` column (`|a|b|`) so tag filters translate to SQL `LIKE`. Gateway environment /
+headers are stored encrypted with ASP.NET Core Data Protection.
+
+## 4. MCP endpoint and skills extension
+
+`/mcp` and `/gateway/{slug}/mcp` are served by the official C# SDK (`ModelContextProtocol.AspNetCore`)
+in stateless Streamable HTTP mode (protocol revisions up to `2026-07-28`, both `initialize` and
+`server/discover` clients). Both endpoints require the bearer policy; unauthenticated requests get `401`
+with `resource_metadata="{PublicUrl}/.well-known/oauth-protected-resource/<path>"`.
+
+The skills extension uses the SDK's extension hooks: `ServerCapabilities.Extensions` advertises
+`{"io.modelcontextprotocol/skills": {"directoryRead": true}}` and `McpServerOptions.RequestHandlers`
+registers `skills/list`, `skills/get` and `resources/directory/read`. `skill://<name>/<path>` is a
+resource template served by the read-resource handler (SKILL.md → `text/markdown`, other files by
+extension, binaries as blobs). Unknown skills / foreign schemes / non-directories → `-32602`.
+
+For `/gateway/{slug}/mcp`, `HttpServerTransportOptions.ConfigureSessionOptions` (invoked per request in
+stateless mode) swaps the store handlers for proxy handlers bound to the upstream `McpClient` held by
+`GatewayRuntime` (singleton, one lazily started client per slug, evicted when the admin changes the
+configuration).
+
+## 5. Marketplace
+
+`MarketplaceService` builds the repository tree from approved publications; the fingerprint (SHA-256
+of paths + bytes) is persisted next to the bare repo, so regeneration only happens on catalogue change.
+`GitMarketplaceRepository` commits with `git` (temporary work tree) and `GitHttpBackend` bridges
+`/marketplace.git/*` to `git http-backend` (CGI), giving clone/fetch over smart HTTP v2.
+
+## 6. Frontend (`frontend/`)
+
+Angular 21 standalone components, signals, new control flow, `provideHttpClient(withInterceptors)`,
+lazy feature routes. `core/` (config, auth, api services, interceptors, guards, theme), `layout/`
+(sidebar, header, shell), `shared/` (badges, code blocks, copy button, markdown, empty states),
+`features/` (home, servers, skills, publish, dashboard, admin, connect, auth callback). Styling: Tailwind
++ Angular Material (dialogs, tabs, snack bars, menus) themed by the Agentic `design-system.css`.
+
+## 7. Test map (Python → .NET)
+
+| Python test | .NET test |
+| --- | --- |
+| `test_auth.py` | `Api.Tests/AuthTests.cs`, `Api.Tests/DevIdpTests.cs` |
+| `test_servers.py` | `Api.Tests/ServersTests.cs`, `Api.Tests/RegistryV0Tests.cs` |
+| `test_skills.py` | `Application.Tests/SkillPackageParserTests.cs`, `Api.Tests/SkillsTests.cs` |
+| `test_mcp.py` | `Api.Tests/McpEndpointTests.cs`, `Api.Tests/SkillsExtensionConformanceTests.cs` |
+| `test_gateway.py` | `Api.Tests/GatewayTests.cs` (stdio + remote HTTP fixtures) |
+| `test_marketplace.py`, `test_git_marketplace.py` | `Api.Tests/MarketplaceTests.cs`, `Api.Tests/GitMarketplaceTests.cs` |
+
+## 8. Operational notes
+
+- Bind and advertise `127.0.0.1` (API `http://127.0.0.1:5080`, SPA `http://127.0.0.1:4200`): on the
+  maintainers' machine `localhost:8000` resolves to a Docker IPv6 listener.
+- Migrations run at startup for dev/compose (`Database:MigrateOnStartup`); in multi-instance production
+  run them as a one-shot job (`dotnet McpStore.Api.dll --migrate-only`).
+- The gateway executes third-party packages: it is admin-only, processes inherit a minimal environment
+  (`PATH`, `HOME`, …) plus the configured variables, and the container image ships `node`/`npx` and
+  `uv`/`uvx`.
