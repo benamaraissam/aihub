@@ -33,11 +33,15 @@ public static partial class AuthChallenge
 
         if (!string.IsNullOrEmpty(description))
         {
-            parts.Add($"error_description=\"{description.Replace("\"", string.Empty, StringComparison.Ordinal)}\"");
+            parts.Add($"error_description=\"{HeaderSafe(description)}\"");
         }
 
         return "Bearer " + string.Join(", ", parts);
     }
+
+    /// <summary>Header values must be printable ASCII: drop quotes, control characters and anything non-ASCII.</summary>
+    private static string HeaderSafe(string value) =>
+        new(value.Select(c => c is >= ' ' and <= '~' && c != '"' && c != '\\' ? c : c is '\r' or '\n' or '\t' ? ' ' : '?').ToArray());
 
     public static Task WriteUnauthorizedAsync(HttpContext context, string? failure)
     {

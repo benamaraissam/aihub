@@ -265,7 +265,7 @@ internal sealed partial class OAuthAuthorizationService(
             ["error_description"] = description,
             ["state"] = request.State,
             ["iss"] = Issuer,
-        }).ToString(), request.State);
+        }).AbsoluteUri, request.State);
 
     private static string RedirectHost(string redirectUri) =>
         Uri.TryCreate(redirectUri, UriKind.Absolute, out var uri)
@@ -334,11 +334,15 @@ internal sealed partial class OAuthAuthorizationService(
                 ["error_description"] = description,
                 ["state"] = ClientState,
                 ["iss"] = issuer,
-            }).ToString(), ClientState);
+            }).AbsoluteUri, ClientState);
     }
 }
 
-/// <summary>Builds authorization responses: the client's redirect URI with extra query parameters.</summary>
+/// <summary>
+/// Builds authorization responses: the client's redirect URI with extra query parameters. Use the result's
+/// <see cref="Uri.AbsoluteUri"/> (percent-encoded), never <c>ToString()</c>, which decodes non-ASCII characters and
+/// makes the <c>Location</c> header invalid.
+/// </summary>
 public static class AuthorizationResponse
 {
     public static Uri Build(string redirectUri, IReadOnlyDictionary<string, string?> parameters)

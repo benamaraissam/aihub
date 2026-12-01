@@ -63,7 +63,7 @@ internal static class OAuthPages
             ["error_description"] = "The user cancelled the sign-in",
             ["state"] = request.GetValueOrDefault("state"),
             ["iss"] = issuer,
-        }).ToString();
+        }).AbsoluteUri;
 
     private static string E(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
 

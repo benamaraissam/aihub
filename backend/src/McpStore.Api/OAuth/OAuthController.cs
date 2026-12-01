@@ -77,7 +77,7 @@ public sealed class OAuthController(IOptions<StoreOptions> store) : ControllerBa
             MaxAge = TimeSpan.FromMinutes(10),
             IsEssential = true,
         });
-        return Redirect(upstream.ToString());
+        return Redirect(upstream.AbsoluteUri);
     }
 
     /// <summary>
@@ -97,7 +97,7 @@ public sealed class OAuthController(IOptions<StoreOptions> store) : ControllerBa
         var binding = Request.Cookies[BrowserBindingCookie];
         Response.Cookies.Delete(BrowserBindingCookie, new CookieOptions { Path = "/oauth", Secure = Request.IsHttps, SameSite = SameSiteMode.Lax });
         var target = await authorization.CompleteAsync(new UpstreamCallback(state, code, error, errorDescription), binding, cancellationToken);
-        return Redirect(target.ToString());
+        return Redirect(target.AbsoluteUri); // AbsoluteUri stays percent-encoded: ToString() decodes non-ASCII into the Location header
     }
 
     /// <summary>Token endpoint: <c>authorization_code</c> (PKCE) and <c>refresh_token</c> (rotating) grants.</summary>

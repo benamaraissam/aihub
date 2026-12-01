@@ -35,6 +35,28 @@ public sealed class OAuthServerTests(StoreApiFactory factory)
     }
 
     [Fact]
+    public async Task A_provider_error_with_accents_comes_back_as_a_valid_redirect()
+    {
+        using var flow = new OAuthFlow(factory);
+        var redirect = OAuthFlow.Redirect();
+        var clientId = (await flow.RegisterAsync("Accent Error Client", redirect)).GetProperty("client_id").GetString()!;
+        var (_, challenge) = Pkce.Create();
+        var (_, fields) = await flow.ConsentAsync(OAuthFlow.AuthorizeQuery(clientId, redirect, challenge));
+        var providerUrl = await flow.ChooseProviderAsync(fields);
+
+        // Entra-style refusal: non-ASCII text, a dash and line breaks must not reach the Location header raw.
+        var description = Uri.EscapeDataString("Accès refusé – AADSTS7000218: client_secret requis.\r\nTrace ID: 1");
+        using var callback = await flow.CallbackAsync(new Uri(
+            $"{Store}/oauth/callback?state={Uri.EscapeDataString(OAuthFlow.Query(providerUrl, "state")!)}&error=invalid_client&error_description={description}"));
+
+        callback.StatusCode.Should().Be(HttpStatusCode.Redirect, await callback.Content.ReadAsStringAsync(HttpJson.Ct));
+        var back = callback.Headers.Location!;
+        back.OriginalString.Should().MatchRegex("^[\\x21-\\x7E]+$", "the Location header stays percent-encoded ASCII");
+        OAuthFlow.Query(back, "error").Should().Be("access_denied");
+        OAuthFlow.Query(back, "error_description").Should().Contain("Accès refusé – AADSTS7000218");
+    }
+
+    [Fact]
     public async Task Mcp_client_signs_in_through_the_store_and_calls_mcp()
     {
         using var flow = new OAuthFlow(factory);

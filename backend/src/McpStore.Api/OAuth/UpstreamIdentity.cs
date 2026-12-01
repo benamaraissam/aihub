@@ -161,8 +161,9 @@ internal sealed partial class UpstreamIdentity(
     /// </summary>
     private Exception Refused(AuthProvider provider, string? error, string? description)
     {
-        LogTokenRequestRefused(logger, provider.Name, error ?? "unknown");
-        var message = $"{provider.DisplayName}: {error ?? "error"}{(string.IsNullOrEmpty(description) ? string.Empty : " – " + FirstLine(description))}";
+        var detail = string.IsNullOrEmpty(description) ? null : FirstLine(description);
+        LogTokenRequestRefused(logger, provider.Name, error ?? "unknown", detail ?? "no description");
+        var message = $"{provider.DisplayName}: {error ?? "error"}{(detail is null ? string.Empty : " - " + detail)}";
         return error == "invalid_grant" ? new UpstreamRejectedException(message) : new UpstreamException(message);
     }
 
@@ -194,8 +195,8 @@ internal sealed partial class UpstreamIdentity(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Token endpoint of provider {Provider} unreachable ({Reason})")]
     private static partial void LogTokenEndpointUnreachable(ILogger logger, string provider, string reason);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Provider {Provider} refused a token request: {Error}")]
-    private static partial void LogTokenRequestRefused(ILogger logger, string provider, string error);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Provider {Provider} refused a token request: {Error} ({Description})")]
+    private static partial void LogTokenRequestRefused(ILogger logger, string provider, string error, string description);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ID token from provider {Provider} rejected ({Reason})")]
     private static partial void LogIdTokenRejected(ILogger logger, string provider, string reason);
