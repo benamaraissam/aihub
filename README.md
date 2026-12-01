@@ -51,7 +51,10 @@ Local secrets (Entra IDs, admin e-mail, Azure DevOps client secret) go in
 the store falls back to the development sign-in.
 
 The API listens on `http://127.0.0.1:5080` (data under `backend/src/McpStore.Api/data`), the UI on
-`http://127.0.0.1:4200`. A new store starts **empty**: no categories, users, servers or skills are created.
+`http://127.0.0.1:4200`. A new store has no users, servers or skills. It gets a built-in set of categories (Architecture, Developer Tools,
+Testing & Quality, Data & Databases, Cloud & DevOps, Monitoring & Observability, Security & Identity, AI & Search,
+Documentation, Project Management, Productivity, Communication, APIs & Integrations, Finance), listed in
+`backend/src/McpStore.Application/Catalog/DefaultCategories.cs`. Missing ones are added at start-up and existing ones are never changed.
 
 > Use `127.0.0.1`, not `localhost`: some machines resolve `localhost` to an IPv6 listener of another
 > process.

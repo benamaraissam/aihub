@@ -19,18 +19,6 @@ internal sealed class DemoDataSeeder(
     IOptions<AuthOptions> authOptions,
     TimeProvider clock) : IDatabaseSeeder
 {
-    private static readonly (string Slug, string Name, string Description, string Icon)[] Categories =
-    [
-        ("developer-tools", "Developer Tools", "Code, repositories, CI/CD", "code"),
-        ("data", "Data & Databases", "SQL, warehouses, analytics", "database"),
-        ("productivity", "Productivity", "Docs, calendars, tasks", "calendar"),
-        ("communication", "Communication", "Chat, email, notifications", "message-square"),
-        ("cloud", "Cloud & DevOps", "Infrastructure, deployments", "cloud"),
-        ("ai", "AI & Search", "Models, retrieval, web search", "sparkles"),
-        ("finance", "Finance", "Payments, accounting", "wallet"),
-        ("security", "Security & Identity", "IAM, secrets, scanning", "shield"),
-    ];
-
     private static readonly Dictionary<string, int> SkillInstalls = new(StringComparer.Ordinal)
     {
         ["pdf-processing"] = 3120,
@@ -40,17 +28,14 @@ internal sealed class DemoDataSeeder(
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
-        if (await db.Categories.AnyAsync(cancellationToken))
+        if (await db.Servers.AnyAsync(cancellationToken))
         {
             return;
         }
 
+        // The store's DefaultCategoriesSeeder runs first and creates the categories.
         var now = clock.GetUtcNow();
-        var cats = Categories.ToDictionary(
-            c => c.Slug,
-            c => new CategoryEntity { Slug = c.Slug, Name = c.Name, Description = c.Description, Icon = c.Icon, CreatedAt = now },
-            StringComparer.Ordinal);
-        db.Categories.AddRange(cats.Values);
+        var cats = await db.Categories.ToDictionaryAsync(c => c.Slug, StringComparer.Ordinal, cancellationToken);
 
         // Demo accounts belong to the dev issuer when it is enabled, otherwise to the primary provider.
         var providers = authOptions.Value.ResolveProviders(storeOptions.Value);

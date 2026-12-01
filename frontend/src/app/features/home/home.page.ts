@@ -20,6 +20,12 @@ const CATEGORY_ICONS: Record<string, IconName> = {
   sparkles: 'sparkles',
   wallet: 'wallet',
   shield: 'shield',
+  layers: 'layers',
+  'flask-conical': 'flask-conical',
+  activity: 'activity',
+  'book-open': 'book-open',
+  kanban: 'kanban',
+  plug: 'plug',
 };
 
 @Component({

@@ -39,11 +39,12 @@
         <div class="flex shrink-0 items-center gap-2">
           <a class="btn btn-gradient btn-sm" [href]="downloadUrl()" download><app-icon name="download" [size]="14" /> Download v{{ v?.version }}</a>
           @if (auth.isAuthenticated()) {
-            <button type="button" class="btn btn-outline btn-sm" [disabled]="installing()" (click)="toggleInstall()">
+            <button type="button" class="btn btn-outline btn-sm" [disabled]="installing()" (click)="toggleInstall()"
+              [title]="s.installed ? 'Saved to your Dashboard. Click to remove it.' : 'Keep it in your Dashboard to find it again. To use it, see the Use with agents tab.'">
               @if (s.installed) {
-                <app-icon name="check" [size]="14" /> In your workspace
+                <app-icon name="check" [size]="14" /> Saved
               } @else {
-                <app-icon name="plus" [size]="14" /> Add to workspace
+                <app-icon name="plus" [size]="14" /> Save
               }
             </button>
           } @else {
@@ -233,7 +234,7 @@
             </div>
           }
           <div class="flex items-center justify-between gap-3">
-            <dt class="text-ink-tertiary">Installs</dt>
+            <dt class="text-ink-tertiary">Saves</dt>
             <dd class="font-medium text-ink">{{ s.install_count | compactNumber }}</dd>
           </div>
           <div class="flex items-center justify-between gap-3">

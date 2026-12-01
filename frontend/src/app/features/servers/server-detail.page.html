@@ -44,15 +44,16 @@
         </div>
         <div class="flex shrink-0 items-center gap-2">
           @if (auth.isAuthenticated()) {
-            <button type="button" class="btn btn-sm" [class.btn-outline]="s.installed" [class.btn-gradient]="!s.installed" [disabled]="installing()" (click)="toggleInstall()">
+            <button type="button" class="btn btn-sm" [class.btn-outline]="s.installed" [class.btn-gradient]="!s.installed" [disabled]="installing()" (click)="toggleInstall()"
+              [title]="s.installed ? 'Saved to your Dashboard. Click to remove it.' : 'Keep it in your Dashboard to find it again. To use it, copy its config from the Install tab.'">
               @if (s.installed) {
-                <app-icon name="check" [size]="14" /> In your workspace
+                <app-icon name="check" [size]="14" /> Saved
               } @else {
-                <app-icon name="plus" [size]="14" /> Add to workspace
+                <app-icon name="plus" [size]="14" /> Save
               }
             </button>
           } @else {
-            <button type="button" class="btn btn-gradient btn-sm" (click)="auth.signIn()">Sign in to install</button>
+            <button type="button" class="btn btn-gradient btn-sm" (click)="auth.signIn()">Sign in to save</button>
           }
           <button type="button" class="btn btn-outline btn-sm" (click)="selectTab('install')"><app-icon name="terminal" [size]="14" /> Install</button>
         </div>
@@ -158,7 +159,7 @@
         <div class="grid grid-cols-2 gap-2 text-center">
           <div class="rounded-lg bg-surface-hover p-3">
             <div class="text-lg font-semibold text-ink">{{ s.install_count | compactNumber }}</div>
-            <div class="text-xs text-ink-tertiary">installs</div>
+            <div class="text-xs text-ink-tertiary">saves</div>
           </div>
           <div class="rounded-lg bg-surface-hover p-3">
             <div class="flex items-center justify-center gap-1 text-lg font-semibold text-ink">

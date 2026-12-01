@@ -61,7 +61,7 @@ export class AppSidebarComponent {
           ],
         },
         {
-          title: 'Workspace',
+          title: 'Manage',
           items: [
             { label: 'Dashboard', icon: 'layout-dashboard', link: '/dashboard' },
             ...(this.auth.isAdmin() ? [{ label: 'Administration', icon: 'shield-check' as IconName, link: '/admin' }] : []),

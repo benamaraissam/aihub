@@ -47,6 +47,7 @@ public static class DependencyInjection
 
         services.AddScoped<IStoreDbContext>(sp => sp.GetRequiredService<StoreDbContext>());
         services.AddScoped<DatabaseInitializer>();
+        services.AddScoped<IDatabaseSeeder, DefaultCategoriesSeeder>();
 
         services.AddDataProtection()
             .SetApplicationName("McpStore")

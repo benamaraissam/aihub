@@ -167,11 +167,11 @@ export class ServerDetailPage {
       next: (res) => {
         this.installing.set(false);
         this.server.update((current) => (current ? { ...current, installed: res.installed, install_count: res.install_count } : current));
-        this.notify.success(res.installed ? 'Added to your workspace' : 'Removed from your workspace');
+        this.notify.success(res.installed ? 'Saved to your Dashboard' : 'Removed from your Dashboard');
       },
       error: (e: unknown) => {
         this.installing.set(false);
-        this.notify.error(e instanceof Error ? e.message : 'Could not update your workspace');
+        this.notify.error(e instanceof Error ? e.message : 'Could not update your saved items');
       },
     });
   }

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using McpStore.Api.Tests.Infrastructure;
+using McpStore.Application.Catalog;
 
 namespace McpStore.Api.Tests;
 
@@ -190,7 +191,8 @@ public sealed class ServersTests(StoreApiFactory factory)
     {
         using var client = factory.Anonymous();
         var categories = await client.GetJson("/api/categories");
-        categories.GetArrayLength().Should().Be(8);
+        categories.GetArrayLength().Should().Be(DefaultCategories.All.Count);
+        categories.EnumerateArray().Should().Contain(c => c.GetProperty("slug").GetString() == "architecture");
         categories.EnumerateArray().Single(c => c.GetProperty("slug").GetString() == "developer-tools")
             .GetProperty("server_count").GetInt32().Should().BeGreaterThanOrEqualTo(2);
         var tags = await client.GetJson("/api/tags");

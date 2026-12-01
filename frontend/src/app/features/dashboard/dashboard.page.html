@@ -21,8 +21,8 @@
 <div class="grid gap-3 pb-4 sm:grid-cols-2 xl:grid-cols-4">
   <app-stat-card label="My servers" [value]="stats().servers" icon="boxes" />
   <app-stat-card label="My skills" [value]="stats().skills" icon="sparkles" />
-  <app-stat-card label="Installed servers" [value]="stats().installedServers" icon="download" />
-  <app-stat-card label="Installed skills" [value]="stats().installedSkills" icon="download" />
+  <app-stat-card label="Saved servers" [value]="stats().installedServers" icon="download" />
+  <app-stat-card label="Saved skills" [value]="stats().installedSkills" icon="download" />
 </div>
 </header>
 
@@ -42,7 +42,7 @@
                 </div>
                 <div class="flex items-center gap-3 text-sm text-ink-tertiary">
                   <span>v{{ s.latest_version?.version }}</span>
-                  <span>{{ s.install_count }} installs</span>
+                  <span>{{ s.install_count }} saves</span>
                   <app-status-badge [status]="s.status" />
                 </div>
               </li>
@@ -73,7 +73,7 @@
                 </div>
                 <div class="flex items-center gap-3 text-sm text-ink-tertiary">
                   <span>v{{ s.latest_version?.version }}</span>
-                  <span>{{ s.install_count }} installs</span>
+                  <span>{{ s.install_count }} saves</span>
                   <app-status-badge [status]="s.status" />
                 </div>
               </li>
@@ -89,7 +89,7 @@
       }
     </ng-template>
   </mat-tab>
-  <mat-tab label="Workspace">
+  <mat-tab label="Saved">
     <ng-template matTabContent>
       @if (installs.error()) {
         <app-error-alert [error]="installs.error()" [retryable]="true" (retry)="installs.reload()" />
@@ -104,7 +104,7 @@
                 }
               </div>
             } @else {
-              <p class="text-sm text-ink-tertiary">Nothing installed yet.</p>
+              <p class="text-sm text-ink-tertiary">Nothing saved yet. Use <b>Save</b> on a server page to keep it here.</p>
             }
           </section>
           <section>
@@ -116,7 +116,7 @@
                 }
               </div>
             } @else {
-              <p class="text-sm text-ink-tertiary">Nothing installed yet.</p>
+              <p class="text-sm text-ink-tertiary">Nothing saved yet. Use <b>Save</b> on a skill page to keep it here.</p>
             }
           </section>
         </div>
