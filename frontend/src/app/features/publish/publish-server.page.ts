@@ -11,6 +11,7 @@ import { ErrorAlertComponent } from '../../shared/components/error-alert.compone
 import { PageHeaderComponent } from '../../shared/components/page-header.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { IconUploadComponent } from '../../shared/components/icon-upload.component';
+import { SkillPickerComponent } from '../../shared/components/skill-picker.component';
 
 export const STEPS = ['Connection', 'Details', 'Tools', 'Review'] as const;
 export const SERVER_NAME_RE = /^[a-z0-9]+(\.[a-z0-9-]+)+\/[a-z0-9][a-z0-9-_.]*$/;
@@ -35,7 +36,7 @@ export interface ServerForm {
   runtime_hint: string;
   run_args: string;
   header_names: string;
-  bundled_skills: string;
+  bundled_skills: string[];
 }
 
 /** Package registries for servers that clients run locally (the remote kind is chosen separately). */
@@ -93,7 +94,7 @@ const STEP_FIELDS: [keyof ServerForm, string][][] = [
 
 @Component({
   selector: 'app-publish-server-page',
-  imports: [FormsModule, PageHeaderComponent, CodeBlockComponent, ErrorAlertComponent, IconComponent, IconUploadComponent],
+  imports: [FormsModule, PageHeaderComponent, CodeBlockComponent, ErrorAlertComponent, IconComponent, IconUploadComponent, SkillPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './publish-server.page.html',
 })
@@ -131,7 +132,7 @@ export class PublishServerPage {
     runtime_hint: '',
     run_args: '',
     header_names: '',
-    bundled_skills: '',
+    bundled_skills: [],
   });
   protected readonly envVars = signal<EnvVar[]>([]);
   protected readonly tools = signal<ToolManifest[]>([]);
@@ -290,7 +291,7 @@ export class PublishServerPage {
         tools: this.tools().filter((t) => t.name.trim()),
         resources: [],
         prompts: [],
-        bundled_skills: splitList(f.bundled_skills, /[\s,]+/),
+        bundled_skills: f.bundled_skills,
       },
     };
   }

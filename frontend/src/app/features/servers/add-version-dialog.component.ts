@@ -5,6 +5,7 @@ import { ApiService } from '../../core/api/api.service';
 import { ServerDetail, ServerVersion } from '../../core/api/models';
 import { ErrorAlertComponent } from '../../shared/components/error-alert.component';
 import { IconComponent } from '../../shared/icon/icon.component';
+import { SkillPickerComponent } from '../../shared/components/skill-picker.component';
 
 export interface AddVersionData {
   server: ServerDetail;
@@ -13,7 +14,7 @@ export interface AddVersionData {
 /** Publishes a new version, copying distribution settings from the latest one. */
 @Component({
   selector: 'app-add-version-dialog',
-  imports: [FormsModule, MatDialogModule, ErrorAlertComponent, IconComponent],
+  imports: [FormsModule, MatDialogModule, ErrorAlertComponent, IconComponent, SkillPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>New version</h2>
@@ -30,9 +31,8 @@ export interface AddVersionData {
         </div>
         <div>
           <label class="field-label" for="nv-skills">Bundled skills</label>
-          <input id="nv-skills" name="skills" class="input-field font-mono" placeholder="pdf-processing, sql-query-review" data-testid="nv-skills"
-            [ngModel]="skills()" (ngModelChange)="skills.set($event)" />
-          <p class="field-hint">Names of published skills, comma separated. They are served with the tools on the server's gateway URL.</p>
+          <app-skill-picker inputId="nv-skills" data-testid="nv-skills" [(names)]="skills" />
+          <p class="field-hint">Search the published skills. They are served with the tools on the server's gateway URL.</p>
         </div>
         <div>
           <label class="field-label" for="nv-changelog">Changelog</label>
@@ -59,7 +59,7 @@ export class AddVersionDialogComponent {
   protected readonly version = signal('');
   protected readonly changelog = signal('');
   protected readonly identifier = signal(this.base?.package_identifier ?? this.base?.remote_url ?? '');
-  protected readonly skills = signal((this.base?.bundled_skills ?? []).join(', '));
+  protected readonly skills = signal<string[]>([...(this.base?.bundled_skills ?? [])]);
   protected readonly saving = signal(false);
   protected readonly error = signal<unknown>(null);
 
@@ -87,7 +87,7 @@ export class AddVersionDialogComponent {
         tools: base.tools,
         resources: base.resources,
         prompts: base.prompts,
-        bundled_skills: skillNames(this.skills()),
+        bundled_skills: this.skills(),
       })
       .subscribe({
         next: (v) => this.ref.close(v),
@@ -99,7 +99,3 @@ export class AddVersionDialogComponent {
   }
 }
 
-/** "pdf-processing, sql-query-review" → distinct, lowercase skill names. */
-export function skillNames(text: string): string[] {
-  return [...new Set(text.split(/[\s,;]+/).map((n) => n.trim().toLowerCase()).filter((n) => n.length > 0))];
-}

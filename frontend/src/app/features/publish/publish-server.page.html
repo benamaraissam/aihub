@@ -328,8 +328,8 @@
         }
         <div>
           <label class="field-label" for="ps-skills">Recommended skills</label>
-          <input id="ps-skills" class="input-field font-mono" placeholder="pdf-processing, sql-query-review" [ngModel]="form().bundled_skills" (ngModelChange)="set('bundled_skills', $event)" />
-          <p class="field-hint">Names of published skills that go well with this server (comma separated)</p>
+          <app-skill-picker inputId="ps-skills" [names]="form().bundled_skills" (namesChange)="set('bundled_skills', $event)" />
+          <p class="field-hint">Search the published skills that go well with this server; they are served with its tools on the gateway URL.</p>
         </div>
       </section>
     }
