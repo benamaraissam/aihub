@@ -77,7 +77,7 @@ internal sealed class MarketplaceService(IStoreDbContext db, IGitMarketplace git
             doc["plugins"]!.AsArray().Select(p => p!["name"]!.GetValue<string>()).ToList(),
             new MarketplaceVsCodeDto(
                 "chat.plugins.marketplaces",
-                "VS Code documents owner/repo, https .git URLs and file:/// URIs as marketplace sources; use the file URI for a local http store."));
+                "Add this Git URL as a marketplace source; it needs no local file."));
     }
 
     public async Task<GitHttpResponse> GitAsync(GitHttpRequest request, CancellationToken cancellationToken = default)

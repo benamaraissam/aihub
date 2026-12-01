@@ -54,6 +54,7 @@ public sealed class ServersController(IServerService servers) : ControllerBase
     /// <param name="sort"><c>popular</c>, <c>recent</c>, <c>rating</c> or <c>name</c>.</param>
     /// <param name="page">1-based page.</param>
     /// <param name="pageSize">Page size (1-100).</param>
+    /// <param name="gateway"><c>true</c>: only servers behind the store gateway (<c>/gateway/&lt;slug&gt;/mcp</c>).</param>
     /// <param name="cancellationToken">Cancellation.</param>
     [HttpGet]
     [AllowAnonymous]
@@ -66,8 +67,9 @@ public sealed class ServersController(IServerService servers) : ControllerBase
         string sort = "popular",
         int page = 1,
         [FromQuery(Name = "page_size")] int pageSize = 24,
+        bool? gateway = null,
         CancellationToken cancellationToken = default) =>
-        servers.ListAsync(new ServerQuery(q, category, tag, auth, transport, sort, page, pageSize), cancellationToken);
+        servers.ListAsync(new ServerQuery(q, category, tag, auth, transport, sort, page, pageSize, gateway), cancellationToken);
 
     /// <summary>Featured approved servers.</summary>
     [HttpGet("featured")]

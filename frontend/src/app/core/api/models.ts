@@ -448,6 +448,8 @@ export interface ServerListParams {
   sort?: ServerSort;
   page?: number;
   page_size?: number;
+  /** Only servers behind the store gateway. */
+  gateway?: boolean;
 }
 
 export interface SkillListParams {

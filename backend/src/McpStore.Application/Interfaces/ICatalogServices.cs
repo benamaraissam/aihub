@@ -12,7 +12,8 @@ public sealed record ServerQuery(
     string? Transport = null,
     string Sort = "popular",
     int Page = 1,
-    int PageSize = 24);
+    int PageSize = 24,
+    bool? Gateway = null);
 
 /// <summary>Query parameters of the skill listing.</summary>
 public sealed record SkillQuery(

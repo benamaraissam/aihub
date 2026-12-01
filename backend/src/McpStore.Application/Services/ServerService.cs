@@ -65,6 +65,11 @@ internal sealed class ServerService(
             q = q.Where(s => s.AuthType == a);
         }
 
+        if (query.Gateway is { } gateway)
+        {
+            q = q.Where(s => s.GatewayEnabled == gateway);
+        }
+
         if (transport is { } t)
         {
             q = q.Where(s => s.Versions.Any(v => v.IsLatest && v.Transport == t));

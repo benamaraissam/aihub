@@ -205,6 +205,21 @@ public sealed class ConnectionTests(StoreApiFactory factory)
     }
 
     [Fact]
+    public async Task Server_list_filters_the_servers_behind_the_gateway()
+    {
+        using var alice = await factory.As("alice");
+        var slug = await CreatePrivateRemoteAsync(alice, "https://mcp.example.com/mcp");
+        async Task<List<string?>> Slugs(bool gateway) =>
+            (await alice.GetJson($"/api/servers?gateway={(gateway ? "true" : "false")}&q={slug[^8..]}&page_size=100")).GetProperty("items").EnumerateArray().Select(s => s.GetProperty("slug").GetString()).ToList();
+
+        (await Slugs(true)).Should().NotContain(slug);
+        (await Slugs(false)).Should().Contain(slug);
+        (await alice.Put($"/api/servers/{slug}/connection", new { mode = "none", proxy_enabled = true })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Slugs(true)).Should().Contain(slug);
+        (await Slugs(false)).Should().NotContain(slug);
+    }
+
+    [Fact]
     public async Task Per_user_oauth_is_no_longer_a_mode()
     {
         using var alice = await factory.As("alice");
