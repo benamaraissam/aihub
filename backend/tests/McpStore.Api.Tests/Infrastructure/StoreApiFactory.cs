@@ -45,7 +45,7 @@ public sealed class StoreApiFactory : WebApplicationFactory<Program>, IAsyncLife
         builder.UseSetting("Store:FrontendUrl", "http://127.0.0.1:4200");
         builder.UseSetting("Store:DataDirectory", DataDirectory);
         builder.UseSetting("Store:SeedDemoData", "true");
-        builder.UseSetting("Auth:Mode", "Dev");
+        builder.UseSetting("AuthProviders:Dev:Enabled", "true");
         builder.UseSetting("Database:Provider", "Sqlite");
         builder.UseSetting("ConnectionStrings:Store", $"Data Source={Path.Combine(DataDirectory, "test.db")}");
         builder.UseSetting("RateLimiting:PermitPerMinute", "100000");

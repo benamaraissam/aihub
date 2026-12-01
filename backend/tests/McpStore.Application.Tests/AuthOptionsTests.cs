@@ -49,6 +49,17 @@ public sealed class AuthOptionsTests
         act.Should().Throw<InvalidOperationException>().WithMessage("*ClientId or SpaClientId*");
     }
 
+    [Fact]
+    public void Only_the_enabled_providers_are_listed_and_dev_is_a_fallback()
+    {
+        var auth = new AuthOptions();
+        auth.Providers["AzureAd"] = new AuthProviderOptions { Enabled = true, TenantId = "tid", ClientId = "app" };
+        auth.Providers["Dev"] = new AuthProviderOptions { Enabled = false, Type = AuthProviderType.Dev };
+        auth.ResolveProviders(Store).Select(p => p.ConfiguredName).Should().Equal("AzureAd");
+
+        new AuthOptions().ResolveProviders(Store).Should().ContainSingle().Which.IsDev.Should().BeTrue("a fresh install still starts");
+    }
+
     private static AuthProvider Resolve(AuthProviderOptions options)
     {
         var auth = new AuthOptions();

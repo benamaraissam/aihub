@@ -54,9 +54,12 @@ The SPA's own `assets/config.json` is `{ "production": false, "apiUrl": "http://
 the `API_URL` and `PRODUCTION` variables set it. The older `Auth:Providers:<name>` section is still read, but
 `AuthProviders` wins when both define the same provider.
 
-`appsettings.json` ships three entries: `AzureAd` and `Duende` (disabled, pre-filled) and `Dev` (enabled, local
-only). Enable any combination; buttons are sorted by `Order`, and the first enabled provider is also the one
-advertised first to MCP clients.
+`appsettings.json` ships three entries, all disabled: `AzureAd` and `Duende` (pre-filled) and `Dev` (the built-in
+development issuer). The login page shows exactly the providers you enable; buttons are sorted by `Order`, and the
+first enabled provider is also the one advertised first to MCP clients. With no provider enabled at all, the API
+falls back to the dev issuer so a fresh clone still starts. Enable `Dev` explicitly (the example
+`appsettings.Development.json` does) to keep it next to a real provider; removing `Dev` from your settings, or
+setting `"Enabled": false`, hides the *local only* button. Settings are read at start-up: restart the API after a change.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -118,7 +121,7 @@ cp appsettings.Development.example.json appsettings.Development.json
 already has (exact case). Clicking **Microsoft** on `http://127.0.0.1:4200` moves to `http://localhost:4200`
 before redirecting; stay on `localhost:4200` afterwards (the session is stored per origin).
 
-**Production:** enable your provider(s) and set `AuthProviders__Dev__Enabled=false`. The legacy
+**Production:** enable your provider(s) and leave `Dev` disabled (the default). The legacy
 single-provider settings (`Auth:Mode=Oidc` + top-level `Auth:Authority`, `Auth:ClientId`, …) still work: they
 add a provider named `oidc` and disable the dev issuer.
 
@@ -163,11 +166,8 @@ AuthProviders__AzureAd__Audience=api://mcp-store   # or the API's client id (GUI
 Or in `appsettings.Production.json`:
 
 ```json
-"Auth": {
-  "Providers": {
-    "AzureAd": { "Enabled": true, "TenantId": "<tenant-id>", "ClientId": "<web-app-client-id>" },
-    "Dev": { "Enabled": false }
-  }
+"AuthProviders": {
+  "AzureAd": { "Enabled": true, "TenantId": "<tenant-id>", "SpaClientId": "<spa-app-client-id>", "ClientId": "<backend-app-client-id>" }
 }
 ```
 

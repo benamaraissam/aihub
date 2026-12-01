@@ -29,6 +29,7 @@ public sealed class MultiProviderFactory : WebApplicationFactory<Program>
         builder.UseSetting("Database:Provider", "Sqlite");
         builder.UseSetting("ConnectionStrings:Store", $"Data Source={Path.Combine(_dataDirectory, "test.db")}");
         builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
+        builder.UseSetting("AuthProviders:Dev:Enabled", "true");
         builder.UseSetting("AuthProviders:Corp:Enabled", "true");
         builder.UseSetting("AuthProviders:Corp:Type", "AzureAd");
         builder.UseSetting("AuthProviders:Corp:Order", "1");

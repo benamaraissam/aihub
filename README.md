@@ -87,7 +87,7 @@ Every setting can be given in `appsettings.json` or as an environment variable (
 | `ConnectionStrings__Store` | `Data Source={DataDirectory}/mcp-store.db` | Database connection string |
 | `AuthProviders__AzureAd__Enabled`, `__TenantId`, `__SpaClientId`, `__ClientId`, `__ClientSecret` | `false` | "Continue with Microsoft" (Entra ID) — see [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md) |
 | `AuthProviders__Duende__Enabled`, `__Authority`, `__SpaClientId` | `false`, `https://127.0.0.1:5001`, `spa` | "Continue with Duende IdentityServer" |
-| `AuthProviders__Dev__Enabled` | `true` | Built-in development issuer (local only — disable in production) |
+| `AuthProviders__Dev__Enabled` | `false` | Built-in development issuer (local only). Also used when no other provider is enabled |
 | `Auth__AdminRoles__0` | `admin`, `mcp-store-admin`, `MCPStore.Admin` | Role values granting administration |
 | `Cors__AllowedOrigins__0` | `http://127.0.0.1:4200` | Allowed browser origins |
 | `RateLimiting__PermitPerMinute` | `600` | Requests per minute per IP |
@@ -330,8 +330,8 @@ docker-compose.yml, .github/workflows/ci.yml
 
 ## Production checklist
 
-- Enable your provider(s) (`AuthProviders__AzureAd__*` / `AuthProviders__Duende__*`) and set
-  `AuthProviders__Dev__Enabled=false`; HTTPS everywhere (`Store__PublicUrl`, `Store__FrontendUrl`).
+- Enable your provider(s) (`AuthProviders__AzureAd__*` / `AuthProviders__Duende__*`) and
+  leave `AuthProviders__Dev__Enabled` unset (off); HTTPS everywhere (`Store__PublicUrl`, `Store__FrontendUrl`).
 - PostgreSQL; run migrations as a job (`dotnet McpStore.Api.dll --migrate-only`) with
   `Database__MigrateOnStartup=false` when running several instances.
 - Data Protection keys are stored in the database (table `DataProtectionKeys`) so every instance can
