@@ -7,6 +7,7 @@ import { JsonObject, canManage } from '../../core/api/models';
 import { SharingPanelComponent } from '../../shared/components/sharing-panel.component';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppConfigService } from '../../core/config/app-config.service';
+import { storeSnippets } from '../../core/utils/mcp-snippets';
 import { NotifyService } from '../../core/services/notify.service';
 import { AppTitleStrategy } from '../../core/services/title.strategy';
 import { json } from '../../core/utils/format';
@@ -104,7 +105,11 @@ export class SkillDetailPage {
   protected readonly snippets = computed(() => {
     const name = this.name();
     const base = this.config.apiOrigin;
+    const mcp = storeSnippets(base);
     return {
+      mcpUrl: mcp.url,
+      mcpVscode: mcp.vscode,
+      mcpClaudeCode: mcp.claudeCode,
       download: `curl -L "${base}/api/skills/${name}/download" -o ${name}.zip\nunzip ${name}.zip -d ~/.claude/skills/`,
       skillsGet: json({ method: 'skills/get', params: { uri: `skill://${name}/SKILL.md` } }),
       resourcesRead: json({ method: 'resources/read', params: { uri: `skill://${name}/SKILL.md` } }),

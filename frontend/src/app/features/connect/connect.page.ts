@@ -3,43 +3,18 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api/api.service';
-import { ServerSummary } from '../../core/api/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppConfigService } from '../../core/config/app-config.service';
 import { json } from '../../core/utils/format';
+import { connectSnippets, storeSnippets } from '../../core/utils/mcp-snippets';
 import { CodeBlockComponent } from '../../shared/components/code-block.component';
 import { PageHeaderComponent } from '../../shared/components/page-header.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 
+export { connectSnippets, storeSnippets };
+
 /** Picker value of the store's own MCP endpoint (`/mcp`: skills and catalogue search). */
 export const STORE_ENDPOINT = '__store__';
-
-/** Client configuration snippets for one server behind the gateway (`/gateway/<slug>/mcp`). */
-export function connectSnippets(server: Pick<ServerSummary, 'slug' | 'name' | 'gateway_url'>, apiOrigin: string) {
-  const url = server.gateway_url ?? `${apiOrigin}/gateway/${server.slug}/mcp`;
-  const id = server.slug;
-  return {
-    store: false,
-    url,
-    claudeCode: `claude mcp add --transport http ${id} ${url}\n# then inside Claude Code:\n/mcp   # pick "${id}" → Authenticate`,
-    claudeDesktop: json({ mcpServers: { [id]: { command: 'npx', args: ['-y', 'mcp-remote', url] } } }),
-    cursor: json({ mcpServers: { [id]: { url } } }),
-    vscode: json({ servers: { [id]: { type: 'http', url } } }),
-    registry: `curl "${apiOrigin}/v0/servers?search=${encodeURIComponent(id)}"\ncurl "${apiOrigin}/v0/servers/${encodeURIComponent(server.name)}/versions/latest"`,
-    pat: `curl ${url} \\\n  -H "Authorization: Bearer mcps_…" \\\n  -H "Content-Type: application/json" \\\n  -H "Accept: application/json, text/event-stream" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
-  };
-}
-
-/** Snippets for the store's own endpoint: Agent Skills (Skills extension and tools) and catalogue search. */
-export function storeSnippets(apiOrigin: string, id = 'mcp-store') {
-  const url = `${apiOrigin}/mcp`;
-  return {
-    ...connectSnippets({ slug: id, name: id, gateway_url: url }, apiOrigin),
-    store: true,
-    registry: `curl "${apiOrigin}/v0/servers?search=postgres"`,
-    pat: `curl ${url} \\\n  -H "Authorization: Bearer mcps_…" \\\n  -H "Content-Type: application/json" \\\n  -H "Accept: application/json, text/event-stream" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_skills","arguments":{"query":"pdf"}}}'`,
-  };
-}
 
 /** What the store endpoint offers (Skills extension SEP-2640 and convenience tools). */
 export const STORE_METHODS: readonly (readonly [string, string])[] = [

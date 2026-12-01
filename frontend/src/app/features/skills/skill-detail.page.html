@@ -109,16 +109,31 @@
                 <app-code-block title="terminal" [code]="snippets().download" />
               </section>
               <section>
-                <h2 class="mb-2 font-medium text-ink">Load through MCP (Skills extension)</h2>
+                <h2 class="mb-2 font-medium text-ink">Load through MCP</h2>
                 <p class="mb-3 text-ink-secondary">
-                  Hosts that negotiate <code class="code-inline">io.modelcontextprotocol/skills</code> discover this skill via
-                  <code class="code-inline">skills/list</code>, fetch its entry with <code class="code-inline">skills/get</code> and read files lazily with
-                  <code class="code-inline">resources/read</code>, verifying each against the advertised sha256 digest.
+                  Add the store's MCP endpoint to your client once (you sign in with your organization account). Your agent then finds this skill and
+                  reads it when it needs it: nothing to install.
                 </p>
-                <app-code-block title="skills/get" [code]="snippets().skillsGet" />
-                <app-code-block class="mt-3" title="resources/read" [code]="snippets().resourcesRead" />
-                <p class="mt-3 text-ink-secondary">Without extension support, the <code class="code-inline">get_skill</code> tool returns the same content:</p>
-                <app-code-block class="mt-2" title="tools/call" [code]="snippets().toolCall" />
+                <div class="card mb-3 px-4 py-3">
+                  <div class="text-xs uppercase text-ink-tertiary">MCP endpoint</div>
+                  <div class="mt-1 break-all font-mono text-ink" data-testid="skill-mcp-url">{{ snippets().mcpUrl }}</div>
+                </div>
+                <app-code-block title=".vscode/mcp.json" [code]="snippets().mcpVscode" />
+                <app-code-block class="mt-3" title="Claude Code" [code]="snippets().mcpClaudeCode" />
+                <p class="mt-3 text-ink-secondary">
+                  Other clients: see <a routerLink="/connect" class="text-primary-600 hover:underline dark:text-primary-400">Connect</a> → <i>Agent Skills &amp; catalogue</i>.
+                  Then ask your agent to use <b>{{ s.name }}</b>, or let it call these:
+                </p>
+                <app-code-block class="mt-2" title="tools/call (any MCP client)" [code]="snippets().toolCall" />
+                <details class="mt-3">
+                  <summary class="cursor-pointer text-ink-secondary">Hosts with the Skills extension (<code class="code-inline">io.modelcontextprotocol/skills</code>)</summary>
+                  <p class="my-2 text-ink-secondary">
+                    They discover the skill with <code class="code-inline">skills/list</code>, fetch it with <code class="code-inline">skills/get</code> and read files lazily with
+                    <code class="code-inline">resources/read</code>, checking each against its sha256 digest.
+                  </p>
+                  <app-code-block title="skills/get" [code]="snippets().skillsGet" />
+                  <app-code-block class="mt-3" title="resources/read" [code]="snippets().resourcesRead" />
+                </details>
               </section>
               <section>
                 <h2 class="mb-2 font-medium text-ink">Raw SKILL.md</h2>
