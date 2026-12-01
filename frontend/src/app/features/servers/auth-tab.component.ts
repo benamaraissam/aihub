@@ -170,7 +170,7 @@ export class AuthTabComponent {
   protected readonly issuer = computed(() => this.server().gateway_url?.replace(/\/gateway\/[^/]+\/mcp$/, '') ?? '');
 
   protected readonly providerNames = computed(() => {
-    const names = this.auth.providers().map((p) => p.display_name);
+    const names = this.auth.providers().map((p) => p.displayName);
     return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : (names[0] ?? 'your organization account');
   });
 }

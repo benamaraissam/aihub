@@ -26,53 +26,25 @@ public sealed partial class AuthController(
     ILogger<AuthController> logger) : ControllerBase
 {
     /// <summary>
-    /// Everything the SPA needs to run Authorization Code + PKCE against the enabled sign-in providers (public clients,
-    /// no secrets). The top-level fields describe the primary provider.
+    /// The sign-in providers of the SPA, in button order, in Agentic's schema: <c>{ providers: [{ name, type, authority,
+    /// clientId, scopes, tenantId }] }</c> plus the store's display extras. Public clients only, no secrets.
     /// </summary>
     [HttpGet("config")]
     [AllowAnonymous]
-    public async Task<ActionResult<AuthConfigDto>> Config(
-        [FromServices] AuthProviderRegistry providers,
-        [FromServices] IOidcMetadataProvider metadata,
-        CancellationToken cancellationToken)
+    public AuthConfigDto Config([FromServices] AuthProviderRegistry providers) => new()
     {
-        var primary = providers.Primary;
-        string? authorize = null, token = null, endSession = null;
-        try
+        Providers = providers.All.Select(p => new AuthProviderDto
         {
-            var document = await metadata.GetAsync(primary, cancellationToken);
-            authorize = document["authorization_endpoint"]?.GetValue<string>();
-            token = document["token_endpoint"]?.GetValue<string>();
-            endSession = document["end_session_endpoint"]?.GetValue<string>();
-        }
-        catch (HttpRequestException ex)
-        {
-            LogDiscoveryFailed(logger, ex);
-        }
-
-        return new AuthConfigDto
-        {
-            Mode = primary.IsDev ? "dev" : "oidc",
-            Issuer = primary.Issuer,
-            ClientId = primary.ClientId,
-            Scopes = primary.Scopes,
-            Audience = primary.Audience,
-            AuthorizationEndpoint = authorize,
-            TokenEndpoint = token,
-            EndSessionEndpoint = endSession,
-            Providers = providers.All.Select(p => new AuthProviderDto
-            {
-                Name = p.Name,
-                Type = p.Type.ToString().ToLowerInvariant(),
-                DisplayName = p.DisplayName,
-                Issuer = p.Issuer,
-                ClientId = p.ClientId,
-                Scopes = p.Scopes,
-                Audience = p.Audience,
-                RedirectUri = p.RedirectUri,
-            }).ToList(),
-        };
-    }
+            Name = p.ConfiguredName,
+            Authority = p.Issuer,
+            ClientId = p.SpaClientId,
+            Scopes = p.Scopes,
+            TenantId = p.TenantId,
+            DisplayName = p.DisplayName,
+            Kind = p.Type.ToString().ToLowerInvariant(),
+            RedirectUri = p.RedirectUri,
+        }).ToList(),
+    };
 
     /// <summary>
     /// Agentic-style sign-in: validates the ID token the SPA got from <paramref name="provider"/> (signature, issuer,
@@ -180,7 +152,4 @@ public sealed partial class AuthController(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Store session issued after {Provider} sign-in for user {UserId}")]
     private static partial void LogSessionIssued(ILogger logger, string provider, Guid userId);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "OIDC discovery failed")]
-    private static partial void LogDiscoveryFailed(ILogger logger, Exception exception);
 }

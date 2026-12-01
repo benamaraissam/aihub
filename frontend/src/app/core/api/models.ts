@@ -15,34 +15,28 @@ export type ShareRole = 'viewer' | 'manager';
 /** The caller's effective permission on a server or skill. */
 export type AccessLevel = 'none' | 'viewer' | 'manager' | 'owner' | 'admin';
 
-export type AuthProviderType = 'azuread' | 'duende' | 'keycloak' | 'oidc' | 'dev';
+/** Kind of identity provider (store extra), used for the sign-in button. */
+export type AuthProviderKind = 'azuread' | 'duende' | 'keycloak' | 'oidc' | 'dev';
 
-/** A sign-in provider (Authorization Code + PKCE, public client). */
+/** One provider of `GET /api/auth/config`, Agentic schema; `displayName`, `kind` and `redirectUri` are store extras. */
 export interface AuthProvider {
-  /** Stable id, also the OIDC config id (`azuread`, `duende`, `dev`, …). */
+  /** Configured name (`AzureAd`, `Duende`, `Dev`, …): OIDC config id and callback `/auth/callback/{name}`. */
   name: string;
-  type: AuthProviderType;
-  display_name: string;
-  issuer: string;
-  client_id: string;
+  type: 'FrontendOidc';
+  authority: string;
+  /** The SPA's public app (`SpaClientId`). */
+  clientId: string;
   scopes: string;
-  audience: string | null;
-  /** Redirect URI registered at the provider (absolute or a path, case-sensitive); default `{origin}/auth/callback/{name}`. */
-  redirect_uri?: string | null;
+  tenantId?: string | null;
+  displayName: string;
+  kind: AuthProviderKind;
+  /** Redirect URI registered at the provider (absolute or a path); absent = `{origin}/auth/callback/{name}`. */
+  redirectUri?: string | null;
 }
 
-/** `GET /api/auth/config`: the top-level fields describe the primary provider. */
+/** `GET /api/auth/config` (Agentic schema). */
 export interface AuthConfig {
-  mode: 'oidc' | 'dev';
-  issuer: string;
-  client_id: string;
-  scopes: string;
-  audience: string | null;
-  authorization_endpoint?: string | null;
-  token_endpoint?: string | null;
-  end_session_endpoint?: string | null;
-  /** Enabled providers in button order (absent on older APIs). */
-  providers?: AuthProvider[];
+  providers: AuthProvider[];
 }
 
 export interface User {

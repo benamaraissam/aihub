@@ -20,7 +20,7 @@ public static class AuthenticationSetup
     public static IServiceCollection AddStoreAuthentication(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        var auth = configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
+        var auth = AuthConfiguration.Read(configuration);
         var store = configuration.GetSection(StoreOptions.SectionName).Get<StoreOptions>() ?? new StoreOptions();
 
         // Fails fast on an incomplete provider (missing authority / client id).

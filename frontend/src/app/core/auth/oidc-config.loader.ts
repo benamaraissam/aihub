@@ -22,10 +22,10 @@ export function callbackProvider(pathname: string): string | null {
 
 /**
  * Redirect URI sent to the provider. Must match the provider's registration exactly (Entra compares it
- * case-sensitively), so a configured `redirect_uri` is used verbatim; relative values resolve against `origin`.
+ * case-sensitively), so a configured `redirectUri` is used verbatim; relative values resolve against `origin`.
  */
 export function redirectUriOf(provider: AuthProvider, origin: string): string {
-  const configured = provider.redirect_uri?.trim();
+  const configured = provider.redirectUri?.trim();
   if (!configured) {
     return `${origin}${CALLBACK_PATH}/${provider.name}`;
   }
@@ -42,25 +42,9 @@ export function providerForCallback(providers: AuthProvider[], pathname: string)
   return segment ? (providers.find((p) => p.name.toLowerCase() === segment) ?? null) : null;
 }
 
-/** Providers of an `/api/auth/config` document; older APIs only describe one provider in the top-level fields. */
+/** Providers of an `/api/auth/config` document, in button order. */
 export function providersOf(config: AuthConfig | null): AuthProvider[] {
-  if (!config) {
-    return [];
-  }
-  if (config.providers?.length) {
-    return config.providers;
-  }
-  return [
-    {
-      name: config.mode === 'dev' ? 'dev' : 'oidc',
-      type: config.mode,
-      display_name: config.mode === 'dev' ? 'Development account' : 'Single sign-on',
-      issuer: config.issuer,
-      client_id: config.client_id,
-      scopes: config.scopes,
-      audience: config.audience,
-    },
-  ];
+  return config?.providers ?? [];
 }
 
 /** Translates one provider into an `angular-auth-oidc-client` configuration (config id = provider name, own callback). */
@@ -68,8 +52,8 @@ export function buildOidcConfig(provider: AuthProvider, origin: string): OpenIdC
   const scopes = provider.scopes.split(/\s+/).filter(Boolean);
   return {
     configId: provider.name,
-    authority: provider.issuer.replace(/\/+$/, ''),
-    clientId: provider.client_id,
+    authority: provider.authority.replace(/\/+$/, ''),
+    clientId: provider.clientId,
     redirectUrl: redirectUriOf(provider, origin),
     postLogoutRedirectUri: `${origin}/login`,
     scope: scopes.join(' '),
@@ -87,8 +71,6 @@ export function buildOidcConfig(provider: AuthProvider, origin: string): OpenIdC
     autoUserInfo: false,
     startCheckSession: false,
     historyCleanupOff: false,
-    // RFC 8707 resource indicator for the dev IdP (other providers express the API through scopes).
-    customParamsAuthRequest: provider.type === 'dev' && provider.audience ? { resource: provider.audience } : {},
     logLevel: LogLevel.Warn,
   };
 }

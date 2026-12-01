@@ -37,10 +37,10 @@ export class AuthService {
   readonly activeProvider = computed<AuthProvider | null>(() => {
     const providers = this.providers();
     const name = this.providerName();
-    return providers.find((p) => p.name === name) ?? providers[0] ?? null;
+    return providers.find((p) => p.name.toLowerCase() === name?.toLowerCase()) ?? providers[0] ?? null;
   });
   /** The local development issuer is offered (never in production). */
-  readonly devSignInEnabled = computed(() => this.providers().some((p) => p.type === 'dev'));
+  readonly devSignInEnabled = computed(() => this.providers().some((p) => p.kind === 'dev'));
 
   readonly isAuthenticated = signal(false);
   /** True until the initial session restore / callback exchange completed. */
@@ -159,7 +159,7 @@ export class AuthService {
 
     const result = await firstValueFrom(this.oidc.checkAuth(window.location.href, target.name));
     if (!result.isAuthenticated || (!result.idToken && !result.accessToken)) {
-      this.callbackError.set(result.errorMessage || `${target.display_name} sign-in did not return a token.`);
+      this.callbackError.set(result.errorMessage || `${target.displayName} sign-in did not return a token.`);
       return;
     }
 
@@ -167,7 +167,7 @@ export class AuthService {
     try {
       session = await firstValueFrom(this.api.exchangeToken(target.name, { id_token: result.idToken || undefined, access_token: result.accessToken || undefined }));
     } catch (e) {
-      this.callbackError.set(e instanceof ApiError ? e.message : `Could not open a store session after ${target.display_name} sign-in.`);
+      this.callbackError.set(e instanceof ApiError ? e.message : `Could not open a store session after ${target.displayName} sign-in.`);
       return;
     } finally {
       // The provider tokens were only needed for the exchange.
@@ -243,7 +243,7 @@ export function safeReturnTo(value: string | null | undefined): string {
 }
 
 async function assertReachable(provider: AuthProvider): Promise<void> {
-  const url = `${provider.issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`;
+  const url = `${provider.authority.replace(/\/+$/, '')}/.well-known/openid-configuration`;
   let ok = false;
   try {
     ok = (await fetch(url, { cache: 'no-store' })).ok;
@@ -251,7 +251,7 @@ async function assertReachable(provider: AuthProvider): Promise<void> {
     ok = false;
   }
   if (!ok) {
-    throw new Error(`Could not reach ${provider.display_name} at ${provider.issuer}. Check that it is running and configured for this store.`);
+    throw new Error(`Could not reach ${provider.displayName} at ${provider.authority}. Check that it is running and configured for this store.`);
   }
 }
 

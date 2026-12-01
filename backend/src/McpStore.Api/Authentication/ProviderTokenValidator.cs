@@ -21,7 +21,7 @@ public sealed class ProviderTokenValidator(IServiceProvider services, IHttpClien
     public async Task<ClaimsIdentity> ValidateAsync(AuthProvider provider, string token, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(provider);
-        var audiences = new[] { provider.ClientId, provider.Audience }.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.Ordinal).ToList();
+        var audiences = new[] { provider.SpaClientId, provider.ClientId, provider.Audience }.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.Ordinal).ToList();
         var parameters = new TokenValidationParameters
         {
             ValidIssuers = provider.ValidIssuers,
@@ -63,7 +63,7 @@ public sealed class ProviderTokenValidator(IServiceProvider services, IHttpClien
     /// </summary>
     private static string DiscoveryUrl(AuthProvider provider) =>
         provider.Type == AuthProviderType.AzureAd && provider.MetadataAddress is null
-            ? $"{provider.DiscoveryUrl}?appid={Uri.EscapeDataString(provider.ClientId)}"
+            ? $"{provider.DiscoveryUrl}?appid={Uri.EscapeDataString(provider.SpaClientId)}"
             : provider.DiscoveryUrl;
 
     private static ClaimsIdentity Result(TokenValidationResult result) =>

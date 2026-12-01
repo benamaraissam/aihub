@@ -86,11 +86,12 @@ tests/McpStore.Api.Tests           WebApplicationFactory integration tests (dev 
 opaque → userinfo) → user provisioning (claims
 enriched with the store user id / admin flag) → authorization → endpoints`.
 
-### Authentication (`Auth` section)
+### Authentication (`Auth` and `AuthProviders` sections)
 
 | Setting | Meaning |
 | --- | --- |
-| `Auth:Providers:<name>` | sign-in providers (`Type` = `AzureAd`, `Duende`, `Keycloak`, `Oidc`, `Dev`), each with `Enabled`, `DisplayName`, `Order`, `Authority` (or `TenantId` for Entra), `MetadataAddress`, `Audience`, `ClientId`, `Scopes`, `RolesClaim`, `AcceptedIssuers`, `UserInfoFallback`, `RequireHttpsMetadata` |
+| `AuthProviders:<name>` | sign-in providers in Agentic's schema (`Type` = `FrontendOidc`, with the kind inferred from the name and authority, or explicitly `AzureAd`, `Duende`, `Keycloak`, `Oidc`, `Dev`). Each has `Enabled`, `DisplayName`, `Order`, `Authority` (or `TenantId` for Entra), `MetadataAddress`, `Audience`, `SpaClientId` (the SPA's public app), `ClientId` + `ClientSecret` (the backend's app, for the MCP OAuth callback), `Scopes`, `RolesClaim`, `AcceptedIssuers`, `UserInfoFallback`, `RequireHttpsMetadata` |
+| `Auth:Providers:<name>` | legacy location of the same settings, still read (`AuthProviders` wins) |
 | `Auth:AdminRoles` | role values granting administration (all providers) |
 | `Auth:Mode` + top-level `Authority`/`ClientId`/… | legacy single provider: `Oidc` adds it as provider `oidc` and drops the dev issuer |
 

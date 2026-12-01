@@ -39,10 +39,10 @@ export class LoginPage {
   protected readonly error = signal<string | null>(null);
   protected readonly loading = computed(() => this.auth.isLoading() || this.redirecting() !== null);
   protected readonly enterprise = computed(() =>
-    this.auth.providers().filter((p) => p.type !== 'dev'),
+    this.auth.providers().filter((p) => p.kind !== 'dev'),
   );
   protected readonly dev = computed(
-    () => this.auth.providers().find((p) => p.type === 'dev') ?? null,
+    () => this.auth.providers().find((p) => p.kind === 'dev') ?? null,
   );
   protected readonly features = [
     'Reviewed MCP servers, hosted or remote',
@@ -75,7 +75,7 @@ export class LoginPage {
       await this.auth.signInWith(provider.name, safeReturnTo(this.returnUrl()));
     } catch (e) {
       this.error.set(
-        e instanceof Error ? e.message : `Failed to start ${provider.display_name} sign-in`,
+        e instanceof Error ? e.message : `Failed to start ${provider.displayName} sign-in`,
       );
       this.redirecting.set(null);
     }

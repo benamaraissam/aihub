@@ -2,9 +2,12 @@ import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { API } from '../../../testing/fixtures';
+import { AuthProvider } from '../api/models';
 import { AppConfigService } from '../config/app-config.service';
 import { authInterceptor } from './auth.interceptor';
 import { AuthStore } from './auth.store';
+
+const dev: AuthProvider = { name: 'Dev', type: 'FrontendOidc', kind: 'dev', displayName: 'Dev', authority: `${API}/dev-idp`, clientId: 'mcp-store-web', scopes: 'openid' };
 
 describe('authInterceptor', () => {
   let http: HttpClient;
@@ -27,7 +30,7 @@ describe('authInterceptor', () => {
     config = TestBed.inject(AppConfigService);
     config.set({ apiBaseUrl: API });
     store.accessToken.set('tok-123');
-    store.config.set({ mode: 'dev', issuer: `${API}/dev-idp`, client_id: 'mcp-store-web', scopes: 'openid', audience: null });
+    store.config.set({ providers: [dev] });
   });
 
   afterEach(() => ctrl.verify());
@@ -49,14 +52,9 @@ describe('authInterceptor', () => {
 
   it('never sends the token to any configured provider', () => {
     store.config.set({
-      mode: 'oidc',
-      issuer: 'https://login.microsoftonline.com/t/v2.0',
-      client_id: 'spa',
-      scopes: 'openid',
-      audience: null,
       providers: [
-        { name: 'azuread', type: 'azuread', display_name: 'Microsoft', issuer: 'https://login.microsoftonline.com/t/v2.0', client_id: 'spa', scopes: 'openid', audience: null },
-        { name: 'dev', type: 'dev', display_name: 'Dev', issuer: `${API}/dev-idp`, client_id: 'mcp-store-web', scopes: 'openid', audience: null },
+        { name: 'AzureAd', type: 'FrontendOidc', kind: 'azuread', displayName: 'Microsoft', authority: 'https://login.microsoftonline.com/t/v2.0', clientId: 'spa', scopes: 'openid', tenantId: 't' },
+        dev,
       ],
     });
     expect(authHeader(`${API}/dev-idp/userinfo`)).toBeNull();

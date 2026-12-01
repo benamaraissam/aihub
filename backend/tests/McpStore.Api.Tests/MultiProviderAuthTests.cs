@@ -29,13 +29,14 @@ public sealed class MultiProviderFactory : WebApplicationFactory<Program>
         builder.UseSetting("Database:Provider", "Sqlite");
         builder.UseSetting("ConnectionStrings:Store", $"Data Source={Path.Combine(_dataDirectory, "test.db")}");
         builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
-        builder.UseSetting("Auth:Providers:Corp:Enabled", "true");
-        builder.UseSetting("Auth:Providers:Corp:Type", "AzureAd");
-        builder.UseSetting("Auth:Providers:Corp:Order", "1");
-        builder.UseSetting("Auth:Providers:Corp:Authority", CorpIssuer);
-        builder.UseSetting("Auth:Providers:Corp:ClientId", "corp-web");
-        builder.UseSetting("Auth:Providers:Corp:Audience", "api://mcp-store");
-        builder.UseSetting("Auth:Providers:Corp:UserInfoFallback", "false");
+        builder.UseSetting("AuthProviders:Corp:Enabled", "true");
+        builder.UseSetting("AuthProviders:Corp:Type", "AzureAd");
+        builder.UseSetting("AuthProviders:Corp:Order", "1");
+        builder.UseSetting("AuthProviders:Corp:Authority", CorpIssuer);
+        builder.UseSetting("AuthProviders:Corp:SpaClientId", "corp-spa");
+        builder.UseSetting("AuthProviders:Corp:ClientId", "corp-server");
+        builder.UseSetting("AuthProviders:Corp:Audience", "api://mcp-store");
+        builder.UseSetting("AuthProviders:Corp:UserInfoFallback", "false");
     }
 
     public override async ValueTask DisposeAsync()
@@ -62,13 +63,15 @@ public sealed class MultiProviderAuthTests(MultiProviderFactory factory) : IClas
         using var client = factory.CreateClient();
         var config = await client.GetFromJsonAsync<JsonElement>("/api/auth/config", TestContext.Current.CancellationToken);
         var providers = config.GetProperty("providers").EnumerateArray().ToList();
-        providers.Select(p => p.GetProperty("name").GetString()).Should().Equal("corp", "dev");
-        providers[0].GetProperty("type").GetString().Should().Be("azuread");
-        providers[0].GetProperty("client_id").GetString().Should().Be("corp-web");
-        providers[0].GetProperty("display_name").GetString().Should().Be("Microsoft");
-        providers[1].GetProperty("issuer").GetString().Should().Be("http://127.0.0.1:5080/dev-idp");
-        config.GetProperty("mode").GetString().Should().Be("oidc");
-        config.GetProperty("issuer").GetString().Should().Be(MultiProviderFactory.CorpIssuer);
+        providers.Select(p => p.GetProperty("name").GetString()).Should().Equal("Corp", "Dev");
+        providers.Should().OnlyContain(p => p.GetProperty("type").GetString() == "FrontendOidc");
+        providers[0].GetProperty("kind").GetString().Should().Be("azuread");
+        providers[0].GetProperty("authority").GetString().Should().Be(MultiProviderFactory.CorpIssuer);
+        providers[0].GetProperty("clientId").GetString().Should().Be("corp-spa", "the SPA signs in with its own public app");
+        providers[0].GetProperty("displayName").GetString().Should().Be("Microsoft");
+        providers[1].GetProperty("authority").GetString().Should().Be("http://127.0.0.1:5080/dev-idp");
+        config.EnumerateObject().Select(p => p.Name).Should().Equal("providers");
+        config.GetRawText().Should().NotContain("corp-server", "the backend's app stays on the server");
 
         var metadata = await client.GetFromJsonAsync<JsonElement>("/.well-known/oauth-protected-resource/mcp", TestContext.Current.CancellationToken);
         metadata.GetProperty("authorization_servers").EnumerateArray().Select(e => e.GetString())

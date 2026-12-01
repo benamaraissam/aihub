@@ -3,7 +3,7 @@ namespace McpStore.Application.Options;
 /// <summary>
 /// The store's own OAuth 2.1 authorization server for MCP clients (<c>OAuthServer</c> configuration section).
 /// MCP clients register with the store and get store-issued access tokens; users still sign in with the configured
-/// providers (<c>Auth:Providers:*</c>), so Entra ID / Duende stay the source of truth for identities and roles.
+/// providers (<c>AuthProviders:*</c>), so Entra ID / Duende stay the source of truth for identities and roles.
 /// See <c>docs/mcp-oauth.md</c>.
 /// </summary>
 public sealed class OAuthServerOptions

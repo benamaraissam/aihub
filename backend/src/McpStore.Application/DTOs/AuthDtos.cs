@@ -1,50 +1,52 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace McpStore.Application.DTOs;
 
-/// <summary>Everything the SPA needs to start Authorization Code + PKCE against the configured providers.</summary>
+/// <summary>
+/// <c>GET /api/auth/config</c>, Agentic's schema (camelCase, unlike the rest of the API): the providers the SPA signs in
+/// to with Authorization Code + PKCE. Public values only, never a secret.
+/// </summary>
 public sealed record AuthConfigDto
 {
-    public required string Mode { get; init; }
-
-    public required string Issuer { get; init; }
-
-    public required string ClientId { get; init; }
-
-    public required string Scopes { get; init; }
-
-    public string? Audience { get; init; }
-
-    public string? AuthorizationEndpoint { get; init; }
-
-    public string? TokenEndpoint { get; init; }
-
-    public string? EndSessionEndpoint { get; init; }
-
-    /// <summary>Enabled sign-in providers, in button order (the first one is described by the fields above).</summary>
+    [JsonPropertyName("providers")]
     public IReadOnlyList<AuthProviderDto> Providers { get; init; } = [];
 }
 
-/// <summary>A sign-in provider the SPA can start Authorization Code + PKCE against.</summary>
+/// <summary>One sign-in provider of <see cref="AuthConfigDto"/>.</summary>
 public sealed record AuthProviderDto
 {
-    /// <summary>Stable id, also the SPA's OIDC config id (e.g. <c>azuread</c>, <c>duende</c>, <c>dev</c>).</summary>
+    /// <summary>The configured name, e.g. <c>AzureAd</c>: OIDC config id and callback <c>/auth/callback/{name}</c>.</summary>
+    [JsonPropertyName("name")]
     public required string Name { get; init; }
 
-    /// <summary><c>azuread</c>, <c>duende</c>, <c>keycloak</c>, <c>oidc</c> or <c>dev</c>.</summary>
-    public required string Type { get; init; }
+    /// <summary>Always <c>FrontendOidc</c> (Agentic).</summary>
+    [JsonPropertyName("type")]
+    public string Type { get; init; } = "FrontendOidc";
 
-    public required string DisplayName { get; init; }
+    [JsonPropertyName("authority")]
+    public required string Authority { get; init; }
 
-    public required string Issuer { get; init; }
-
+    /// <summary>The SPA's public app (<c>SpaClientId</c>, else <c>ClientId</c>).</summary>
+    [JsonPropertyName("clientId")]
     public required string ClientId { get; init; }
 
+    [JsonPropertyName("scopes")]
     public required string Scopes { get; init; }
 
-    public string? Audience { get; init; }
+    [JsonPropertyName("tenantId")]
+    public string? TenantId { get; init; }
 
-    /// <summary>Redirect URI registered at the provider (absolute or a path); null = <c>{origin}/auth/callback/{name}</c>.</summary>
+    /// <summary>Store extra: button label, e.g. "Microsoft".</summary>
+    [JsonPropertyName("displayName")]
+    public required string DisplayName { get; init; }
+
+    /// <summary>Store extra: <c>azuread</c>, <c>duende</c>, <c>keycloak</c>, <c>oidc</c> or <c>dev</c> (button icon).</summary>
+    [JsonPropertyName("kind")]
+    public required string Kind { get; init; }
+
+    /// <summary>Store extra: redirect URI registered at the provider (absolute or a path); null = <c>{origin}/auth/callback/{name}</c>.</summary>
+    [JsonPropertyName("redirectUri")]
     public string? RedirectUri { get; init; }
 }
 

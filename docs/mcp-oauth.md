@@ -4,7 +4,7 @@ MCP clients (VS Code, Claude Code, Cursor, any third-party agent) sign in to `/m
 through the store's own **OAuth 2.1 authorization server**. The store does not replace your identity provider:
 
 - **Users** live in Microsoft Entra ID, Duende IdentityServer, Keycloak or another OIDC provider
-  (`Auth:Providers:*`). They sign in there, with that provider's MFA and conditional access, and their
+  (`AuthProviders:*`). They sign in there, with that provider's MFA and conditional access, and their
   roles come from there.
 - **Client applications** live in the store. They register themselves (dynamic registration or metadata
   documents) or an administrator creates them. Administrators approve, block and sign them out in
@@ -79,20 +79,20 @@ resource: `{PublicUrl}/mcp` or `{PublicUrl}/gateway/<slug>/mcp`. When the client
 ### Provider: one confidential client
 
 The store redeems the provider's code itself, so each provider needs a **Web** (confidential) redirect URI and a
-client secret on the app registration the store already uses:
+client secret. That is the **backend's** app registration (`ClientId`), not the SPA's (`SpaClientId`):
 
 | Setting | Meaning |
 | --- | --- |
-| `Auth:Providers:<name>:ClientId` | the store's app (the SPA's registration can be reused) |
-| `Auth:Providers:<name>:ClientSecret` | its secret, sent as `client_secret_post`. Keep it in `appsettings.Development.json`, user secrets or the environment (`Auth__Providers__AzureAd__ClientSecret`), never in git |
-| `Auth:Providers:<name>:Scopes` | the provider scopes. The store adds `openid offline_access` and never sends `resource` |
+| `AuthProviders:<name>:ClientId` | the backend's app, a confidential client. When it is empty, the SPA's app (`SpaClientId`) is used, which then needs a Web redirect URI and a secret |
+| `AuthProviders:<name>:ClientSecret` | the secret of the `ClientId` app, sent as `client_secret_post`. Keep it in `appsettings.Development.json`, user secrets or the environment (`AuthProviders__AzureAd__ClientSecret`), never in git |
+| `AuthProviders:<name>:Scopes` | the provider scopes. The store adds `openid offline_access` and never sends `resource` |
 
 The dev IdP needs nothing: it is called in-process.
 
-**Microsoft Entra ID**: on the app registration, open *Authentication*, add a **Web** platform with the
+**Microsoft Entra ID**: on the backend's app registration (`ClientId`), open *Authentication*, add a **Web** platform with the
 redirect URI `{CallbackUrl}`, for example `https://127.0.0.1:5443/oauth/callback` locally. Then open
-*Certificates & secrets* and create a client secret for `ClientSecret`. The SPA platform and its redirect URIs
-stay as they are. Without `offline_access` consent, Entra returns no refresh token and grants last
+*Certificates & secrets* and create a client secret for `ClientSecret`. The SPA's own registration (`SpaClientId`, platform *Single-page application*) keeps its
+redirect URIs. Without `offline_access` consent, Entra returns no refresh token and grants last
 `GrantLifetimeWithoutUpstreamRefreshHours`.
 
 **Duende IdentityServer**: one confidential client.

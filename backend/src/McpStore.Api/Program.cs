@@ -28,7 +28,7 @@ builder.Host.UseSerilog((context, services, logger) => logger
 builder.Services.AddOptions<StoreOptions>().Bind(builder.Configuration.GetSection(StoreOptions.SectionName))
     .Validate(o => Uri.IsWellFormedUriString(o.PublicUrl, UriKind.Absolute), "Store:PublicUrl must be an absolute URL")
     .ValidateOnStart();
-builder.Services.AddOptions<AuthOptions>().Bind(builder.Configuration.GetSection(AuthOptions.SectionName));
+builder.Services.AddOptions<AuthOptions>().Configure(o => AuthConfiguration.Bind(builder.Configuration, o));
 builder.Services.AddOptions<DevIdpOptions>().Bind(builder.Configuration.GetSection(DevIdpOptions.SectionName));
 builder.Services.AddOptions<OAuthServerOptions>().Bind(builder.Configuration.GetSection(OAuthServerOptions.SectionName))
     .Validate<IOptions<StoreOptions>>(
@@ -40,9 +40,8 @@ builder.Services.AddOptions<AzureDevOpsOptions>().Bind(builder.Configuration.Get
     .PostConfigure<IConfiguration>((o, configuration) =>
     {
         // Same Entra app as the Microsoft sign-in unless configured otherwise (it needs a client secret and a Web redirect URI).
-        var azureAd = configuration.GetSection("Auth:Providers:AzureAd");
-        o.ClientId ??= azureAd["ClientId"];
-        o.TenantId ??= azureAd["TenantId"];
+        o.ClientId ??= AuthConfiguration.ProviderSetting(configuration, "AzureAd", "ClientId");
+        o.TenantId ??= AuthConfiguration.ProviderSetting(configuration, "AzureAd", "TenantId");
     });
 
 // ---- Layers --------------------------------------------------------------------------------

@@ -24,7 +24,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const store = inject(AuthStore);
   const config = inject(AppConfigService);
   const token = store.accessToken();
-  if (!token || req.headers.has('Authorization') || !config.isApiUrl(req.url) || isIdentityProviderUrl(req.url, providersOf(store.config()).map((p) => p.issuer))) {
+  if (!token || req.headers.has('Authorization') || !config.isApiUrl(req.url) || isIdentityProviderUrl(req.url, providersOf(store.config()).map((p) => p.authority))) {
     return next(req);
   }
   return next(req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }));

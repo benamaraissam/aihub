@@ -85,9 +85,9 @@ Every setting can be given in `appsettings.json` or as an environment variable (
 | `Database__Provider` | `Sqlite` | `Sqlite` or `Postgres` |
 | `Database__MigrateOnStartup` | `true` | Apply EF Core migrations at start-up (`--migrate-only` runs them and exits) |
 | `ConnectionStrings__Store` | `Data Source={DataDirectory}/mcp-store.db` | Database connection string |
-| `Auth__Providers__AzureAd__Enabled`, `__TenantId`, `__ClientId` | `false` | "Continue with Microsoft" (Entra ID) — see [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md) |
-| `Auth__Providers__Duende__Enabled`, `__Authority`, `__ClientId` | `false`, `https://localhost:5001`, `spa` | "Continue with Duende IdentityServer" |
-| `Auth__Providers__Dev__Enabled` | `true` | Built-in development issuer (local only — disable in production) |
+| `AuthProviders__AzureAd__Enabled`, `__TenantId`, `__SpaClientId`, `__ClientId`, `__ClientSecret` | `false` | "Continue with Microsoft" (Entra ID) — see [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md) |
+| `AuthProviders__Duende__Enabled`, `__Authority`, `__SpaClientId` | `false`, `https://127.0.0.1:5001`, `spa` | "Continue with Duende IdentityServer" |
+| `AuthProviders__Dev__Enabled` | `true` | Built-in development issuer (local only — disable in production) |
 | `Auth__AdminRoles__0` | `admin`, `mcp-store-admin`, `MCPStore.Admin` | Role values granting administration |
 | `Cors__AllowedOrigins__0` | `http://127.0.0.1:4200` | Allowed browser origins |
 | `RateLimiting__PermitPerMinute` | `600` | Requests per minute per IP |
@@ -107,15 +107,19 @@ at that provider, then trades the provider's ID token for a store session token 
 `POST /api/auth/<provider>/token` — no password is ever typed into the store. Several providers can be enabled
 at once; `Auth__AdminUsers__0=<email>` bootstraps the first administrator.
 
-| Provider (`Auth:Providers:<name>`) | Key settings | Default scopes |
+| Provider (`AuthProviders:<name>`) | Key settings | Default scopes |
 | --- | --- | --- |
-| `AzureAd` (Microsoft Entra ID) | `TenantId`, `ClientId` (SPA registration) | `openid profile email` |
-| `Duende` (Duende IdentityServer / TheIdServer) | `Authority`, `ClientId`, `Audience` | `openid profile email offline_access theidservertokenapi` |
-| any name with `Type=Keycloak` / `Oidc` | `Authority`, `ClientId`, `Audience` | `openid profile email` |
+| `AzureAd` (Microsoft Entra ID) | `TenantId`, `SpaClientId` (SPA app), `ClientId` + `ClientSecret` (backend app) | `openid profile email` |
+| `Duende` (Duende IdentityServer / TheIdServer) | `Authority`, `SpaClientId`, `Audience` | `openid profile email offline_access theidservertokenapi` |
+| any other name (`Type=FrontendOidc`, or explicitly `Keycloak` / `Oidc`) | `Authority`, `SpaClientId`, `Audience` | `openid profile email` |
 
 The whole SPA sits behind a full-screen login page (Agentic behaviour). Register the redirect URI
-`{FrontendUrl}/auth/callback/<provider>` (e.g. `/auth/callback/azuread`, `/auth/callback/duende`) at each provider, or set `Auth:Providers:<name>:RedirectUri` to the URI already registered (exact case). Full steps in
+`{FrontendUrl}/auth/callback/<provider>` (e.g. `/auth/callback/AzureAd`, `/auth/callback/Duende`) at each provider, or set `AuthProviders:<name>:RedirectUri` to the URI already registered (exact case). Full steps in
 [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md).
+
+The config uses Agentic's schema. The SPA reads its providers from `GET /api/auth/config`
+(`{ providers: [{ name, type: "FrontendOidc", authority, clientId, scopes, tenantId }] }`). Its own
+`assets/config.json` is `{ "production": false, "apiUrl": "http://127.0.0.1:5080/api" }`; in Docker, set it with `API_URL`.
 
 ## Connecting MCP clients
 
@@ -214,7 +218,7 @@ folders that contain a `SKILL.md` and imports them. With auto-update on, the sto
 `AzureDevOps__SyncInterval` (default 15 min) and publishes a new version on change (the SKILL.md `version`, or
 the next patch version). Managers can *Sync now* or turn auto-update off on the skill page.
 
-Configuration (`AzureDevOps` section): `ClientId` / `TenantId` default to `Auth:Providers:AzureAd`;
+Configuration (`AzureDevOps` section): `ClientId` / `TenantId` default to `AuthProviders:AzureAd`;
 `ClientSecret` enables the Microsoft sign-in (keep it in the git-ignored `appsettings.Development.json` locally, a vault in production); `RedirectUri` defaults to
 `{Store:PublicUrl}/api/devops/oauth/callback` and must be registered on the Entra app as a **Web** redirect URI;
 `WebhookSecret` enables the Azure DevOps service hook *Code pushed* →
@@ -326,8 +330,8 @@ docker-compose.yml, .github/workflows/ci.yml
 
 ## Production checklist
 
-- Enable your provider(s) (`Auth__Providers__AzureAd__*` / `Auth__Providers__Duende__*`) and set
-  `Auth__Providers__Dev__Enabled=false`; HTTPS everywhere (`Store__PublicUrl`, `Store__FrontendUrl`).
+- Enable your provider(s) (`AuthProviders__AzureAd__*` / `AuthProviders__Duende__*`) and set
+  `AuthProviders__Dev__Enabled=false`; HTTPS everywhere (`Store__PublicUrl`, `Store__FrontendUrl`).
 - PostgreSQL; run migrations as a job (`dotnet McpStore.Api.dll --migrate-only`) with
   `Database__MigrateOnStartup=false` when running several instances.
 - Data Protection keys are stored in the database (table `DataProtectionKeys`) so every instance can

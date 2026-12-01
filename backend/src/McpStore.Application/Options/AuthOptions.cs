@@ -13,6 +13,13 @@ public enum AuthMode
 /// <summary>Kind of identity provider; drives defaults (authority, role claim, accepted issuers) and the sign-in button.</summary>
 public enum AuthProviderType
 {
+    /// <summary>
+    /// Agentic's provider type: an OIDC provider the SPA signs in to. The concrete kind is inferred from the provider name
+    /// and authority (<c>AzureAd</c> / <c>login.microsoftonline.com</c> → Entra ID, <c>Duende</c>, <c>Keycloak</c> /
+    /// <c>/realms/</c>, <c>Dev</c>), otherwise a generic OIDC provider. The default.
+    /// </summary>
+    FrontendOidc,
+
     /// <summary>Any OpenID Connect provider.</summary>
     Oidc,
 
@@ -29,12 +36,16 @@ public enum AuthProviderType
     Dev,
 }
 
-/// <summary>One sign-in provider (<c>Auth:Providers:&lt;name&gt;</c>).</summary>
+/// <summary>
+/// One sign-in provider, Agentic schema (<c>AuthProviders:&lt;name&gt;</c>): <c>Enabled</c>, <c>Type</c>, <c>Authority</c>,
+/// <c>ClientId</c>, <c>SpaClientId</c>, <c>TenantId</c>, <c>Scopes</c>; the other settings are optional store extras.
+/// The legacy <c>Auth:Providers:&lt;name&gt;</c> section is still read.
+/// </summary>
 public sealed class AuthProviderOptions
 {
     public bool Enabled { get; set; }
 
-    public AuthProviderType Type { get; set; } = AuthProviderType.Oidc;
+    public AuthProviderType Type { get; set; } = AuthProviderType.FrontendOidc;
 
     /// <summary>Label of the sign-in button, e.g. "Microsoft".</summary>
     public string? DisplayName { get; set; }
@@ -54,14 +65,20 @@ public sealed class AuthProviderOptions
     /// <summary>Expected <c>aud</c> of access tokens. Empty = audience not validated.</summary>
     public string? Audience { get; set; }
 
-    /// <summary>Public (PKCE) client id used by the SPA.</summary>
+    /// <summary>
+    /// The backend's app at this provider (Agentic: the API registration). Accepted as token audience and used by the
+    /// store's MCP authorization server to sign users in server-side (<c>OAuthServer:CallbackUrl</c>, with
+    /// <see cref="ClientSecret"/>). Defaults to <see cref="SpaClientId"/>.
+    /// </summary>
     public string? ClientId { get; set; }
 
+    /// <summary>The SPA's public (PKCE) app, served to the browser by <c>/api/auth/config</c>. Defaults to <see cref="ClientId"/>.</summary>
+    public string? SpaClientId { get; set; }
+
     /// <summary>
-    /// Secret of the store's confidential client at this provider (same <see cref="ClientId"/>, Web platform redirect
-    /// URI <c>OAuthServer:CallbackUrl</c>). Used by the MCP authorization server to redeem codes and refresh tokens; leave
-    /// empty for a public client (PKCE only), which Entra ID only accepts for "Mobile and desktop" redirect URIs.
-    /// Never returned by the API.
+    /// Secret of <see cref="ClientId"/> (Web platform redirect URI <c>OAuthServer:CallbackUrl</c>). Only the MCP
+    /// authorization server uses it, to redeem codes and refresh tokens; leave empty for a public client (PKCE only), which
+    /// Entra ID accepts for "Mobile and desktop applications" redirect URIs. Never returned by the API.
     /// </summary>
     public string? ClientSecret { get; set; }
 
@@ -102,7 +119,17 @@ public sealed record AuthProvider
 
     public string? Audience { get; init; }
 
+    /// <summary>The backend's app (server-side sign-in of the MCP authorization server, accepted audience).</summary>
     public required string ClientId { get; init; }
+
+    /// <summary>The SPA's public app (browser sign-in, accepted audience of its ID tokens).</summary>
+    public required string SpaClientId { get; init; }
+
+    /// <summary>Configured key, e.g. <c>AzureAd</c>: the name the SPA uses (callback <c>/auth/callback/AzureAd</c>, like Agentic).</summary>
+    public required string ConfiguredName { get; init; }
+
+    /// <summary>Entra tenant id, when configured.</summary>
+    public string? TenantId { get; init; }
 
     public required string Scopes { get; init; }
 
@@ -137,7 +164,10 @@ public sealed class AuthOptions
 
     public const string DevProviderName = "dev";
 
-    /// <summary>Sign-in providers by name (Agentic style): <c>AzureAd</c>, <c>Duende</c>, <c>Dev</c>, …</summary>
+    /// <summary>Agentic's provider section, read on top of <c>Auth:Providers</c> (same keys, it wins).</summary>
+    public const string ProvidersSectionName = "AuthProviders";
+
+    /// <summary>Sign-in providers by name (Agentic style): <c>AzureAd</c>, <c>Duende</c>, <c>Dev</c>, … (<c>AuthProviders</c> and <c>Auth:Providers</c>).</summary>
     public IDictionary<string, AuthProviderOptions> Providers { get; } = new Dictionary<string, AuthProviderOptions>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Legacy switch: <c>Oidc</c> adds the provider described by the top-level settings and disables the dev issuer.</summary>
@@ -229,7 +259,7 @@ public sealed class AuthOptions
 
         if (result.Count == 0)
         {
-            throw new InvalidOperationException("No authentication provider is enabled (Auth:Providers:<name>:Enabled)");
+            throw new InvalidOperationException("No authentication provider is enabled (AuthProviders:<name>:Enabled)");
         }
 
         if (result.Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() != result.Count)
@@ -264,21 +294,60 @@ public sealed class AuthOptions
         return legacy;
     }
 
+    /// <summary>The concrete kind of a provider: its <c>Type</c>, or for <c>FrontendOidc</c> what its name and authority say.</summary>
+    public static AuthProviderType KindOf(string key, AuthProviderOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.Type != AuthProviderType.FrontendOidc)
+        {
+            return options.Type;
+        }
+
+        var name = key.Trim().ToLowerInvariant();
+        var authority = options.Authority ?? string.Empty;
+        if (name == DevProviderName)
+        {
+            return AuthProviderType.Dev;
+        }
+
+        if (name.Contains("azure", StringComparison.Ordinal) || name.Contains("entra", StringComparison.Ordinal) || name.Contains("microsoft", StringComparison.Ordinal)
+            || authority.Contains("login.microsoftonline.com", StringComparison.OrdinalIgnoreCase)
+            || (string.IsNullOrWhiteSpace(authority) && !string.IsNullOrWhiteSpace(options.TenantId)))
+        {
+            return AuthProviderType.AzureAd;
+        }
+
+        if (name.Contains("duende", StringComparison.Ordinal) || name.Contains("identityserver", StringComparison.Ordinal) || name.Contains("idserver", StringComparison.Ordinal))
+        {
+            return AuthProviderType.Duende;
+        }
+
+        return name.Contains("keycloak", StringComparison.Ordinal) || authority.Contains("/realms/", StringComparison.OrdinalIgnoreCase)
+            ? AuthProviderType.Keycloak
+            : AuthProviderType.Oidc;
+    }
+
     private static AuthProvider Resolve(string key, AuthProviderOptions o, StoreOptions store)
     {
         var name = key.Trim().ToLowerInvariant();
-        if (o.Type == AuthProviderType.Dev)
+        var kind = KindOf(key, o);
+        var serverClient = NullIfBlank(o.ClientId) ?? NullIfBlank(o.SpaClientId);
+        var spaClient = NullIfBlank(o.SpaClientId) ?? NullIfBlank(o.ClientId);
+        if (kind == AuthProviderType.Dev)
         {
             var devIssuer = $"{store.PublicBase}/dev-idp";
             var audience = string.IsNullOrWhiteSpace(o.Audience) ? DevAudience : o.Audience;
             return new AuthProvider
             {
                 Name = name,
-                Type = o.Type,
+                ConfiguredName = key.Trim(),
+                Type = kind,
                 DisplayName = string.IsNullOrWhiteSpace(o.DisplayName) ? "Development sign-in" : o.DisplayName,
                 Issuer = devIssuer,
                 Audience = audience,
-                ClientId = string.IsNullOrWhiteSpace(o.ClientId) ? "mcp-store-web" : o.ClientId,
+                ClientId = serverClient ?? "mcp-store-web",
+                SpaClientId = spaClient ?? "mcp-store-web",
                 Scopes = string.IsNullOrWhiteSpace(o.Scopes) ? $"openid profile email {audience} offline_access" : o.Scopes,
                 RolesClaim = o.RolesClaim ?? "roles",
             RedirectUri = NullIfBlank(o.RedirectUri),
@@ -289,24 +358,24 @@ public sealed class AuthOptions
         }
 
         var authority = o.Authority;
-        if (string.IsNullOrWhiteSpace(authority) && o.Type == AuthProviderType.AzureAd && !string.IsNullOrWhiteSpace(o.TenantId))
+        if (string.IsNullOrWhiteSpace(authority) && kind == AuthProviderType.AzureAd && !string.IsNullOrWhiteSpace(o.TenantId))
         {
             authority = $"https://login.microsoftonline.com/{o.TenantId.Trim()}/v2.0";
         }
 
         if (string.IsNullOrWhiteSpace(authority))
         {
-            throw new InvalidOperationException($"Auth:Providers:{key}: Authority (or TenantId for AzureAd) is required");
+            throw new InvalidOperationException($"AuthProviders:{key}: Authority (or TenantId for AzureAd) is required");
         }
 
-        if (string.IsNullOrWhiteSpace(o.ClientId))
+        if (serverClient is null || spaClient is null)
         {
-            throw new InvalidOperationException($"Auth:Providers:{key}: ClientId (the SPA's public client) is required");
+            throw new InvalidOperationException($"AuthProviders:{key}: ClientId or SpaClientId is required");
         }
 
         var issuer = authority.Trim().TrimEnd('/');
         var accepted = new List<string> { issuer };
-        if (o.Type == AuthProviderType.AzureAd && !string.IsNullOrWhiteSpace(o.TenantId))
+        if (kind == AuthProviderType.AzureAd && !string.IsNullOrWhiteSpace(o.TenantId))
         {
             accepted.Add($"https://sts.windows.net/{o.TenantId.Trim()}/");
         }
@@ -317,14 +386,17 @@ public sealed class AuthOptions
         return new AuthProvider
         {
             Name = name,
-            Type = o.Type,
-            DisplayName = string.IsNullOrWhiteSpace(o.DisplayName) ? DefaultDisplayName(o.Type) : o.DisplayName,
+            ConfiguredName = key.Trim(),
+            Type = kind,
+            DisplayName = string.IsNullOrWhiteSpace(o.DisplayName) ? DefaultDisplayName(kind) : o.DisplayName,
             Issuer = issuer,
             MetadataAddress = string.IsNullOrWhiteSpace(o.MetadataAddress) ? null : o.MetadataAddress,
             Audience = string.IsNullOrWhiteSpace(o.Audience) ? null : o.Audience,
-            ClientId = o.ClientId,
+            ClientId = serverClient,
+            SpaClientId = spaClient,
+            TenantId = NullIfBlank(o.TenantId),
             Scopes = string.IsNullOrWhiteSpace(o.Scopes) ? "openid profile email" : o.Scopes,
-            RolesClaim = string.IsNullOrWhiteSpace(o.RolesClaim) ? (o.Type == AuthProviderType.Duende ? "role" : "roles") : o.RolesClaim,
+            RolesClaim = string.IsNullOrWhiteSpace(o.RolesClaim) ? (kind == AuthProviderType.Duende ? "role" : "roles") : o.RolesClaim,
             RedirectUri = NullIfBlank(o.RedirectUri),
             ValidIssuers = valid,
             RequireHttpsMetadata = o.RequireHttpsMetadata ?? true,

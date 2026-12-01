@@ -14,7 +14,7 @@
     </div>
     <div class="card px-4 py-3">
       <div class="text-xs uppercase text-ink-tertiary">Authorization server</div>
-      <div class="mt-1 break-all font-mono text-sm text-ink">{{ issuer() }}</div>
+      <div class="mt-1 break-all font-mono text-sm text-ink">{{ issuer }}</div>
     </div>
     <div class="card px-4 py-3">
       <div class="text-xs uppercase text-ink-tertiary">Transport</div>
@@ -132,20 +132,19 @@
         The client calls <code class="code-inline">{{ mcpUrl }}</code> and receives <code class="code-inline">401</code> with
         <code class="code-inline">WWW-Authenticate: Bearer resource_metadata=…</code>.
       </li>
-      <li>It fetches <code class="code-inline">/.well-known/oauth-protected-resource</code> and learns the authorization server: <code class="code-inline">{{ issuer() }}</code>.</li>
-      <li>Using the server's discovery document it runs Authorization Code + PKCE (and dynamic client registration when supported).</li>
+      <li>It fetches <code class="code-inline">/.well-known/oauth-protected-resource</code> and learns the authorization server: <code class="code-inline">{{ issuer }}</code>.</li>
       <li>
-        The API validates the JWT signature against the provider's JWKS, checks <code class="code-inline">iss</code>, <code class="code-inline">exp</code> and
-        <code class="code-inline">aud</code>
-        @if (audience(); as aud) {
-          (<code class="code-inline">{{ aud }}</code>)
-        }
-        , and maps role claims to permissions.
+        It registers itself and runs Authorization Code + PKCE at the store. You sign in with
+        <b class="text-ink">{{ providerNames() }}</b>; the store never sees your password.
+      </li>
+      <li>
+        The client receives a store token bound to this resource (<code class="code-inline">aud</code>), refreshed with rotation and revocable at any time;
+        every request is checked against your grant and the server's visibility.
       </li>
     </ol>
     <p class="mt-4 text-sm text-ink-secondary">
-      The same flow powers this web app. Swap the provider by changing <code class="code-inline">AUTH_AUTHORITY</code> and <code class="code-inline">AUTH_CLIENT_ID</code> on the API:
-      Duende IdentityServer, Microsoft Entra ID, Keycloak, Auth0, Okta… nothing else changes.
+      Sign-in providers are configured on the API under <code class="code-inline">AuthProviders:&lt;name&gt;</code>: Microsoft Entra ID, Duende IdentityServer,
+      Keycloak, Okta… MCP clients keep the same URL whichever provider you use.
     </p>
     <a class="btn btn-outline btn-sm mt-4" [href]="apiOrigin + '/.well-known/oauth-protected-resource'" target="_blank" rel="noopener noreferrer">
       View resource metadata <app-icon name="external-link" [size]="14" />

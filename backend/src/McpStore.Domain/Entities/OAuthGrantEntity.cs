@@ -22,7 +22,7 @@ public class OAuthGrantEntity : EntityBase
     /// <summary>Granted scopes, space separated.</summary>
     public required string Scope { get; set; }
 
-    /// <summary>Sign-in provider the user authenticated with (<c>Auth:Providers:&lt;name&gt;</c>).</summary>
+    /// <summary>Sign-in provider the user authenticated with (<c>AuthProviders:&lt;name&gt;</c>).</summary>
     public required string Provider { get; set; }
 
     /// <summary>

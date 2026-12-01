@@ -35,8 +35,9 @@ export class ConnectPage {
   protected readonly methods = MCP_METHODS;
   protected readonly apiOrigin = this.appConfig.apiOrigin;
   protected readonly mcpUrl = `${this.apiOrigin}/mcp`;
-  protected readonly issuer = computed(() => this.auth.config()?.issuer ?? '–');
-  protected readonly audience = computed(() => this.auth.config()?.audience ?? null);
+  /** MCP clients sign in through the store's own OAuth server (docs/mcp-oauth.md): the API origin is the issuer. */
+  protected readonly issuer = this.apiOrigin;
+  protected readonly providerNames = computed(() => this.auth.providers().map((p) => p.displayName).join(', ') || 'your organization account');
 
   protected readonly marketplace = rxResource({ stream: () => this.api.marketplaceInfo() });
   protected readonly mp = computed(() => (this.marketplace.hasValue() ? this.marketplace.value() : null));

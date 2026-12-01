@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { AppConfig } from './app-config.model';
+import { AppConfig, AppConfigFile } from './app-config.model';
 
 /** Loads `assets/config.json` before bootstrap (see `provideAppInitializer` in app.config.ts). */
 @Injectable({ providedIn: 'root' })
@@ -11,13 +11,18 @@ export class AppConfigService {
     if (!res.ok) {
       throw new Error(`Failed to load ${url} (HTTP ${res.status}).`);
     }
-    this.set((await res.json()) as Partial<AppConfig>);
+    this.set((await res.json()) as AppConfigFile);
   }
 
-  /** Applies a configuration directly (used by tests and by `load`). */
-  set(config: Partial<AppConfig>): void {
-    const apiBaseUrl = (config.apiBaseUrl ?? '').trim().replace(/\/+$/, '');
-    this.config.set({ apiBaseUrl });
+  /** Applies a configuration directly (used by tests and by `load`): `apiUrl` wins, minus its `/api` suffix. */
+  set(config: AppConfigFile): void {
+    const apiBaseUrl = (config.apiUrl !== undefined ? config.apiUrl.trim().replace(/\/+$/, '').replace(/\/api$/, '') : (config.apiBaseUrl ?? '').trim()).replace(/\/+$/, '');
+    this.config.set({ production: config.production ?? false, apiBaseUrl });
+  }
+
+  /** `production` flag of `config.json`. */
+  get production(): boolean {
+    return this.config()?.production ?? false;
   }
 
   /** Base used to build API URLs; `''` means same origin (relative URLs). */

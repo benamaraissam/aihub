@@ -1,35 +1,40 @@
 import { AuthConfig, AuthProvider } from '../api/models';
 import { buildOidcConfig, callbackProvider, isPublicAuthPath, providerForCallback, providersOf, redirectUriOf } from './oidc-config.loader';
 
-const legacy: AuthConfig = { mode: 'dev', issuer: 'http://127.0.0.1:5080/dev-idp', client_id: 'mcp-store-web', scopes: 'openid mcp-store-api offline_access', audience: 'mcp-store-api' };
+const DEV = 'http://127.0.0.1:5080/dev-idp';
+const provider = (p: Partial<AuthProvider> & Pick<AuthProvider, 'name' | 'kind'>): AuthProvider => ({
+  type: 'FrontendOidc',
+  authority: 'https://login.microsoftonline.com/t/v2.0',
+  clientId: 'spa-app',
+  scopes: 'openid',
+  displayName: p.name,
+  ...p,
+});
 
 describe('oidc config loader', () => {
-  it('falls back to the top-level provider of older APIs', () => {
+  it('reads the providers of the Agentic schema', () => {
     expect(providersOf(null)).toEqual([]);
-    const [dev] = providersOf(legacy);
-    expect(dev).toMatchObject({ name: 'dev', type: 'dev', issuer: legacy.issuer, client_id: 'mcp-store-web' });
+    expect(providersOf({ providers: [provider({ name: 'Dev', kind: 'dev', authority: DEV })] }).map((p) => p.name)).toEqual(['Dev']);
   });
 
   it('builds one OIDC configuration per provider with a shared callback', () => {
     const config: AuthConfig = {
-      ...legacy,
       providers: [
-        { name: 'azuread', type: 'azuread', display_name: 'Microsoft', issuer: 'https://login.microsoftonline.com/t/v2.0/', client_id: 'spa-app', scopes: 'openid profile api://mcp-store/access_as_user', audience: 'api://mcp-store' },
-        { name: 'dev', type: 'dev', display_name: 'Development account', issuer: legacy.issuer, client_id: 'mcp-store-web', scopes: legacy.scopes, audience: 'mcp-store-api' },
+        provider({ name: 'AzureAd', kind: 'azuread', authority: 'https://login.microsoftonline.com/t/v2.0/', scopes: 'openid profile api://mcp-store/access_as_user', tenantId: 't' }),
+        provider({ name: 'Dev', kind: 'dev', authority: DEV, clientId: 'mcp-store-web' }),
       ],
     };
     const [azure, dev] = providersOf(config).map((p) => buildOidcConfig(p, 'http://127.0.0.1:4200'));
     expect(azure).toMatchObject({
-      configId: 'azuread',
+      configId: 'AzureAd',
       authority: 'https://login.microsoftonline.com/t/v2.0',
       clientId: 'spa-app',
-      redirectUrl: 'http://127.0.0.1:4200/auth/callback/azuread',
+      redirectUrl: 'http://127.0.0.1:4200/auth/callback/AzureAd',
       useRefreshToken: false,
       silentRenew: false,
       disableIdTokenValidation: true,
-      customParamsAuthRequest: {},
     });
-    expect(dev).toMatchObject({ configId: 'dev', redirectUrl: 'http://127.0.0.1:4200/auth/callback/dev', customParamsAuthRequest: { resource: 'mcp-store-api' } });
+    expect(dev).toMatchObject({ configId: 'Dev', authority: DEV, clientId: 'mcp-store-web', redirectUrl: 'http://127.0.0.1:4200/auth/callback/Dev' });
   });
 
   it('recognises public auth routes and the provider of a callback', () => {
@@ -43,10 +48,9 @@ describe('oidc config loader', () => {
   });
 
   it('uses the registered redirect URI verbatim and maps its callback back to the provider', () => {
-    const base = { type: 'azuread' as const, display_name: 'Microsoft', issuer: 'https://login.microsoftonline.com/t/v2.0', client_id: 'spa-app', scopes: 'openid', audience: null };
-    const azure: AuthProvider = { ...base, name: 'azuread', redirect_uri: 'http://localhost:4200/auth/callback/AzureAd' };
-    const relative: AuthProvider = { ...base, name: 'corp', redirect_uri: '/auth/callback/Corp' };
-    const plain: AuthProvider = { ...base, name: 'duende', redirect_uri: null };
+    const azure = provider({ name: 'azuread', kind: 'azuread', redirectUri: 'http://localhost:4200/auth/callback/AzureAd' });
+    const relative = provider({ name: 'corp', kind: 'oidc', redirectUri: '/auth/callback/Corp' });
+    const plain = provider({ name: 'duende', kind: 'duende', redirectUri: null });
 
     expect(redirectUriOf(azure, 'http://127.0.0.1:4200')).toBe('http://localhost:4200/auth/callback/AzureAd');
     expect(buildOidcConfig(azure, 'http://localhost:4200').redirectUrl).toBe('http://localhost:4200/auth/callback/AzureAd');

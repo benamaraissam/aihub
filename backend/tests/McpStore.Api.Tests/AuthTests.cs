@@ -182,14 +182,16 @@ public sealed class AuthTests(StoreApiFactory factory)
     }
 
     [Fact]
-    public async Task Auth_config_exposes_issuer_endpoints_for_the_spa()
+    public async Task Auth_config_lists_the_providers_in_agentic_schema()
     {
         using var client = factory.Anonymous();
         var config = await client.GetFromJsonAsync<JsonElement>("/api/auth/config", TestContext.Current.CancellationToken);
-        config.GetProperty("mode").GetString().Should().Be("dev");
-        config.GetProperty("client_id").GetString().Should().Be("mcp-store-web");
-        config.GetProperty("authorization_endpoint").GetString().Should().Be("http://127.0.0.1:5080/dev-idp/authorize");
-        config.GetProperty("scopes").GetString().Should().Contain("offline_access");
+        var dev = config.GetProperty("providers").EnumerateArray().Single(p => p.GetProperty("kind").GetString() == "dev");
+        dev.GetProperty("name").GetString().Should().Be("Dev");
+        dev.GetProperty("type").GetString().Should().Be("FrontendOidc");
+        dev.GetProperty("clientId").GetString().Should().Be("mcp-store-web");
+        dev.GetProperty("authority").GetString().Should().Be("http://127.0.0.1:5080/dev-idp");
+        dev.GetProperty("scopes").GetString().Should().Contain("offline_access");
         var jwks = await client.GetFromJsonAsync<JsonElement>("/dev-idp/jwks", TestContext.Current.CancellationToken);
         jwks.GetProperty("keys")[0].GetProperty("kty").GetString().Should().Be("RSA");
     }
