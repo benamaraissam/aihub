@@ -14,7 +14,9 @@ namespace McpStore.Infrastructure.OAuth;
 /// Fetches OAuth Client ID Metadata Documents. The URL comes from an anonymous caller, so the request is locked down:
 /// HTTPS only, no redirects, at most <see cref="MaxBytes"/> bytes in <see cref="Timeout"/>, and the connection is
 /// refused when the host resolves to a loopback, private or link-local address (checked at connect time, so DNS
-/// rebinding cannot bypass it) unless <see cref="OAuthServerOptions.AllowPrivateNetworkMetadata"/> is set.
+/// rebinding cannot bypass it) unless <see cref="OAuthServerOptions.AllowPrivateNetworkMetadata"/> is set. Behind the
+/// proxy configured for the process (<c>HTTPS_PROXY</c> / system proxy), the proxy hop is trusted and the client's own
+/// host must still resolve to a public address.
 /// </summary>
 internal sealed partial class ClientMetadataDocumentFetcher(IHttpClientFactory httpFactory, ILogger<ClientMetadataDocumentFetcher> logger)
     : IClientMetadataDocumentFetcher
@@ -70,8 +72,11 @@ internal sealed partial class ClientMetadataDocumentFetcher(IHttpClientFactory h
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            LogFetchFailed(logger, clientId.Host, ex.GetType().Name);
-            throw OAuthException.InvalidClient("The client metadata document could not be fetched");
+            var reason = ex is OperationCanceledException ? $"no answer within {Timeout.TotalSeconds:0}s" : ex.GetBaseException().Message;
+            LogFetchFailed(logger, clientId.Host, reason);
+            throw OAuthException.InvalidClient(
+                $"The store could not download this application's client metadata document from {clientId.Host}. "
+                + "Ask your administrator to check that the store can reach it (proxy, firewall).");
         }
     }
 
@@ -86,8 +91,21 @@ internal sealed partial class ClientMetadataDocumentFetcher(IHttpClientFactory h
             ConnectTimeout = Timeout,
             ConnectCallback = async (context, cancellationToken) =>
             {
+                var target = context.InitialRequestMessage.RequestUri?.IdnHost;
                 var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, cancellationToken);
-                var allowed = addresses.Where(a => options.AllowPrivateNetworkMetadata || IsPublic(a)).ToArray();
+                IPAddress[] allowed;
+                if (IsProxyHop(target, context.DnsEndPoint.Host))
+                {
+                    // Connecting to the configured proxy (often on a private address): trust it, but the client's
+                    // host must still be public. The proxy resolves it again, so rebinding is limited by the proxy.
+                    await EnsurePublicAsync(target!, options, cancellationToken);
+                    allowed = addresses;
+                }
+                else
+                {
+                    allowed = addresses.Where(a => options.AllowPrivateNetworkMetadata || IsPublic(a)).ToArray();
+                }
+
                 if (allowed.Length == 0)
                 {
                     throw new HttpRequestException($"'{context.DnsEndPoint.Host}' does not resolve to a public address");
@@ -106,6 +124,24 @@ internal sealed partial class ClientMetadataDocumentFetcher(IHttpClientFactory h
                 }
             },
         };
+    }
+
+    /// <summary>True when the socket goes to another host than the requested one: the proxy configured for the process.</summary>
+    public static bool IsProxyHop(string? requestHost, string connectHost) =>
+        !string.IsNullOrEmpty(requestHost) && !string.Equals(requestHost, connectHost, StringComparison.OrdinalIgnoreCase);
+
+    private static async Task EnsurePublicAsync(string host, OAuthServerOptions options, CancellationToken ct)
+    {
+        if (options.AllowPrivateNetworkMetadata)
+        {
+            return;
+        }
+
+        var addresses = await Dns.GetHostAddressesAsync(host, ct);
+        if (addresses.Length == 0 || !addresses.All(IsPublic))
+        {
+            throw new HttpRequestException($"'{host}' does not resolve to a public address");
+        }
     }
 
     /// <summary>Not loopback, private (RFC 1918 / ULA), link-local, CGNAT, multicast or unspecified.</summary>
@@ -137,6 +173,6 @@ internal sealed partial class ClientMetadataDocumentFetcher(IHttpClientFactory h
             || b[0] >= 224);
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Client metadata document on {Host} could not be fetched ({Reason})")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Client metadata document on {Host} could not be fetched: {Reason}")]
     private static partial void LogFetchFailed(ILogger logger, string host, string reason);
 }

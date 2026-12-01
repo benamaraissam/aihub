@@ -186,6 +186,14 @@ The REST API is `GET/POST /api/admin/oauth-clients`, `PUT /api/admin/oauth-clien
 - **VS Code still goes to Entra directly / AADSTS9010010** ("resource parameter doesn't match the requested
   scopes"): VS Code cached the old metadata. Run the command *Authentication: Remove Dynamic Authentication Providers*,
   remove the old entry, and restart the server. The store never sends `resource` to Entra.
+- **"Unknown application: the store could not download this application's client metadata document"**: the
+  client (VS Code, Claude Code…) uses its HTTPS URL as `client_id` and the store must download that JSON document.
+  The API log shows why it failed (`Client metadata document on <host> could not be fetched: …`).
+  - **Behind a corporate proxy**, give the API the proxy (`HTTPS_PROXY=http://proxy:8080`, or the Windows system
+    proxy). The proxy may be on a private address; the client's own host must still be public.
+  - **No outbound internet access** from the API server: set `OAuthServer:ClientIdMetadataDocuments=false`. The
+    store then stops advertising metadata documents, and clients register themselves with dynamic client
+    registration instead (no download needed).
 - **AADSTS50011** (redirect URI mismatch): add `{CallbackUrl}` as a **Web** redirect URI (not SPA), exact case and
   port.
 - **AADSTS7000218 / invalid_client at the provider**: `ClientSecret` is missing or expired.
