@@ -29,6 +29,12 @@ export interface AddVersionData {
           <input id="nv-identifier" name="identifier" class="input-field font-mono" [ngModel]="identifier()" (ngModelChange)="identifier.set($event)" />
         </div>
         <div>
+          <label class="field-label" for="nv-skills">Bundled skills</label>
+          <input id="nv-skills" name="skills" class="input-field font-mono" placeholder="pdf-processing, sql-query-review" data-testid="nv-skills"
+            [ngModel]="skills()" (ngModelChange)="skills.set($event)" />
+          <p class="field-hint">Names of published skills, comma separated. They are served with the tools on the server's gateway URL.</p>
+        </div>
+        <div>
           <label class="field-label" for="nv-changelog">Changelog</label>
           <textarea id="nv-changelog" name="changelog" class="input-field" [ngModel]="changelog()" (ngModelChange)="changelog.set($event)"></textarea>
         </div>
@@ -53,6 +59,7 @@ export class AddVersionDialogComponent {
   protected readonly version = signal('');
   protected readonly changelog = signal('');
   protected readonly identifier = signal(this.base?.package_identifier ?? this.base?.remote_url ?? '');
+  protected readonly skills = signal((this.base?.bundled_skills ?? []).join(', '));
   protected readonly saving = signal(false);
   protected readonly error = signal<unknown>(null);
 
@@ -80,7 +87,7 @@ export class AddVersionDialogComponent {
         tools: base.tools,
         resources: base.resources,
         prompts: base.prompts,
-        bundled_skills: base.bundled_skills,
+        bundled_skills: skillNames(this.skills()),
       })
       .subscribe({
         next: (v) => this.ref.close(v),
@@ -90,4 +97,9 @@ export class AddVersionDialogComponent {
         },
       });
   }
+}
+
+/** "pdf-processing, sql-query-review" → distinct, lowercase skill names. */
+export function skillNames(text: string): string[] {
+  return [...new Set(text.split(/[\s,;]+/).map((n) => n.trim().toLowerCase()).filter((n) => n.length > 0))];
 }
