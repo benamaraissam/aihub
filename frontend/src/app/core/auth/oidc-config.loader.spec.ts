@@ -26,6 +26,7 @@ describe('oidc config loader', () => {
       redirectUrl: 'http://127.0.0.1:4200/auth/callback/azuread',
       useRefreshToken: false,
       silentRenew: false,
+      disableIdTokenValidation: true,
       customParamsAuthRequest: {},
     });
     expect(dev).toMatchObject({ configId: 'dev', redirectUrl: 'http://127.0.0.1:4200/auth/callback/dev', customParamsAuthRequest: { resource: 'mcp-store-api' } });

@@ -41,7 +41,7 @@ public sealed class ProviderTokenValidator(IServiceProvider services, IHttpClien
         }
 
         var manager = _configurations.GetOrAdd(provider.Name, _ => new ConfigurationManager<OpenIdConnectConfiguration>(
-            provider.DiscoveryUrl,
+            DiscoveryUrl(provider),
             new OpenIdConnectConfigurationRetriever(),
             new HttpDocumentRetriever(httpClientFactory.CreateClient("oidc")) { RequireHttps = provider.RequireHttpsMetadata }));
         parameters.IssuerSigningKeys = (await manager.GetConfigurationAsync(cancellationToken)).SigningKeys;
@@ -56,6 +56,15 @@ public sealed class ProviderTokenValidator(IServiceProvider services, IHttpClien
 
         return Result(result);
     }
+
+    /// <summary>
+    /// Entra signs tokens of apps with an app-specific signing key (claims mapping, custom keys) with a key that is only
+    /// published under <c>?appid={client id}</c>; that document also contains the tenant keys, so it is always used.
+    /// </summary>
+    private static string DiscoveryUrl(AuthProvider provider) =>
+        provider.Type == AuthProviderType.AzureAd && provider.MetadataAddress is null
+            ? $"{provider.DiscoveryUrl}?appid={Uri.EscapeDataString(provider.ClientId)}"
+            : provider.DiscoveryUrl;
 
     private static ClaimsIdentity Result(TokenValidationResult result) =>
         result.IsValid ? result.ClaimsIdentity : throw result.Exception ?? new SecurityTokenValidationException("Invalid token");

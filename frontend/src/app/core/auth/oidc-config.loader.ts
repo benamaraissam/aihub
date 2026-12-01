@@ -78,6 +78,11 @@ export function buildOidcConfig(provider: AuthProvider, origin: string): OpenIdC
     silentRenew: false,
     useRefreshToken: false,
     ignoreNonceAfterRefresh: true,
+    // The ID token is only handed to `POST /api/auth/{provider}/token`, which validates it (signature from the
+    // provider's JWKS, issuer, audience = client id, lifetime) and reports the precise reason when it rejects one.
+    // The library's own check fails opaquely with Entra ("token(s) validation failed"), so it is not duplicated here;
+    // state + PKCE still protect the redirect.
+    disableIdTokenValidation: true,
     triggerAuthorizationResultEvent: true,
     autoUserInfo: false,
     startCheckSession: false,
