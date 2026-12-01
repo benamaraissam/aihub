@@ -23,7 +23,11 @@ internal static class McpSetup
                 {
                     if (context.Items[GatewayProxy.UpstreamItem] is McpStore.Infrastructure.Gateway.GatewayUpstream upstream)
                     {
-                        GatewayProxy.Configure(options, upstream, context.RequestServices.GetRequiredService<McpStore.Infrastructure.Gateway.GatewayManager>());
+                        GatewayProxy.Configure(
+                            options,
+                            upstream,
+                            context.RequestServices.GetRequiredService<McpStore.Infrastructure.Gateway.GatewayManager>(),
+                            context.Items[GatewayProxy.SkillsItem] as IReadOnlyList<string>);
                         return Task.CompletedTask;
                     }
 

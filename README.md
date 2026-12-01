@@ -213,6 +213,11 @@ the server's *Authentication* tab (step 2, the store connection):
 the `WWW-Authenticate` challenge (`authorization_uri`, `resource_id`, `scope`, as sent by Entra ID / App Service
 authentication); an Entra ID authorization server suggests On-Behalf-Of.
 
+Skills bundled with a server (its latest version's `bundled_skills`) are served on its gateway URL too: the Skills
+extension (`skills/list`, `skills/get`, `resources/directory/read`) and `skill://<name>/…` resources next to the
+upstream's own resources, plus a note in the server instructions. One URL gives the agent the tools and the
+instructions to use them; the store's `/mcp` endpoint still serves the whole skill catalogue.
+
 With *Expose through the store proxy*, clients use `/gateway/<slug>/mcp` with their store token and the store
 adds the credential (the caller's own key, or their On-Behalf-Of token). *Test connection* opens an MCP session with
 your credentials and lists the tools. Secrets are write-only and encrypted with Data Protection.

@@ -19,6 +19,9 @@ internal static class GatewayProxy
 {
     public const string UpstreamItem = "mcp-store.gateway.upstream";
 
+    /// <summary>Names of the Agent Skills bundled with the server (its latest version), served next to its tools.</summary>
+    public const string SkillsItem = "mcp-store.gateway.skills";
+
     /// <summary>Marks the <c>/gateway/{slug}/mcp</c> endpoints.</summary>
     public sealed class EndpointMarker;
 
@@ -37,17 +40,18 @@ internal static class GatewayProxy
         var slug = context.Request.RouteValues["slug"] as string ?? string.Empty;
         var db = context.RequestServices.GetRequiredService<IStoreDbContext>();
         var user = context.RequestServices.GetRequiredService<ICurrentUser>();
-        var server = await db.Servers.AsNoTracking().FirstOrDefaultAsync(s => s.Slug == slug, context.RequestAborted)
+        var server = await db.Servers.AsNoTracking().Include(s => s.Versions).FirstOrDefaultAsync(s => s.Slug == slug, context.RequestAborted)
             ?? throw new NotFoundException("Unknown server");
         var access = await db.AccessAsync(await db.ViewerAsync(user, context.RequestAborted), server, context.RequestAborted);
         access.Ensure(AccessLevel.Viewer, "Unknown server");
-        var perUser = server.Connection?.RequiresUserCredential == true;
+        var perUser = server.Connection?.PerUserSession == true;
         var manager = context.RequestServices.GetRequiredService<GatewayManager>();
         context.Items[UpstreamItem] = await manager.GetAsync(server.Slug, perUser ? user.UserId : null, context.RequestAborted);
+        context.Items[SkillsItem] = (IReadOnlyList<string>)(server.LatestVersion?.BundledSkills ?? []);
         await next();
     }
 
-    public static void Configure(McpServerOptions options, GatewayUpstream upstream, GatewayManager manager)
+    public static void Configure(McpServerOptions options, GatewayUpstream upstream, GatewayManager manager, IReadOnlyList<string>? skills = null)
     {
         var client = upstream.Client;
         var caps = client.ServerCapabilities;
@@ -100,6 +104,61 @@ internal static class GatewayProxy
             options.Capabilities.Completions = new CompletionsCapability();
             h.CompleteHandler = (ctx, ct) => Forward(manager, upstream, () => client.CompleteAsync(ctx.Params!, ct));
         }
+
+        if (skills is { Count: > 0 })
+        {
+            AddSkills(options, skills);
+        }
+    }
+
+    /// <summary>
+    /// Serves the server's bundled Agent Skills on its gateway endpoint (Skills extension and <c>skill://</c> resources),
+    /// next to the upstream's own resources: one URL gives the agent the tools and the instructions to use them.
+    /// </summary>
+    private static void AddSkills(McpServerOptions options, IReadOnlyList<string> skills)
+    {
+        var h = options.Handlers;
+        var upstreamList = h.ListResourcesHandler;
+        var upstreamTemplates = h.ListResourceTemplatesHandler;
+        var upstreamRead = h.ReadResourceHandler;
+        SkillsExtension.Register(options, skills);
+        var skillList = h.ListResourcesHandler!;
+        var skillRead = h.ReadResourceHandler!;
+
+        // First page: the skills, then the upstream's first page; later pages (upstream cursors) go upstream only.
+        h.ListResourcesHandler = async (ctx, ct) =>
+        {
+            if (ctx.Params?.Cursor is { Length: > 0 } && upstreamList is not null)
+            {
+                return await upstreamList(ctx, ct);
+            }
+
+            var own = await skillList(ctx, ct);
+            if (upstreamList is null)
+            {
+                return own;
+            }
+
+            var theirs = await upstreamList(ctx, ct);
+            return new ListResourcesResult { Resources = [.. own.Resources, .. theirs.Resources], NextCursor = theirs.NextCursor };
+        };
+        h.ListResourceTemplatesHandler = async (ctx, ct) =>
+        {
+            if (upstreamTemplates is null)
+            {
+                return new ListResourceTemplatesResult { ResourceTemplates = [SkillsExtension.Template] };
+            }
+
+            var theirs = await upstreamTemplates(ctx, ct);
+            return ctx.Params?.Cursor is { Length: > 0 }
+                ? theirs
+                : new ListResourceTemplatesResult { ResourceTemplates = [SkillsExtension.Template, .. theirs.ResourceTemplates], NextCursor = theirs.NextCursor };
+        };
+        h.ReadResourceHandler = (ctx, ct) => SkillsExtension.IsSkillUri(ctx.Params?.Uri) || upstreamRead is null ? skillRead(ctx, ct) : upstreamRead(ctx, ct);
+
+        var list = string.Join(", ", skills.Select(n => $"{n} (skill://{n}/SKILL.md)"));
+        var note = $"Agent Skills for this server: {list}. Read a skill's SKILL.md with resources/read (or skills/get) before using the related tools.";
+        options.ServerInstructions = string.IsNullOrWhiteSpace(options.ServerInstructions) ? note : options.ServerInstructions + "\n\n" + note;
     }
 
     private static async ValueTask<T> Forward<T>(GatewayManager manager, GatewayUpstream upstream, Func<ValueTask<T>> call)

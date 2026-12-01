@@ -129,7 +129,7 @@
             }
             @case ('skills') {
               <mat-tab label="Skills">
-                <ng-template matTabContent><app-bundled-skills [slug]="s.slug" /></ng-template>
+                <ng-template matTabContent><app-bundled-skills [slug]="s.slug" [gatewayUrl]="s.gateway_url" /></ng-template>
               </mat-tab>
             }
             @case ('sharing') {

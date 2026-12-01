@@ -50,7 +50,7 @@ internal sealed partial class ServerToolsService(
 
         if (server.GatewayEnabled)
         {
-            var userId = server.Connection?.RequiresUserCredential == true ? currentUser.RequireUserId() : (Guid?)null;
+            var userId = server.Connection?.PerUserSession == true ? currentUser.RequireUserId() : (Guid?)null;
             return (await gateway.ListToolsAsync(server.Slug, userId, ct), GatewaySource);
         }
 

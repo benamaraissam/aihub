@@ -13,7 +13,7 @@ public sealed class ConnectionTests(StoreApiFactory factory)
     private static Task<HttpResponseMessage> Call(HttpClient client, string slug, string method, int id = 1) =>
         McpRpc.Post2026Async(client, $"/gateway/{slug}/mcp", method, null, id);
 
-    private static async Task<string> CreatePrivateRemoteAsync(HttpClient owner, string url)
+    private static async Task<string> CreatePrivateRemoteAsync(HttpClient owner, string url, params string[] bundledSkills)
     {
         using var created = await owner.Post("/api/servers", new JsonObject
         {
@@ -27,6 +27,7 @@ public sealed class ConnectionTests(StoreApiFactory factory)
                 ["transport"] = "streamable-http",
                 ["registry_type"] = "remote",
                 ["remote_url"] = url,
+                ["bundled_skills"] = new JsonArray(bundledSkills.Select(n => (JsonNode)n).ToArray()),
             },
         });
         created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(HttpJson.Ct));
@@ -80,6 +81,46 @@ public sealed class ConnectionTests(StoreApiFactory factory)
             using var list = await Call(bob, slug, "tools/list");
             list.StatusCode.Should().Be(HttpStatusCode.OK, await list.Content.ReadAsStringAsync(HttpJson.Ct));
             (await McpRpc.ResultAsync(list)).GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).Should().Equal("remote_echo");
+        }
+        finally
+        {
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync(HttpJson.Ct);
+            process.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Gateway_endpoint_serves_the_servers_bundled_skills_next_to_its_tools()
+    {
+        var (process, url) = await TestUpstream.StartHttpAsync("skills-key");
+        try
+        {
+            using var alice = await factory.As("alice");
+            var slug = await CreatePrivateRemoteAsync(alice, url, "pdf-processing");
+            (await alice.Put($"/api/servers/{slug}/connection", new { mode = "api_key", header_name = "X-API-Key", api_key = "skills-key", proxy_enabled = true }))
+                .StatusCode.Should().Be(HttpStatusCode.OK);
+            var path = $"/gateway/{slug}/mcp";
+
+            var discover = await McpRpc.ResultAsync(await McpRpc.Post2026Async(alice, path, "server/discover"));
+            discover.GetProperty("capabilities").GetProperty("extensions").TryGetProperty("io.modelcontextprotocol/skills", out _).Should().BeTrue(discover.ToString());
+
+            var list = await McpRpc.ResultAsync(await McpRpc.Post2026Async(alice, path, "skills/list", null, 2));
+            list.GetProperty("skills").EnumerateArray().Select(s => s.GetProperty("uri").GetString()).Should().Equal("skill://pdf-processing/SKILL.md");
+
+            var read = await McpRpc.ResultAsync(await McpRpc.Post2026Async(alice, path, "resources/read", new JsonObject { ["uri"] = "skill://pdf-processing/SKILL.md" }, 3));
+            read.GetProperty("contents")[0].GetProperty("text").GetString().Should().StartWith("---\nname: pdf-processing");
+
+            var resources = await McpRpc.ResultAsync(await McpRpc.Post2026Async(alice, path, "resources/list", null, 4));
+            resources.GetProperty("resources").EnumerateArray().Select(r => r.GetProperty("uri").GetString()).Should().Contain("skill://pdf-processing/SKILL.md");
+
+            // only the bundled skills: another published skill is unknown here
+            using var other = await McpRpc.Post2026Async(alice, path, "skills/get", new JsonObject { ["uri"] = "skill://sql-query-review/SKILL.md" }, 5);
+            (await other.Content.ReadAsStringAsync(HttpJson.Ct)).Should().Contain("Unknown skill");
+
+            // the upstream's tools are still proxied
+            var tools = await McpRpc.ResultAsync(await McpRpc.Post2026Async(alice, path, "tools/list", null, 6));
+            tools.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).Should().Equal("remote_echo");
         }
         finally
         {

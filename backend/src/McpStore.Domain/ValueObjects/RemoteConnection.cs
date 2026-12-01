@@ -34,4 +34,8 @@ public sealed record RemoteConnectionSettings
     /// <summary>Each user needs their own credential.</summary>
     [JsonIgnore]
     public bool RequiresUserCredential => Mode == ConnectionMode.ApiKey && PerUser;
+
+    /// <summary>The gateway keeps one upstream session per user: personal keys, or each user's own On-Behalf-Of token.</summary>
+    [JsonIgnore]
+    public bool PerUserSession => RequiresUserCredential || Mode == ConnectionMode.OAuthOnBehalfOf;
 }
