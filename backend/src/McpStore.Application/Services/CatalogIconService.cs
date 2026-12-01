@@ -19,16 +19,19 @@ internal sealed class CatalogIconService(IStoreDbContext db, ICurrentUser curren
     public async Task<IconDto> SetServerIconAsync(string idOrSlug, byte[] data, CancellationToken cancellationToken = default)
     {
         var server = await ManagedServerAsync(idOrSlug, cancellationToken);
-        server.IconId = await ReplaceAsync(server.IconId, data, cancellationToken);
+        var iconId = Add(data);
+        await RemoveAsync(server.IconId, cancellationToken);
+        server.IconId = iconId;
         server.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
-        return new IconDto(Store.IconUrl(server.IconId.Value));
+        return new IconDto(Store.IconUrl(iconId));
     }
 
     public async Task<IconDto> DeleteServerIconAsync(string idOrSlug, CancellationToken cancellationToken = default)
     {
         var server = await ManagedServerAsync(idOrSlug, cancellationToken);
-        server.IconId = await ReplaceAsync(server.IconId, null, cancellationToken);
+        await RemoveAsync(server.IconId, cancellationToken);
+        server.IconId = null;
         server.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
         return new IconDto(server.IconUrl);
@@ -37,16 +40,19 @@ internal sealed class CatalogIconService(IStoreDbContext db, ICurrentUser curren
     public async Task<IconDto> SetSkillIconAsync(string idOrName, byte[] data, CancellationToken cancellationToken = default)
     {
         var skill = await ManagedSkillAsync(idOrName, cancellationToken);
-        skill.IconId = await ReplaceAsync(skill.IconId, data, cancellationToken);
+        var iconId = Add(data);
+        await RemoveAsync(skill.IconId, cancellationToken);
+        skill.IconId = iconId;
         skill.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
-        return new IconDto(Store.IconUrl(skill.IconId.Value));
+        return new IconDto(Store.IconUrl(iconId));
     }
 
     public async Task<IconDto> DeleteSkillIconAsync(string idOrName, CancellationToken cancellationToken = default)
     {
         var skill = await ManagedSkillAsync(idOrName, cancellationToken);
-        skill.IconId = await ReplaceAsync(skill.IconId, null, cancellationToken);
+        await RemoveAsync(skill.IconId, cancellationToken);
+        skill.IconId = null;
         skill.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
         return new IconDto(null);
@@ -56,24 +62,21 @@ internal sealed class CatalogIconService(IStoreDbContext db, ICurrentUser curren
         await db.CatalogIcons.AsNoTracking().FirstOrDefaultAsync(i => i.Id == iconId, cancellationToken)
             ?? throw new NotFoundException("Icon not found");
 
-    /// <summary>Validates the new icon (if any), stores it under a fresh random id and removes the previous one.</summary>
-    private async Task<Guid?> ReplaceAsync(Guid? previous, byte[]? data, CancellationToken ct)
+    /// <summary>Validates a new icon and stores it under a fresh random id (saved with the caller's changes).</summary>
+    private Guid Add(byte[] data)
     {
-        Guid? id = null;
-        if (data is not null)
-        {
-            var contentType = Validate(data);
-            var icon = new CatalogIconEntity { Id = Guid.NewGuid(), ContentType = contentType, Data = data, CreatedAt = clock.GetUtcNow() };
-            db.CatalogIcons.Add(icon);
-            id = icon.Id;
-        }
+        var icon = new CatalogIconEntity { Id = Guid.NewGuid(), ContentType = Validate(data), Data = data, CreatedAt = clock.GetUtcNow() };
+        db.CatalogIcons.Add(icon);
+        return icon.Id;
+    }
 
+    /// <summary>Removes the previous icon, if any (saved with the caller's changes).</summary>
+    private async Task RemoveAsync(Guid? previous, CancellationToken ct)
+    {
         if (previous is { } old && await db.CatalogIcons.FirstOrDefaultAsync(i => i.Id == old, ct) is { } existing)
         {
             db.CatalogIcons.Remove(existing);
         }
-
-        return id;
     }
 
     private static string Validate(byte[] data)
