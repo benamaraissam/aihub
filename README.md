@@ -39,6 +39,10 @@ cd backend && dotnet run --project src/McpStore.Api
 cd frontend && npm ci && npm start
 ```
 
+Local secrets (Entra IDs, admin e-mail, Azure DevOps client secret) go in
+`backend/src/McpStore.Api/appsettings.Development.json`, which is git-ignored: start from
+`appsettings.Development.example.json`. Without it the store runs with the development sign-in only.
+
 The API listens on `http://127.0.0.1:5080` (SQLite database and data under `backend/src/McpStore.Api/data`),
 the UI on `http://127.0.0.1:4200`. Demo data is seeded on first start.
 
@@ -186,7 +190,7 @@ folders that contain a `SKILL.md` and imports them. With auto-update on, the sto
 the next patch version). Managers can *Sync now* or turn auto-update off on the skill page.
 
 Configuration (`AzureDevOps` section): `ClientId` / `TenantId` default to `Auth:Providers:AzureAd`;
-`ClientSecret` enables the Microsoft sign-in (keep it in user-secrets / a vault); `RedirectUri` defaults to
+`ClientSecret` enables the Microsoft sign-in (keep it in the git-ignored `appsettings.Development.json` locally, a vault in production); `RedirectUri` defaults to
 `{Store:PublicUrl}/api/devops/oauth/callback` and must be registered on the Entra app as a **Web** redirect URI;
 `WebhookSecret` enables the Azure DevOps service hook *Code pushed* →
 `POST {PublicUrl}/api/devops/hooks/<WebhookSecret>` for immediate updates.

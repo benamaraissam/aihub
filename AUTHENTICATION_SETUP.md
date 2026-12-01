@@ -71,17 +71,17 @@ Register at **every** provider (replace the origin with your `Store:FrontendUrl`
 The SPA renews sessions with **refresh tokens** when the scopes include `offline_access`; otherwise users sign
 in again when the access token expires.
 
-**Reusing Agentic's Entra app registration locally** (keeps the IDs out of git):
+**Reusing Agentic's Entra app registration locally** (keeps the IDs out of git): copy the template and fill it in.
 
 ```bash
 cd backend/src/McpStore.Api
-dotnet user-secrets set Auth:Providers:AzureAd:Enabled true
-dotnet user-secrets set Auth:Providers:AzureAd:TenantId <Agentic AuthProviders:AzureAd:TenantId>
-dotnet user-secrets set Auth:Providers:AzureAd:ClientId <Agentic AuthProviders:AzureAd:SpaClientId>
-dotnet user-secrets set Auth:Providers:AzureAd:Scopes "openid profile email"
-dotnet user-secrets set Auth:Providers:AzureAd:RedirectUri http://localhost:4200/auth/callback/AzureAd
-dotnet user-secrets set Auth:AdminUsers:0 you@example.com
+cp appsettings.Development.example.json appsettings.Development.json
 ```
+
+`appsettings.Development.json` is git-ignored and holds every local secret: `Auth:Providers:AzureAd`
+(`TenantId`, `ClientId` = Agentic's `SpaClientId`, `Scopes`, `RedirectUri`), `Auth:AdminUsers` and the
+`AzureDevOps` section. It is only read when `ASPNETCORE_ENVIRONMENT=Development` (the default of `dotnet run`).
+`dotnet user-secrets` still works and overrides it if you prefer.
 
 `http://localhost:4200/auth/callback/AzureAd` is the *Single-page application* redirect URI Agentic's registration
 already has (exact case). Clicking **Microsoft** on `http://127.0.0.1:4200` moves to `http://localhost:4200`
@@ -229,8 +229,8 @@ For scripts and clients without OAuth support, create a **personal access token*
 The *Connect with Microsoft* button for Azure DevOps reuses the AzureAd provider's app registration unless
 `AzureDevOps:ClientId` / `TenantId` are set. On that app:
 
-1. *Certificates & secrets* → new client secret → `dotnet user-secrets set AzureDevOps:ClientSecret <value>`
-   (in `backend/src/McpStore.Api`). Without a secret users connect with a PAT instead.
+1. *Certificates & secrets* → new client secret → `AzureDevOps:ClientSecret` in
+   `backend/src/McpStore.Api/appsettings.Development.json`. Without a secret users connect with a PAT instead.
 2. *Authentication* → **Web** platform → redirect URI `{Store:PublicUrl}/api/devops/oauth/callback`
    (e.g. `http://localhost:5080/api/devops/oauth/callback`; set `AzureDevOps:RedirectUri` to the exact value,
    it is case sensitive). The SPA redirect URIs of the sign-in cannot be used: the code is redeemed by the API.

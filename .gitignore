@@ -26,3 +26,5 @@ frontend/playwright-report/
 .env
 *.pem
 appsettings.*.local.json
+# Local secrets (template: appsettings.Development.example.json)
+backend/src/McpStore.Api/appsettings.Development.json
