@@ -204,7 +204,12 @@ const MODES: { value: ConnectionMode; label: string; hint: string }[] = [
                     </div>
                     <div class="sm:col-span-2">
                       <label class="field-label" for="user-scopes">Scopes</label>
-                      <input id="user-scopes" class="input-field" [ngModel]="form().scopes" (ngModelChange)="patch('scopes', $event)" placeholder="openid offline_access mcp" />
+                      <input id="user-scopes" class="input-field" [ngModel]="form().scopes" (ngModelChange)="patch('scopes', $event)" placeholder="api://my-mcp/access_as_user offline_access" />
+                    </div>
+                    <div class="sm:col-span-2">
+                      <label class="field-label" for="user-resource">Resource (optional)</label>
+                      <input id="user-resource" class="input-field" [ngModel]="form().resource" (ngModelChange)="patch('resource', $event)" placeholder="Defaults to the server URL" data-testid="user-resource" />
+                      <p class="field-hint">Sent as the RFC 8707 <code class="font-mono">resource</code>. Leave empty for Microsoft Entra ID: the audience comes from the scopes.</p>
                     </div>
                   </div>
                   <p class="field-hint">Redirect URI to register at the authorization server: <code class="font-mono">{{ redirectUri }}</code></p>

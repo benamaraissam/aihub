@@ -160,6 +160,32 @@ public sealed class ConnectionTests(StoreApiFactory factory)
         var state = System.Web.HttpUtility.ParseQueryString(authUrl.Query)["state"];
         (await bob.Post("/api/connections/oauth/callback", new { code = "x", state })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
+    [Theory]
+    [InlineData("", false, null)]
+    [InlineData("api://mcp-app", false, "api://mcp-app")]
+    [InlineData("", true, "https://mcp.example.com/mcp")]
+    public async Task Per_user_oauth_leaves_the_resource_to_the_scopes_for_entra(string resource, bool otherServer, string? expected)
+    {
+        using var alice = await factory.As("alice");
+        var slug = await CreatePrivateRemoteAsync(alice, "https://mcp.example.com/mcp");
+        var host = otherServer ? "https://auth.example.com" : "https://login.microsoftonline.com/tenant/oauth2/v2.0";
+        using var saved = await alice.Put($"/api/servers/{slug}/connection", new
+        {
+            mode = "oauth_user",
+            authorization_endpoint = $"{host}/authorize",
+            token_endpoint = $"{host}/token",
+            client_id = "store-client",
+            scopes = "api://mcp-app/access_as_user offline_access",
+            resource,
+        });
+        saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(HttpJson.Ct));
+
+        var authorize = await alice.GetJson($"/api/servers/{slug}/connection/authorize?origin=http://127.0.0.1:4200");
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(authorize.GetProperty("authorization_url").GetString()!).Query);
+        query["resource"].Should().Be(expected);
+        query["scope"].Should().Be("api://mcp-app/access_as_user offline_access");
+    }
+
     [Fact]
     public async Task Connection_settings_set_the_declared_auth_type()
     {

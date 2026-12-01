@@ -302,7 +302,7 @@ internal sealed class ConnectionService(
             ["state"] = state,
             ["code_challenge"] = challenge,
             ["code_challenge_method"] = "S256",
-            ["resource"] = settings.Resource ?? server.LatestVersion?.RemoteUrl,
+            ["resource"] = ConnectionResource.For(settings, server),
         };
         var separator = settings.AuthorizationEndpoint.Contains('?', StringComparison.Ordinal) ? "&" : "?";
         var qs = string.Join('&', query.Where(p => !string.IsNullOrEmpty(p.Value)).Select(p => $"{Uri.EscapeDataString(p.Key)}={Uri.EscapeDataString(p.Value!)}"));
@@ -354,7 +354,7 @@ internal sealed class ConnectionService(
             ["redirect_uri"] = data["origin"] + CallbackPath,
             ["code_verifier"] = data["verifier"],
         };
-        if ((settings.Resource ?? server.LatestVersion?.RemoteUrl) is { } resource)
+        if (ConnectionResource.For(settings, server) is { } resource)
         {
             form["resource"] = resource;
         }
@@ -524,6 +524,25 @@ internal static class ClientCredentialsCache
     public static void Forget(Guid serverId) => Tokens.TryRemove(serverId, out _);
 }
 
+/// <summary>The RFC 8707 <c>resource</c> sent with per-user OAuth requests.</summary>
+internal static class ConnectionResource
+{
+    /// <summary>
+    /// Microsoft Entra ID authorization hosts. Entra derives the audience from the scopes and refuses a <c>resource</c>
+    /// that does not match them (AADSTS9010010), so the server URL is never sent there by default.
+    /// </summary>
+    private static readonly string[] EntraHosts =
+        ["login.microsoftonline.com", "login.microsoftonline.us", "login.partner.microsoftonline.cn", "login.chinacloudapi.cn", "login.windows.net"];
+
+    /// <summary>The configured resource; otherwise the server URL, except for Entra ID (resource comes from the scopes).</summary>
+    public static string? For(RemoteConnectionSettings settings, ServerEntity server) =>
+        settings.Resource ?? (IsEntra(settings.AuthorizationEndpoint) || IsEntra(settings.TokenEndpoint) ? null : server.LatestVersion?.RemoteUrl);
+
+    public static bool IsEntra(string? endpoint) =>
+        Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
+        && (EntraHosts.Contains(uri.IdnHost, StringComparer.OrdinalIgnoreCase) || uri.IdnHost.EndsWith(".ciamlogin.com", StringComparison.OrdinalIgnoreCase));
+}
+
 /// <summary>Builds the upstream authentication headers for a server and (optionally) a user.</summary>
 internal sealed class ConnectionCredentials(IStoreDbContext db, ISecretProtector secrets, IRemoteConnector connector, TimeProvider clock) : IConnectionCredentials
 {
@@ -584,7 +603,7 @@ internal sealed class ConnectionCredentials(IStoreDbContext db, ISecretProtector
                     }
 
                     var form = new Dictionary<string, string> { ["grant_type"] = "refresh_token", ["refresh_token"] = refresh };
-                    if ((settings.Resource ?? server.LatestVersion?.RemoteUrl) is { } resource)
+                    if (ConnectionResource.For(settings, server) is { } resource)
                     {
                         form["resource"] = resource;
                     }

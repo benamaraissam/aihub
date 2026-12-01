@@ -206,7 +206,7 @@ the server's *Authentication* tab (step 2, the store connection):
 | Open | No credentials. |
 | API key | A header (`Authorization: Bearer …`, `X-API-Key`, …) with a key shared by the store, or entered by each user. |
 | OAuth – service account | Client credentials grant with the store's client id / secret. |
-| OAuth – each user | Each user clicks *Connect my account* (authorization code + PKCE, RFC 8707 `resource`). *Detect from the server* reads RFC 9728 / RFC 8414 metadata and can register a client (RFC 7591). Register `http(s)://<web origin>/connections/callback` as redirect URI. |
+| OAuth – each user | Each user clicks *Connect my account* (authorization code + PKCE, RFC 8707 `resource`). *Detect from the server* reads RFC 9728 / RFC 8414 metadata and can register a client (RFC 7591). Register `http(s)://<web origin>/connections/callback` as redirect URI. **Microsoft Entra ID:** register that URI under the *Web* platform of the client app, add the delegated permission on the MCP app, use the v2.0 endpoints, scopes `api://<mcp-app>/<scope> offline_access`, and leave *Resource* empty (Entra takes the audience from the scopes; the store sends no `resource` to Entra unless one is set). |
 
 With *Expose through the store proxy*, clients use `/gateway/<slug>/mcp` with their store token and the store
 adds the credential (the caller's own one for per-user modes). *Test connection* opens an MCP session with
