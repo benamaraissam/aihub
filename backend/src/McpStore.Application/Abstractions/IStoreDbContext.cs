@@ -32,5 +32,7 @@ public interface IStoreDbContext
 
     DbSet<ShareEntity> Shares { get; }
 
+    DbSet<ServerCredentialEntity> ServerCredentials { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

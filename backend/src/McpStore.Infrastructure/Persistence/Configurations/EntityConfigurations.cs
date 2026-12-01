@@ -66,6 +66,7 @@ internal sealed class ServerConfiguration : IEntityTypeConfiguration<ServerEntit
         b.Property(s => s.Tags).HasJsonConversion();
         b.Property(s => s.TagIndex).HasMaxLength(2000);
         b.Property(s => s.OAuthMetadata).HasNullableJsonConversion();
+        b.Property(s => s.Connection).HasNullableJsonConversion();
         b.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
         b.Property(s => s.AuthType).HasConversion<string>().HasMaxLength(20);
         b.Property(s => s.Visibility).HasConversion<string>().HasMaxLength(20).HasDefaultValue(Domain.Enums.Visibility.Public).HasSentinel(Domain.Enums.Visibility.Public);
@@ -216,5 +217,17 @@ internal sealed class ShareConfiguration : IEntityTypeConfiguration<ShareEntity>
         b.HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
         b.HasOne(s => s.Team).WithMany().HasForeignKey(s => s.TeamId).OnDelete(DeleteBehavior.Cascade);
         b.HasOne<UserEntity>().WithMany().HasForeignKey(s => s.CreatedById).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+internal sealed class ServerCredentialConfiguration : IEntityTypeConfiguration<ServerCredentialEntity>
+{
+    public void Configure(EntityTypeBuilder<ServerCredentialEntity> b)
+    {
+        b.ToTable("server_credentials");
+        b.HasIndex(c => new { c.ServerId, c.UserId }).IsUnique();
+        b.HasIndex(c => c.UserId);
+        b.HasOne(c => c.Server).WithMany().HasForeignKey(c => c.ServerId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(c => c.User).WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }

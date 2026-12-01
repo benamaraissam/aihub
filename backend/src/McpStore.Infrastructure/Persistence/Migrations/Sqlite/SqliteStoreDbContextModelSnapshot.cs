@@ -161,6 +161,40 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
                     b.ToTable("reviews", (string)null);
                 });
 
+            modelBuilder.Entity("McpStore.Domain.Entities.ServerCredentialEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("ExpiresAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SecretsProtected")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ServerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ServerId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("server_credentials", (string)null);
+                });
+
             modelBuilder.Entity("McpStore.Domain.Entities.ServerEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -172,6 +206,12 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("CategoryId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Connection")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ConnectionSecretsProtected")
                         .HasColumnType("TEXT");
 
                     b.Property<long>("CreatedAt")
@@ -732,6 +772,25 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
                 {
                     b.HasOne("McpStore.Domain.Entities.ServerEntity", "Server")
                         .WithMany("Reviews")
+                        .HasForeignKey("ServerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("McpStore.Domain.Entities.UserEntity", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Server");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("McpStore.Domain.Entities.ServerCredentialEntity", b =>
+                {
+                    b.HasOne("McpStore.Domain.Entities.ServerEntity", "Server")
+                        .WithMany()
                         .HasForeignKey("ServerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();

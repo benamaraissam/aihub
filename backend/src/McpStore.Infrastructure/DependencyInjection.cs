@@ -50,6 +50,8 @@ public static class DependencyInjection
             .PersistKeysToDbContext<StoreDbContext>();
         services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
         services.AddOptions<Gateway.GatewayOptions>().Bind(configuration.GetSection(Gateway.GatewayOptions.SectionName));
+        services.AddHttpClient(Remote.RemoteConnector.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+        services.AddScoped<IRemoteConnector, Remote.RemoteConnector>();
         services.AddSingleton<Gateway.GatewayManager>();
         services.AddSingleton<IGatewayRuntime>(sp => sp.GetRequiredService<Gateway.GatewayManager>());
         services.AddHostedService(sp => sp.GetRequiredService<Gateway.GatewayManager>());

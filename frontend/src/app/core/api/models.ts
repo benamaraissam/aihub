@@ -478,3 +478,71 @@ export type CatalogKind = 'servers' | 'skills';
 export function canManage(access: AccessLevel | undefined): boolean {
   return access === 'manager' || access === 'owner' || access === 'admin';
 }
+
+// ─── Remote connections ───────────────────────────────────────────────────────
+export type ConnectionMode = 'none' | 'api_key' | 'oauth_client_credentials' | 'oauth_user';
+
+export interface UserCredential {
+  required: boolean;
+  connected: boolean;
+  expires_at: string | null;
+}
+
+/** How the store authenticates to a remote MCP server. Secrets are never returned, only `has_*` flags. */
+export interface Connection {
+  mode: ConnectionMode;
+  is_remote: boolean;
+  remote_url: string | null;
+  header_name: string;
+  header_prefix: string;
+  per_user: boolean;
+  authorization_endpoint: string | null;
+  token_endpoint: string | null;
+  registration_endpoint: string | null;
+  client_id: string | null;
+  scopes: string | null;
+  resource: string | null;
+  has_api_key: boolean;
+  has_client_secret: boolean;
+  proxy_enabled: boolean;
+  proxy_url: string | null;
+  redirect_uri: string;
+  can_configure: boolean;
+  credential: UserCredential;
+}
+
+/** Secrets: omit (undefined/null) to keep, empty string to clear. */
+export interface ConnectionInput {
+  mode: ConnectionMode;
+  header_name?: string | null;
+  header_prefix?: string | null;
+  per_user?: boolean;
+  api_key?: string | null;
+  authorization_endpoint?: string | null;
+  token_endpoint?: string | null;
+  registration_endpoint?: string | null;
+  client_id?: string | null;
+  client_secret?: string | null;
+  scopes?: string | null;
+  resource?: string | null;
+  proxy_enabled?: boolean | null;
+}
+
+export interface ConnectionDiscovery {
+  requires_auth: boolean;
+  resource: string | null;
+  authorization_servers: string[];
+  authorization_endpoint: string | null;
+  token_endpoint: string | null;
+  registration_endpoint: string | null;
+  scopes_supported: string[];
+  registered_client_id: string | null;
+  message: string | null;
+}
+
+export interface ConnectionTest {
+  ok: boolean;
+  server_name: string | null;
+  tools: string[];
+  error: string | null;
+}

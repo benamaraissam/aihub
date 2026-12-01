@@ -108,6 +108,12 @@
                 <ng-template matTabContent><app-auth-tab [server]="s" /></ng-template>
               </mat-tab>
             }
+            @case ('connection') {
+              <mat-tab>
+                <ng-template mat-tab-label><app-icon name="key-round" [size]="14" /> Connection</ng-template>
+                <ng-template matTabContent><app-connection-tab [slug]="s.slug" /></ng-template>
+              </mat-tab>
+            }
             @case ('versions') {
               <mat-tab>
                 <ng-template mat-tab-label>Versions <span class="badge badge-secondary">{{ s.versions.length }}</span></ng-template>

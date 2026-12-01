@@ -61,6 +61,12 @@ public class ServerEntity : EntityBase
     /// <summary>Gateway environment (stdio) or HTTP headers (remote), encrypted at rest.</summary>
     public string? GatewaySecretsProtected { get; set; }
 
+    /// <summary>How the store authenticates to the remote server (proxy and connection test).</summary>
+    public RemoteConnectionSettings? Connection { get; set; }
+
+    /// <summary>Encrypted shared secrets of <see cref="Connection"/>: <c>api_key</c>, <c>client_secret</c>.</summary>
+    public string? ConnectionSecretsProtected { get; set; }
+
     public int InstallCount { get; set; }
 
     public double RatingAvg { get; set; }

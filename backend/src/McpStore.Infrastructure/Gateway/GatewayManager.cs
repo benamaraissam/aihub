@@ -13,9 +13,12 @@ using ModelContextProtocol.Client;
 namespace McpStore.Infrastructure.Gateway;
 
 /// <summary>A connected upstream MCP server (hosted stdio process or wrapped remote endpoint).</summary>
-public sealed class GatewayUpstream(string slug, McpClient client, IReadOnlyList<string> tools, TimeProvider clock) : IAsyncDisposable
+public sealed class GatewayUpstream(string key, string slug, McpClient client, IReadOnlyList<string> tools, TimeProvider clock) : IAsyncDisposable
 {
     private long _lastUsedTicks = clock.GetUtcNow().UtcTicks;
+
+    /// <summary><c>slug</c>, or <c>slug|userId</c> when the upstream uses the caller's own credential.</summary>
+    public string Key { get; } = key;
 
     public string Slug { get; } = slug;
 
@@ -33,7 +36,8 @@ public sealed class GatewayUpstream(string slug, McpClient client, IReadOnlyList
 /// <summary>
 /// Starts upstreams lazily on the first request to <c>/gateway/{slug}/mcp</c>, keeps one MCP client session per server,
 /// evicts idle ones and restarts them after a configuration change. Secrets (environment / headers) are decrypted only
-/// here, at start time, and never leave the server.
+/// here, at start time, and never leave the server. Remote connection credentials (API key, OAuth tokens) are added to
+/// every upstream request; when they belong to the caller (per-user API key / OAuth) each user gets their own session.
 /// </summary>
 public sealed partial class GatewayManager(
     IServiceScopeFactory scopes,
@@ -46,32 +50,40 @@ public sealed partial class GatewayManager(
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
     private readonly ILogger _logger = loggerFactory.CreateLogger<GatewayManager>();
 
-    public GatewayRuntimeStatus Status(string slug) =>
-        _running.TryGetValue(slug, out var upstream)
+    public GatewayRuntimeStatus Status(string slug)
+    {
+        var upstream = _running.Values.FirstOrDefault(u => u.Slug == slug);
+        return upstream is not null
             ? new GatewayRuntimeStatus(true, null, upstream.Tools)
             : new GatewayRuntimeStatus(false, _errors.GetValueOrDefault(slug), []);
+    }
 
     /// <summary>Returns the running upstream, starting it if needed.</summary>
+    /// <param name="slug">Server slug.</param>
+    /// <param name="userId">The caller, when the upstream authenticates with the caller's own credential.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
     /// <exception cref="NotFoundException">Unknown, unapproved or not gateway-enabled server.</exception>
+    /// <exception cref="ConflictException">The caller has not connected their own credential yet.</exception>
     /// <exception cref="UpstreamException">The upstream could not be started.</exception>
-    public async Task<GatewayUpstream> GetAsync(string slug, CancellationToken cancellationToken)
+    public async Task<GatewayUpstream> GetAsync(string slug, Guid? userId, CancellationToken cancellationToken)
     {
-        if (_running.TryGetValue(slug, out var existing))
+        var key = userId is { } uid ? $"{slug}|{uid:N}" : slug;
+        if (_running.TryGetValue(key, out var existing))
         {
             existing.Touch(clock.GetUtcNow());
             return existing;
         }
 
-        var gate = _locks.GetOrAdd(slug, _ => new SemaphoreSlim(1, 1));
+        var gate = _locks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken);
         try
         {
-            if (_running.TryGetValue(slug, out existing))
+            if (_running.TryGetValue(key, out existing))
             {
                 return existing;
             }
 
-            var transport = await CreateTransportAsync(slug, cancellationToken);
+            var transport = await CreateTransportAsync(slug, userId, cancellationToken);
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -87,8 +99,8 @@ public sealed partial class GatewayManager(
                     tools = (await client.ListToolsAsync(cancellationToken: timeout.Token)).Select(t => t.Name).ToList();
                 }
 
-                var upstream = new GatewayUpstream(slug, client, tools, clock);
-                _running[slug] = upstream;
+                var upstream = new GatewayUpstream(key, slug, client, tools, clock);
+                _running[key] = upstream;
                 _errors.TryRemove(slug, out _);
                 LogStarted(_logger, slug, tools.Count);
                 return upstream;
@@ -107,15 +119,25 @@ public sealed partial class GatewayManager(
     }
 
     /// <summary>Drops a broken upstream so the next request starts a fresh one.</summary>
-    public async Task ReportFailureAsync(string slug, Exception error)
+    public async Task ReportFailureAsync(GatewayUpstream upstream, Exception error)
     {
-        _errors[slug] = error.Message;
-        await EvictAsync(slug);
+        ArgumentNullException.ThrowIfNull(upstream);
+        _errors[upstream.Slug] = error.Message;
+        await StopAsync(upstream.Key);
     }
 
+    /// <summary>Stops every session of the server (shared and per-user).</summary>
     public async Task EvictAsync(string slug)
     {
-        if (_running.TryRemove(slug, out var upstream))
+        foreach (var key in _running.Keys.Where(k => k == slug || k.StartsWith(slug + "|", StringComparison.Ordinal)).ToList())
+        {
+            await StopAsync(key);
+        }
+    }
+
+    private async Task StopAsync(string key)
+    {
+        if (_running.TryRemove(key, out var upstream))
         {
             try
             {
@@ -123,7 +145,7 @@ public sealed partial class GatewayManager(
             }
             catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException or ObjectDisposedException)
             {
-                LogStopFailed(_logger, slug, ex);
+                LogStopFailed(_logger, upstream.Slug, ex);
             }
         }
     }
@@ -139,7 +161,7 @@ public sealed partial class GatewayManager(
                 foreach (var upstream in _running.Values.Where(u => u.LastUsed < cutoff).ToList())
                 {
                     LogIdle(_logger, upstream.Slug);
-                    await EvictAsync(upstream.Slug);
+                    await StopAsync(upstream.Key);
                 }
             }
         }
@@ -152,9 +174,9 @@ public sealed partial class GatewayManager(
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         await base.StopAsync(cancellationToken);
-        foreach (var slug in _running.Keys.ToList())
+        foreach (var key in _running.Keys.ToList())
         {
-            await EvictAsync(slug);
+            await StopAsync(key);
         }
     }
 
@@ -168,7 +190,7 @@ public sealed partial class GatewayManager(
         base.Dispose();
     }
 
-    private async Task<IClientTransport> CreateTransportAsync(string slug, CancellationToken ct)
+    private async Task<IClientTransport> CreateTransportAsync(string slug, Guid? userId, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<IStoreDbContext>();
@@ -193,7 +215,13 @@ public sealed partial class GatewayManager(
                 throw new ConflictException("Remote server has no URL");
             }
 
-            // Every configured entry is sent upstream as an HTTP header (X-API-Key, Authorization: Bearer …).
+            // Fail fast (409) when the caller still has to connect their own credential.
+            var credentials = scope.ServiceProvider.GetRequiredService<IConnectionCredentials>();
+            await credentials.HeadersAsync(server.Id, userId, ct);
+
+            // Every configured entry is sent upstream as an HTTP header (X-API-Key, Authorization: Bearer …); the
+            // connection credential is resolved per request so refreshed OAuth tokens are picked up.
+            var http = new HttpClient(new ConnectionCredentialHandler(scopes, server.Id, userId, clock));
             return new HttpClientTransport(
                 new HttpClientTransportOptions
                 {
@@ -203,7 +231,9 @@ public sealed partial class GatewayManager(
                     AdditionalHeaders = new Dictionary<string, string>(configured, StringComparer.OrdinalIgnoreCase),
                     ConnectionTimeout = options.Value.StartTimeout,
                 },
-                loggerFactory);
+                http,
+                loggerFactory,
+                ownsHttpClient: true);
         }
 
         var launch = RegistryExport.StdioLaunchFor(version);

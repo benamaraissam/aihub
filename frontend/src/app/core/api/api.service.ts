@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
 import { AppConfigService } from '../config/app-config.service';
 import { toApiError } from './api-error';
-import { ApiToken, ApiTokenCreated, AuthConfig, Category, ClientConfigs, GatewayConfig, GatewayUpdate, InstallResult, MarketplaceInfo, Me, ModerationInput, ModerationQueue, MyInstalls, Page, PublicationStatus, Review, ReviewInput, ServerCreateInput, ServerDetail, ServerListParams, ServerSummary, ServerVersion, ServerVersionInput, SessionToken, CatalogKind, ServerUpdateInput, Share, ShareInput, SkillUpdateInput, Team, TeamDetail, TeamInput, SkillDetail, SkillFileContent, SkillListParams, SkillPublishInput, SkillSummary, SkillUploadInput, SkillValidation, Stats, TagCount, User } from './models';
+import { ApiToken, ApiTokenCreated, AuthConfig, Category, ClientConfigs, GatewayConfig, GatewayUpdate, InstallResult, MarketplaceInfo, Me, ModerationInput, ModerationQueue, MyInstalls, Page, PublicationStatus, Review, ReviewInput, ServerCreateInput, ServerDetail, ServerListParams, ServerSummary, ServerVersion, ServerVersionInput, SessionToken, CatalogKind, ServerUpdateInput, Share, ShareInput, SkillUpdateInput, Team, TeamDetail, TeamInput, SkillDetail, SkillFileContent, SkillListParams, SkillPublishInput, SkillSummary, SkillUploadInput, SkillValidation, Stats, TagCount, User, Connection, ConnectionDiscovery, ConnectionInput, ConnectionTest } from './models';
 
 type QueryValue = string | number | boolean | null | undefined;
 
@@ -176,6 +176,42 @@ export class ApiService {
   }
 
   // ─── Sharing & teams ─────────────────────────────────────────────────────────
+  // ─── Remote connections ────────────────────────────────────────────────────
+  connection(slug: string): Observable<Connection> {
+    return this.get(`/api/servers/${enc(slug)}/connection`);
+  }
+
+  updateConnection(slug: string, body: ConnectionInput): Observable<Connection> {
+    return this.send('PUT', `/api/servers/${enc(slug)}/connection`, body);
+  }
+
+  /** With `register`, also registers an OAuth client (RFC 7591) for this web origin and saves per-user OAuth. */
+  discoverConnection(slug: string, register = false): Observable<ConnectionDiscovery> {
+    const query = register ? `?register=true&origin=${encodeURIComponent(window.location.origin)}` : '';
+    return this.send('POST', `/api/servers/${enc(slug)}/connection/discover${query}`);
+  }
+
+  testConnection(slug: string): Observable<ConnectionTest> {
+    return this.send('POST', `/api/servers/${enc(slug)}/connection/test`);
+  }
+
+  setConnectionKey(slug: string, apiKey: string): Observable<Connection> {
+    return this.send('PUT', `/api/servers/${enc(slug)}/connection/credential`, { api_key: apiKey });
+  }
+
+  disconnect(slug: string): Observable<Connection> {
+    return this.send('DELETE', `/api/servers/${enc(slug)}/connection/credential`);
+  }
+
+  /** URL of the provider's consent page; it comes back to `/connections/callback` on this origin. */
+  connectionAuthorizeUrl(slug: string, returnPath: string): Observable<{ authorization_url: string }> {
+    return this.get(`/api/servers/${enc(slug)}/connection/authorize`, { origin: window.location.origin, return_path: returnPath });
+  }
+
+  completeConnection(code: string, state: string): Observable<{ return_path: string }> {
+    return this.send('POST', '/api/connections/oauth/callback', { code, state });
+  }
+
   shares(kind: CatalogKind, id: string): Observable<Share[]> {
     return this.get(`/api/${kind}/${enc(id)}/shares`);
   }

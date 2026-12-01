@@ -24,6 +24,9 @@ public static class HttpJson
     public static Task<HttpResponseMessage> Post(this HttpClient client, string url, object? body = null) =>
         client.PostAsJsonAsync(new Uri(url, UriKind.Relative), body ?? new { }, Ct);
 
+    public static Task<HttpResponseMessage> Put(this HttpClient client, string url, object body) =>
+        client.PutAsJsonAsync(new Uri(url, UriKind.Relative), body, Ct);
+
     public static Task<HttpResponseMessage> Patch(this HttpClient client, string url, object body) =>
         client.PatchAsJsonAsync(new Uri(url, UriKind.Relative), body, Ct);
 

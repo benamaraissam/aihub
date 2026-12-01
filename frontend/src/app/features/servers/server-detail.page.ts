@@ -21,10 +21,11 @@ import { IconComponent } from '../../shared/icon/icon.component';
 import { AddVersionDialogComponent, AddVersionData } from './add-version-dialog.component';
 import { AuthTabComponent } from './auth-tab.component';
 import { BundledSkillsComponent } from './bundled-skills.component';
+import { ConnectionTabComponent } from './connection-tab.component';
 import { InstallTabComponent } from './install-tab.component';
 import { ReviewsTabComponent } from './reviews-tab.component';
 
-const TABS = ['overview', 'install', 'tools', 'auth', 'versions', 'reviews', 'skills', 'sharing'] as const;
+const TABS = ['overview', 'install', 'tools', 'auth', 'connection', 'versions', 'reviews', 'skills', 'sharing'] as const;
 type TabKey = (typeof TABS)[number];
 
 @Component({
@@ -46,6 +47,7 @@ type TabKey = (typeof TABS)[number];
     ReviewsTabComponent,
     BundledSkillsComponent,
     SharingPanelComponent,
+    ConnectionTabComponent,
     CompactNumberPipe,
     ShortDatePipe,
     TimeAgoPipe,
@@ -76,7 +78,13 @@ export class ServerDetailPage {
 
   protected readonly tabs = computed<TabKey[]>(() => {
     const s = this.server.hasValue() ? this.server.value() : null;
-    return TABS.filter((t) => (t !== 'skills' || !!s?.latest_version?.bundled_skills.length) && (t !== 'sharing' || canManage(s?.access)));
+    const remote = !!s?.latest_version && s.latest_version.transport !== 'stdio';
+    return TABS.filter(
+      (t) =>
+        (t !== 'skills' || !!s?.latest_version?.bundled_skills.length) &&
+        (t !== 'sharing' || canManage(s?.access)) &&
+        (t !== 'connection' || (remote && this.auth.isAuthenticated())),
+    );
   });
 
   protected readonly hosted = computed(() => {

@@ -1,4 +1,9 @@
+using McpStore.Application.Abstractions;
+using McpStore.Application.Access;
+using McpStore.Application.Exceptions;
+using McpStore.Domain.Enums;
 using McpStore.Infrastructure.Gateway;
+using Microsoft.EntityFrameworkCore;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -17,7 +22,10 @@ internal static class GatewayProxy
     /// <summary>Marks the <c>/gateway/{slug}/mcp</c> endpoints.</summary>
     public sealed class EndpointMarker;
 
-    /// <summary>Resolves (and lazily starts) the upstream before the MCP transport handles the request.</summary>
+    /// <summary>
+    /// Resolves (and lazily starts) the upstream before the MCP transport handles the request. The caller must be able to
+    /// see the server (public, owner, shared with them or their team, admin).
+    /// </summary>
     public static async Task ResolveUpstreamAsync(HttpContext context, Func<Task> next)
     {
         if (context.GetEndpoint()?.Metadata.GetMetadata<EndpointMarker>() is null)
@@ -27,8 +35,15 @@ internal static class GatewayProxy
         }
 
         var slug = context.Request.RouteValues["slug"] as string ?? string.Empty;
+        var db = context.RequestServices.GetRequiredService<IStoreDbContext>();
+        var user = context.RequestServices.GetRequiredService<ICurrentUser>();
+        var server = await db.Servers.AsNoTracking().FirstOrDefaultAsync(s => s.Slug == slug, context.RequestAborted)
+            ?? throw new NotFoundException("Unknown server");
+        var access = await db.AccessAsync(await db.ViewerAsync(user, context.RequestAborted), server, context.RequestAborted);
+        access.Ensure(AccessLevel.Viewer, "Unknown server");
+        var perUser = server.Connection?.RequiresUserCredential == true;
         var manager = context.RequestServices.GetRequiredService<GatewayManager>();
-        context.Items[UpstreamItem] = await manager.GetAsync(slug, context.RequestAborted);
+        context.Items[UpstreamItem] = await manager.GetAsync(server.Slug, perUser ? user.UserId : null, context.RequestAborted);
         await next();
     }
 
@@ -99,7 +114,7 @@ internal static class GatewayProxy
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException or McpException)
         {
-            await manager.ReportFailureAsync(upstream.Slug, ex);
+            await manager.ReportFailureAsync(upstream, ex);
             throw new McpException($"Upstream server '{upstream.Slug}' failed: {ex.Message}", ex);
         }
     }

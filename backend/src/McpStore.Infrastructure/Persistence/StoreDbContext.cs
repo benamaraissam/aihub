@@ -34,6 +34,8 @@ public abstract class StoreDbContext(DbContextOptions options) : DbContext(optio
 
     public DbSet<ShareEntity> Shares => Set<ShareEntity>();
 
+    public DbSet<ServerCredentialEntity> ServerCredentials => Set<ServerCredentialEntity>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

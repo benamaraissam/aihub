@@ -77,3 +77,20 @@ public enum AccessLevel
     [JsonStringEnumMemberName("owner")] Owner,
     [JsonStringEnumMemberName("admin")] Admin,
 }
+
+/// <summary>How the store authenticates to a remote (Streamable HTTP / SSE) MCP server it proxies or tests.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ConnectionMode>))]
+public enum ConnectionMode
+{
+    /// <summary>No credentials (or only the admin gateway headers).</summary>
+    [JsonStringEnumMemberName("none")] None,
+
+    /// <summary>A key sent in a header: one shared key, or each user's own key.</summary>
+    [JsonStringEnumMemberName("api_key")] ApiKey,
+
+    /// <summary>OAuth 2.0 client credentials: one service identity for every user.</summary>
+    [JsonStringEnumMemberName("oauth_client_credentials")] OAuthClientCredentials,
+
+    /// <summary>OAuth 2.0 authorization code + PKCE: each user connects their own account.</summary>
+    [JsonStringEnumMemberName("oauth_user")] OAuthUser,
+}
