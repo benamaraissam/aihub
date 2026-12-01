@@ -1,6 +1,6 @@
-namespace McpStore.Application.Seeding;
+namespace McpStore.Api.Tests.Infrastructure.DemoData;
 
-/// <summary>Skill packages shipped as demo data.</summary>
+/// <summary>Skill packages used as test fixtures.</summary>
 internal static class DemoSkills
 {
     public static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> All =

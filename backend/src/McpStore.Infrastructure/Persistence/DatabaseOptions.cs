@@ -12,7 +12,8 @@ public sealed class DatabaseOptions
 {
     public const string SectionName = "Database";
 
-    public DatabaseProvider Provider { get; set; } = DatabaseProvider.Sqlite;
+    /// <summary>PostgreSQL by default (<c>ConnectionStrings:Store</c> required); SQLite for tests and quick local tries.</summary>
+    public DatabaseProvider Provider { get; set; } = DatabaseProvider.Postgres;
 
     /// <summary>Apply pending migrations at startup (development / single instance).</summary>
     public bool MigrateOnStartup { get; set; } = true;

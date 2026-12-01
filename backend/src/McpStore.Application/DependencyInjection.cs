@@ -34,7 +34,6 @@ public static class DependencyInjection
         services.AddScoped<IDevOpsService>(sp => sp.GetRequiredService<DevOpsService>());
         services.AddScoped<IDevOpsSync>(sp => sp.GetRequiredService<DevOpsService>());
         services.AddScoped<Abstractions.IConnectionCredentials, ConnectionCredentials>();
-        services.AddScoped<Seeding.IDemoDataSeeder, Seeding.DemoDataSeeder>();
         services.AddScoped<Marketplace.IMarketplaceService, Marketplace.MarketplaceService>();
         services.AddScoped<Registry.IRegistryV0Service, Registry.RegistryV0Service>();
         services.AddScoped<OAuth.IOAuthClientRegistry, OAuth.OAuthClientRegistry>();

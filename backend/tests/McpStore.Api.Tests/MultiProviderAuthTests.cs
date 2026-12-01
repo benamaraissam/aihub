@@ -25,7 +25,6 @@ public sealed class MultiProviderFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Testing");
         builder.UseSetting("Store:PublicUrl", "http://127.0.0.1:5080");
         builder.UseSetting("Store:DataDirectory", _dataDirectory);
-        builder.UseSetting("Store:SeedDemoData", "false");
         builder.UseSetting("Database:Provider", "Sqlite");
         builder.UseSetting("ConnectionStrings:Store", $"Data Source={Path.Combine(_dataDirectory, "test.db")}");
         builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");

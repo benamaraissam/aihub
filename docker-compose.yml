@@ -17,6 +17,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mcpstore-dev-only}
     volumes:
       - db-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"   # local dotnet run: docker compose up -d db
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U mcpstore -d mcpstore"]
       interval: 5s
@@ -36,7 +38,6 @@ services:
       ConnectionStrings__Store: Host=db;Port=5432;Database=mcpstore;Username=mcpstore;Password=${POSTGRES_PASSWORD:-mcpstore-dev-only}
       Store__PublicUrl: ${STORE_PUBLIC_URL:-http://127.0.0.1:5080}
       Store__FrontendUrl: ${STORE_FRONTEND_URL:-http://127.0.0.1:4200}
-      Store__SeedDemoData: ${STORE_SEED_DEMO_DATA:-true}
       Cors__AllowedOrigins__0: ${STORE_FRONTEND_URL:-http://127.0.0.1:4200}
       Auth__AdminUsers__0: ${AUTH_ADMIN_USER:-}
       # Sign-in providers, Agentic schema (AuthProviders:<name>): SpaClientId = the SPA's public app,

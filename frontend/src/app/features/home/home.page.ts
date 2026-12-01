@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -42,11 +42,18 @@ export class HomePage {
   private readonly router = inject(Router);
 
   protected readonly query = signal('');
-  protected readonly popular = ['github', 'postgres', 'slack', 'pdf', 'azure'];
-
   protected readonly servers = rxResource({ stream: () => this.api.featuredServers() });
   protected readonly skills = rxResource({ stream: () => this.api.featuredSkills() });
   protected readonly categories = rxResource({ stream: () => this.api.categories() });
+  private readonly tags = rxResource({ stream: () => this.api.tags() });
+  /** The most used tags of the catalogue (nothing on an empty store). */
+  protected readonly popular = computed(() =>
+    (this.tags.hasValue() ? this.tags.value() : [])
+      .slice()
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5)
+      .map((t) => t.tag),
+  );
 
 
 

@@ -50,7 +50,7 @@ with warnings-as-errors and central package management.
  │ /oauth/*  MCP authorization server (DCR, CIMD, PKCE) → sign-in at Entra / Duende / … │
  └───────┬───────────────────────────────┬──────────────────────────────┬──────────────┘
          │ EF Core 10                    │ stdio / HTTP                  │ git http-backend
-   PostgreSQL 17 (prod) / SQLite (dev)   npx · uvx · docker · remote     data/marketplace.git
+   PostgreSQL 17 (default) / SQLite (tests)   npx · uvx · docker · remote     data/marketplace.git
 ```
 
 Any OIDC issuer can replace the dev IdP (Duende IdentityServer, Microsoft Entra ID, Keycloak, Auth0…):
@@ -66,7 +66,7 @@ src/McpStore.Application     Use cases: services + interfaces, DTOs, FluentValid
                              configs), plugin packaging, skills-extension projections, abstractions
                              (IStoreDbContext, ICurrentUser, IGatewayRuntime, IGitMarketplace,
                              ISecretProtector, IClock), application exceptions.
-src/McpStore.Infrastructure  EF Core DbContext + migrations (SQLite + PostgreSQL), seeding, Data
+src/McpStore.Infrastructure  EF Core DbContext + migrations (PostgreSQL default + SQLite), no seed data, Data
                              Protection secret protector, gateway runtime (MCP C# SDK clients over
                              stdio/HTTP), Git marketplace repository + http-backend CGI bridge.
 src/McpStore.Api             ASP.NET Core host: Program.cs, controllers, authentication (JwtBearer,

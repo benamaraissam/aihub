@@ -24,7 +24,10 @@ public static class DependencyInjection
         {
             if (string.IsNullOrWhiteSpace(connectionString))
             {
-                throw new InvalidOperationException("ConnectionStrings:Store is required for the PostgreSQL provider");
+                throw new InvalidOperationException(
+                    "ConnectionStrings:Store is required for PostgreSQL (the default database), e.g. "
+                    + "Host=127.0.0.1;Port=5432;Database=mcpstore;Username=mcpstore;Password=<password>. "
+                    + "Locally: docker compose up -d db. To use SQLite instead, set Database:Provider=Sqlite.");
             }
 
             services.AddDbContext<PostgresStoreDbContext>(o => o.UseNpgsql(connectionString, n => n.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));

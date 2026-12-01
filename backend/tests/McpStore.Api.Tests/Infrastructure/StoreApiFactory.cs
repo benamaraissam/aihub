@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Web;
 using Microsoft.AspNetCore.Hosting;
+using McpStore.Api.Tests.Infrastructure.DemoData;
 using McpStore.Application.Abstractions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -44,7 +45,6 @@ public sealed class StoreApiFactory : WebApplicationFactory<Program>, IAsyncLife
         builder.UseSetting("Store:PublicUrl", PublicUrl);
         builder.UseSetting("Store:FrontendUrl", "http://127.0.0.1:4200");
         builder.UseSetting("Store:DataDirectory", DataDirectory);
-        builder.UseSetting("Store:SeedDemoData", "true");
         builder.UseSetting("AuthProviders:Dev:Enabled", "true");
         builder.UseSetting("Database:Provider", "Sqlite");
         builder.UseSetting("ConnectionStrings:Store", $"Data Source={Path.Combine(DataDirectory, "test.db")}");
@@ -54,6 +54,7 @@ public sealed class StoreApiFactory : WebApplicationFactory<Program>, IAsyncLife
         builder.UseSetting("AzureDevOps:WebhookSecret", DevOpsWebhookSecret);
         builder.ConfigureTestServices(services =>
         {
+            services.AddScoped<IDatabaseSeeder, DemoDataSeeder>();
             services.Replace(ServiceDescriptor.Singleton<IAzureDevOpsClient>(DevOps));
             services.Replace(ServiceDescriptor.Singleton<IClientMetadataDocumentFetcher>(ClientMetadata));
         });

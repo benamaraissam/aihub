@@ -12,5 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="McpStore.Application.Tests" />
+    <InternalsVisibleTo Include="McpStore.Api.Tests" />
   </ItemGroup>
 </Project>

@@ -1,17 +1,15 @@
-using McpStore.Application.Options;
-using McpStore.Application.Seeding;
+using McpStore.Application.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace McpStore.Infrastructure.Persistence;
 
-/// <summary>Applies migrations and seeds demo data at startup.</summary>
+/// <summary>Applies migrations at startup, then runs the registered seeders (none in the store: it starts empty).</summary>
 public sealed partial class DatabaseInitializer(
     StoreDbContext db,
     IOptions<DatabaseOptions> options,
-    IOptions<StoreOptions> storeOptions,
-    IDemoDataSeeder seeder,
+    IEnumerable<IDatabaseSeeder> seeders,
     ILogger<DatabaseInitializer> logger)
 {
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
@@ -22,7 +20,7 @@ public sealed partial class DatabaseInitializer(
             LogMigrated(logger, db.Database.ProviderName ?? "unknown");
         }
 
-        if (storeOptions.Value.SeedDemoData)
+        foreach (var seeder in seeders)
         {
             await seeder.SeedAsync(cancellationToken);
         }

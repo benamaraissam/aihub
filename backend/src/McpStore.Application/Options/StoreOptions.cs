@@ -32,7 +32,6 @@ public sealed class StoreOptions
     /// <summary>Where generated artefacts (marketplace git repository, dev IdP key) are stored.</summary>
     public string DataDirectory { get; set; } = "./data";
 
-    public bool SeedDemoData { get; set; } = true;
 
     public string PublicBase => PublicUrl.TrimEnd('/');
 

@@ -1,8 +1,12 @@
 using System.Diagnostics;
 using System.Text.Json;
 using McpStore.Api.Tests.Infrastructure;
+using McpStore.Api.Tests.Infrastructure.DemoData;
+using McpStore.Application.Abstractions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace McpStore.Api.Tests;
 
@@ -114,11 +118,11 @@ public sealed class GitMarketplaceTests(StoreApiFactory factory)
         {
             builder.UseEnvironment("Testing");
             builder.UseSetting("Store:DataDirectory", _data);
-            builder.UseSetting("Store:SeedDemoData", "true");
-            builder.UseSetting("Auth:Mode", "Dev");
+            builder.UseSetting("AuthProviders:Dev:Enabled", "true");
             builder.UseSetting("Database:Provider", "Sqlite");
             builder.UseSetting("ConnectionStrings:Store", $"Data Source={Path.Combine(_data, "store.db")}");
             builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
+            builder.ConfigureTestServices(services => services.AddScoped<IDatabaseSeeder, DemoDataSeeder>());
         }
 
         public override async ValueTask DisposeAsync()

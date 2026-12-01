@@ -10,20 +10,14 @@ using McpStore.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-namespace McpStore.Application.Seeding;
+namespace McpStore.Api.Tests.Infrastructure.DemoData;
 
-/// <summary>Seeds demo data so a fresh store is not empty.</summary>
-public interface IDemoDataSeeder
-{
-    /// <summary>Seeds categories, users, skills and servers when the database has no category yet.</summary>
-    Task SeedAsync(CancellationToken cancellationToken = default);
-}
-
+/// <summary>Test fixtures: categories, users, skills and servers, loaded once into an empty test database.</summary>
 internal sealed class DemoDataSeeder(
     IStoreDbContext db,
     IOptions<StoreOptions> storeOptions,
     IOptions<AuthOptions> authOptions,
-    TimeProvider clock) : IDemoDataSeeder
+    TimeProvider clock) : IDatabaseSeeder
 {
     private static readonly (string Slug, string Name, string Description, string Icon)[] Categories =
     [

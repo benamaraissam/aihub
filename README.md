@@ -29,7 +29,13 @@ docker compose up --build
 
 ### Local development
 
-Requirements: .NET SDK 10, Node 24 + npm, git. Optional: `npx` and `uvx` for gateway-hosted stdio servers.
+Requirements: .NET SDK 10, Node 24 + npm, git, PostgreSQL (or Docker). Optional: `npx` and `uvx` for gateway-hosted stdio servers.
+
+PostgreSQL is the default database. Start one locally (published on `127.0.0.1:5432`):
+
+```bash
+docker compose up -d db
+```
 
 ```bash
 cd backend && dotnet run --project src/McpStore.Api
@@ -41,10 +47,11 @@ cd frontend && npm ci && npm start
 
 Local secrets (Entra IDs, admin e-mail, Azure DevOps client secret) go in
 `backend/src/McpStore.Api/appsettings.Development.json`, which is git-ignored: start from
-`appsettings.Development.example.json`. Without it the store runs with the development sign-in only.
+`appsettings.Development.example.json`, which also holds the local `ConnectionStrings:Store`. Without any provider enabled
+the store falls back to the development sign-in.
 
-The API listens on `http://127.0.0.1:5080` (SQLite database and data under `backend/src/McpStore.Api/data`),
-the UI on `http://127.0.0.1:4200`. Demo data is seeded on first start.
+The API listens on `http://127.0.0.1:5080` (data under `backend/src/McpStore.Api/data`), the UI on
+`http://127.0.0.1:4200`. A new store starts **empty**: no categories, users, servers or skills are created.
 
 > Use `127.0.0.1`, not `localhost`: some machines resolve `localhost` to an IPv6 listener of another
 > process.
@@ -79,12 +86,11 @@ Every setting can be given in `appsettings.json` or as an environment variable (
 | `Store__AppName` | `MCP Store` | Display name (marketplace owner, MCP server info) |
 | `Store__MarketplaceName` | `mcp-store` | Marketplace `name` in `marketplace.json` |
 | `Store__RequireModeration` | `true` | New publications wait for admin approval |
-| `Store__DataDirectory` | `./data` | Marketplace git repository, dev IdP key, SQLite database |
-| `Store__SeedDemoData` | `true` | Seed categories, servers and skills into an empty database |
+| `Store__DataDirectory` | `./data` | Marketplace git repository, dev IdP key (and the SQLite database when used) |
 | `Store__MaxSkillFileBytes` / `Store__MaxSkillTotalBytes` | `524288` / `20971520` | Skill upload limits |
-| `Database__Provider` | `Sqlite` | `Sqlite` or `Postgres` |
+| `Database__Provider` | `Postgres` | `Postgres` or `Sqlite` (tests, quick tries) |
 | `Database__MigrateOnStartup` | `true` | Apply EF Core migrations at start-up (`--migrate-only` runs them and exits) |
-| `ConnectionStrings__Store` | `Data Source={DataDirectory}/mcp-store.db` | Database connection string |
+| `ConnectionStrings__Store` | — (required for Postgres) | e.g. `Host=127.0.0.1;Port=5432;Database=mcpstore;Username=mcpstore;Password=…`. SQLite defaults to `{DataDirectory}/mcp-store.db` |
 | `AuthProviders__AzureAd__Enabled`, `__TenantId`, `__SpaClientId`, `__ClientId`, `__ClientSecret` | `false` | "Continue with Microsoft" (Entra ID) — see [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md) |
 | `AuthProviders__Duende__Enabled`, `__Authority`, `__SpaClientId` | `false`, `https://127.0.0.1:5001`, `spa` | "Continue with Duende IdentityServer" |
 | `AuthProviders__Dev__Enabled` | `false` | Built-in development issuer (local only). Also used when no other provider is enabled |
@@ -96,7 +102,7 @@ Every setting can be given in `appsettings.json` or as an environment variable (
 | `Serilog__MinimumLevel__Default` | `Information` | Log level |
 
 Docker Compose additionally reads `POSTGRES_PASSWORD`, `STORE_PUBLIC_URL`, `STORE_FRONTEND_URL`,
-`STORE_SEED_DEMO_DATA`, `AUTH_DEV_ENABLED`, `AZURE_AD_ENABLED`, `AZURE_AD_TENANT_ID`, `AZURE_AD_CLIENT_ID`,
+`AUTH_DEV_ENABLED`, `AZURE_AD_ENABLED`, `AZURE_AD_TENANT_ID`, `AZURE_AD_CLIENT_ID`,
 `AZURE_AD_AUDIENCE`, `AZURE_AD_SCOPES`, `DUENDE_ENABLED`, `DUENDE_AUTHORITY`, `DUENDE_CLIENT_ID`, `DUENDE_AUDIENCE`,
 `DUENDE_SCOPES`.
 
@@ -337,5 +343,4 @@ docker-compose.yml, .github/workflows/ci.yml
 - Data Protection keys are stored in the database (table `DataProtectionKeys`) so every instance can
   decrypt gateway secrets; back the database up.
 - Persist `Store__DataDirectory` (marketplace repository is rebuilt from the database if lost).
-- Set `Store__SeedDemoData=false`.
 - The tests use FluentAssertions 8, which requires a commercial license for commercial use.
