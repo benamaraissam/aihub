@@ -148,6 +148,12 @@ export class ServerDetailPage {
     else this.selectTab(target);
   }
 
+  /** Settings tab, scrolled to its delete section (rendered lazily with the tab). */
+  protected openDelete(): void {
+    this.selectTab('settings');
+    setTimeout(() => document.getElementById('danger-title')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+  }
+
   protected selectTab(key: TabKey): void {
     const index = this.tabs().indexOf(key);
     if (index >= 0) this.selectedTab.set(index);

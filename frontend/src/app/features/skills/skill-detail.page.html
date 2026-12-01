@@ -199,7 +199,7 @@
               <app-icon name="users" [size]="14" /> Sharing
             </button>
             @if (s.access === 'owner' || s.access === 'admin') {
-              <button type="button" class="btn btn-ghost btn-sm w-full justify-start text-error-600 dark:text-error-400" (click)="selectedTab.set(settingsTab)">
+              <button type="button" class="btn btn-ghost btn-sm w-full justify-start text-error-600 dark:text-error-400" (click)="openDelete()">
                 <app-icon name="trash-2" [size]="14" /> Delete skill…
               </button>
             }

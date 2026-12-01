@@ -76,6 +76,12 @@ export class SkillDetailPage {
   protected readonly selectedTab = signal(0);
   protected readonly settingsTab = 5;
 
+  /** Settings tab, scrolled to its delete section (rendered lazily with the tab). */
+  protected openDelete(): void {
+    this.selectedTab.set(this.settingsTab);
+    setTimeout(() => document.getElementById('skill-danger-title')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+  }
+
   protected readonly canManage = computed(() => canManage(this.skill.hasValue() ? this.skill.value().access : undefined));
 
   protected readonly version = computed(() => {
