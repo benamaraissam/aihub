@@ -2,29 +2,37 @@
 <header class="page-head space-y-4">
   <app-page-header
     title="Connect an MCP server"
-    description="Pick a server behind the store gateway and add its URL to your MCP client. You sign in with your organization account; the store adds the server's own credentials."
+    description="Pick a server behind the store gateway, or the store's skills endpoint, and add its URL to your MCP client. You sign in with your organization account; the gateway adds the server's own credentials."
   />
 
   @if (servers.error(); as error) {
     <div class="alert alert-error" role="alert"><span>{{ error.message }}</span></div>
   } @else if (!servers.hasValue()) {
     <div class="skeleton h-24" aria-busy="true"></div>
-  } @else if (!gatewayServers().length) {
-    <div class="alert alert-info" data-testid="no-gateway-servers">
-      <app-icon name="info" [size]="18" class="mt-0.5" />
-      <span>
-        No server is behind the gateway yet. Owners turn it on in the server's <b>Authentication</b> tab
-        (<i>Expose through the store proxy</i>).
-      </span>
-    </div>
   } @else {
+    @if (!gatewayServers().length) {
+      <div class="alert alert-info" data-testid="no-gateway-servers">
+        <app-icon name="info" [size]="18" class="mt-0.5" />
+        <span>
+          No server is behind the gateway yet. Owners turn it on in the server's <b>Authentication</b> tab
+          (<i>Expose through the store proxy</i>).
+        </span>
+      </div>
+    }
     <div class="grid gap-3 sm:grid-cols-3">
       <div class="card px-4 py-3">
         <label class="text-xs uppercase text-ink-tertiary" for="connect-server">Server</label>
         <select id="connect-server" class="input-field mt-1 h-9" data-testid="connect-server" [value]="selectedSlug()" (change)="select($any($event.target).value)">
-          @for (s of gatewayServers(); track s.slug) {
-            <option [value]="s.slug">{{ s.title }}</option>
+          @if (gatewayServers().length) {
+            <optgroup label="Servers behind the gateway">
+              @for (s of gatewayServers(); track s.slug) {
+                <option [value]="s.slug">{{ s.title }}</option>
+              }
+            </optgroup>
           }
+          <optgroup label="Store">
+            <option [value]="storeEndpoint" data-testid="store-endpoint-option">Agent Skills &amp; catalogue (store endpoint)</option>
+          </optgroup>
         </select>
       </div>
       <div class="card px-4 py-3 sm:col-span-2">
@@ -44,6 +52,23 @@
 <div class="page-body">
 <div class="mx-auto max-w-5xl space-y-8">
   @if (snippets(); as sn) {
+    @if (sn.store) {
+      <section class="card space-y-3 p-4 text-sm" aria-label="Store endpoint" data-testid="store-endpoint">
+        <p class="text-ink-secondary">
+          The store's own MCP endpoint gives your agent the published <b>Agent Skills</b> on demand (and catalogue search). It is not a gateway
+          server: skills are instructions and files, read from the store when the agent needs them. To install skills locally instead, use the plugin
+          marketplace below.
+        </p>
+        <dl class="divide-line rounded-lg border border-line-light">
+          @for (m of storeMethods; track m[0]) {
+            <div class="flex flex-col gap-1 p-3 sm:flex-row sm:items-center sm:justify-between">
+              <dt><code class="font-mono text-xs text-ink">{{ m[0] }}</code></dt>
+              <dd class="text-xs text-ink-secondary sm:text-right">{{ m[1] }}</dd>
+            </div>
+          }
+        </dl>
+      </section>
+    }
     <mat-tab-group animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
       <mat-tab label="VS Code">
         <div class="space-y-4">

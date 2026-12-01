@@ -71,8 +71,23 @@ describe('ConnectPage', () => {
     expect(el.textContent).not.toContain('file://');
   });
 
-  it('explains how to put a server behind the gateway when there is none', async () => {
+  it('offers the store skills endpoint, chosen by default when no server is behind the gateway', async () => {
     await flush([]);
     expect(el.querySelector('[data-testid="no-gateway-servers"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="gateway-url"]')?.textContent?.trim()).toBe(`${API}/mcp`);
+    expect(el.querySelector('[data-testid="store-endpoint"]')?.textContent).toContain('search_skills');
+    expect(el.textContent).toContain(`"mcp-store": {`);
+    expect(el.textContent).toContain(`"url": "${API}/mcp"`);
+  });
+
+  it('switches from a gateway server to the store skills endpoint', async () => {
+    await flush([server('github', 'GitHub')]);
+    expect(el.querySelector('[data-testid="store-endpoint"]')).toBeNull();
+    const select = el.querySelector<HTMLSelectElement>('[data-testid="connect-server"]')!;
+    select.value = '__store__';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    expect(el.querySelector('[data-testid="gateway-url"]')?.textContent?.trim()).toBe(`${API}/mcp`);
+    expect(el.querySelector('[data-testid="store-endpoint"]')).not.toBeNull();
   });
 });

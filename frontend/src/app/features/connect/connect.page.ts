@@ -11,11 +11,15 @@ import { CodeBlockComponent } from '../../shared/components/code-block.component
 import { PageHeaderComponent } from '../../shared/components/page-header.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 
+/** Picker value of the store's own MCP endpoint (`/mcp`: skills and catalogue search). */
+export const STORE_ENDPOINT = '__store__';
+
 /** Client configuration snippets for one server behind the gateway (`/gateway/<slug>/mcp`). */
 export function connectSnippets(server: Pick<ServerSummary, 'slug' | 'name' | 'gateway_url'>, apiOrigin: string) {
   const url = server.gateway_url ?? `${apiOrigin}/gateway/${server.slug}/mcp`;
   const id = server.slug;
   return {
+    store: false,
     url,
     claudeCode: `claude mcp add --transport http ${id} ${url}\n# then inside Claude Code:\n/mcp   # pick "${id}" → Authenticate`,
     claudeDesktop: json({ mcpServers: { [id]: { command: 'npx', args: ['-y', 'mcp-remote', url] } } }),
@@ -25,6 +29,24 @@ export function connectSnippets(server: Pick<ServerSummary, 'slug' | 'name' | 'g
     pat: `curl ${url} \\\n  -H "Authorization: Bearer mcps_…" \\\n  -H "Content-Type: application/json" \\\n  -H "Accept: application/json, text/event-stream" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
   };
 }
+
+/** Snippets for the store's own endpoint: Agent Skills (Skills extension and tools) and catalogue search. */
+export function storeSnippets(apiOrigin: string, id = 'mcp-store') {
+  const url = `${apiOrigin}/mcp`;
+  return {
+    ...connectSnippets({ slug: id, name: id, gateway_url: url }, apiOrigin),
+    store: true,
+    registry: `curl "${apiOrigin}/v0/servers?search=postgres"`,
+    pat: `curl ${url} \\\n  -H "Authorization: Bearer mcps_…" \\\n  -H "Content-Type: application/json" \\\n  -H "Accept: application/json, text/event-stream" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_skills","arguments":{"query":"pdf"}}}'`,
+  };
+}
+
+/** What the store endpoint offers (Skills extension SEP-2640 and convenience tools). */
+export const STORE_METHODS: readonly (readonly [string, string])[] = [
+  ['search_skills · get_skill · read_skill_file', 'Tools: find a skill, load its instructions and files (any MCP client)'],
+  ['skills/list · skills/get · resources/read', 'Skills extension (io.modelcontextprotocol/skills): skill:// resources with digests'],
+  ['search_servers · get_server', 'Tools: search the catalogue and get a server\'s configuration'],
+];
 
 /**
  * How to connect an MCP client: pick a server behind the store gateway, copy its configuration, sign in with the
@@ -49,12 +71,15 @@ export class ConnectPage {
   /** Servers the caller can see that are behind the gateway. */
   protected readonly servers = rxResource({ stream: () => this.api.listServers({ gateway: true, sort: 'name', page_size: 100 }) });
   protected readonly gatewayServers = computed(() => (this.servers.hasValue() ? this.servers.value().items : []));
-  /** The chosen server: the first one until the user picks another. */
-  protected readonly selectedSlug = linkedSignal(() => this.gatewayServers()[0]?.slug ?? '');
+  protected readonly storeEndpoint = STORE_ENDPOINT;
+  protected readonly storeMethods = STORE_METHODS;
+  /** The chosen server: the first gateway server (or the store endpoint) until the user picks another. */
+  protected readonly selectedSlug = linkedSignal(() => this.gatewayServers()[0]?.slug ?? STORE_ENDPOINT);
   protected readonly selected = computed(() => this.gatewayServers().find((s) => s.slug === this.selectedSlug()) ?? null);
   protected readonly snippets = computed(() => {
+    if (!this.servers.hasValue()) return null;
     const server = this.selected();
-    return server ? connectSnippets(server, this.apiOrigin) : null;
+    return server ? connectSnippets(server, this.apiOrigin) : storeSnippets(this.apiOrigin, this.marketplace.hasValue() ? this.marketplace.value().name : undefined);
   });
 
   protected readonly marketplace = rxResource({ stream: () => this.api.marketplaceInfo() });
