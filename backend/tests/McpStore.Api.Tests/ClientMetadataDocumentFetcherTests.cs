@@ -5,13 +5,17 @@ namespace McpStore.Api.Tests;
 
 public sealed class ClientMetadataDocumentFetcherTests
 {
-    [Theory]
-    [InlineData("vscode.dev", "vscode.dev", false)]
-    [InlineData("vscode.dev", "VSCODE.dev", false)]
-    [InlineData("vscode.dev", "proxy.corp.local", true)]
-    [InlineData(null, "vscode.dev", false)]
-    public void A_socket_to_another_host_is_the_configured_proxy(string? requested, string connected, bool proxy) =>
-        ClientMetadataDocumentFetcher.IsProxyHop(requested, connected).Should().Be(proxy);
+    [Fact]
+    public void A_proxy_tunnel_is_recognised_and_names_its_destination()
+    {
+        using var tunnel = new HttpRequestMessage(HttpMethod.Connect, "http://127.0.0.1:3128");
+        tunnel.Headers.Host = "vscode.dev:443";
+        ClientMetadataDocumentFetcher.ProxyTarget(tunnel, "127.0.0.1").Should().Be("vscode.dev", "a local proxy agent on 127.0.0.1 is trusted");
+
+        using var direct = new HttpRequestMessage(HttpMethod.Get, "https://vscode.dev/oauth/client-metadata.json");
+        ClientMetadataDocumentFetcher.ProxyTarget(direct, "vscode.dev").Should().BeNull("a direct socket keeps the public-address check");
+        ClientMetadataDocumentFetcher.ProxyTarget(direct, "proxy.corp.local").Should().Be("vscode.dev");
+    }
 
     [Theory]
     [InlineData("13.107.42.14", true)]

@@ -91,14 +91,14 @@ internal sealed partial class ClientMetadataDocumentFetcher(IHttpClientFactory h
             ConnectTimeout = Timeout,
             ConnectCallback = async (context, cancellationToken) =>
             {
-                var target = context.InitialRequestMessage.RequestUri?.IdnHost;
                 var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, cancellationToken);
                 IPAddress[] allowed;
-                if (IsProxyHop(target, context.DnsEndPoint.Host))
+                if (ProxyTarget(context.InitialRequestMessage, context.DnsEndPoint.Host) is { } target)
                 {
-                    // Connecting to the configured proxy (often on a private address): trust it, but the client's
-                    // host must still be public. The proxy resolves it again, so rebinding is limited by the proxy.
-                    await EnsurePublicAsync(target!, options, cancellationToken);
+                    // Connecting to the configured proxy (often on 127.0.0.1 or a private address, e.g. a corporate
+                    // agent): trust it, but the client's host must still be public. The proxy resolves it again,
+                    // so rebinding is limited by the proxy.
+                    await EnsurePublicAsync(target, options, cancellationToken);
                     allowed = addresses;
                 }
                 else
@@ -126,9 +126,28 @@ internal sealed partial class ClientMetadataDocumentFetcher(IHttpClientFactory h
         };
     }
 
-    /// <summary>True when the socket goes to another host than the requested one: the proxy configured for the process.</summary>
-    public static bool IsProxyHop(string? requestHost, string connectHost) =>
-        !string.IsNullOrEmpty(requestHost) && !string.Equals(requestHost, connectHost, StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// The host the request is really for when this socket goes to the proxy configured for the process, else
+    /// <c>null</c>. HTTPS through a proxy opens a tunnel with a <c>CONNECT</c> request addressed to the proxy, whose
+    /// <c>Host</c> header names the destination; a plain proxied request keeps the destination in its URI.
+    /// </summary>
+    public static string? ProxyTarget(HttpRequestMessage request, string connectHost)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Method == HttpMethod.Connect)
+        {
+            var authority = request.Headers.Host;
+            if (string.IsNullOrEmpty(authority) || !Uri.TryCreate($"https://{authority}", UriKind.Absolute, out var destination))
+            {
+                throw new HttpRequestException("The proxy tunnel has no destination host");
+            }
+
+            return destination.IdnHost;
+        }
+
+        var host = request.RequestUri?.IdnHost;
+        return !string.IsNullOrEmpty(host) && !string.Equals(host, connectHost, StringComparison.OrdinalIgnoreCase) ? host : null;
+    }
 
     private static async Task EnsurePublicAsync(string host, OAuthServerOptions options, CancellationToken ct)
     {
