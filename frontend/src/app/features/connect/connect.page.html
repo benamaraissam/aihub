@@ -1,95 +1,64 @@
 <div class="page">
-<header class="page-head space-y-4">
+<header class="page-head">
   <app-page-header
-    title="Connect an MCP server"
-    description="Pick a server behind the store gateway, or the store's skills endpoint, and add its URL to your MCP client. You sign in with your organization account; the gateway adds the server's own credentials."
+    title="Connect to the store"
+    description="Add the store to your MCP client once. You sign in with your organization account; the gateway adds each server's own credentials."
   />
-
-  @if (servers.error(); as error) {
-    <div class="alert alert-error" role="alert"><span>{{ error.message }}</span></div>
-  } @else if (!servers.hasValue()) {
-    <div class="skeleton h-24" aria-busy="true"></div>
-  } @else {
-    @if (!gatewayServers().length) {
-      <div class="alert alert-info" data-testid="no-gateway-servers">
-        <app-icon name="info" [size]="18" class="mt-0.5" />
-        <span>
-          No server is behind the gateway yet. Owners turn it on in the server's <b>Authentication</b> tab
-          (<i>Expose through the store proxy</i>).
-        </span>
-      </div>
-    }
-    <div class="grid gap-3 sm:grid-cols-3">
-      <div class="card px-4 py-3">
-        <label class="text-xs uppercase text-ink-tertiary" for="connect-server">Server</label>
-        <select id="connect-server" class="input-field mt-1 h-9" data-testid="connect-server" [value]="selectedSlug()" (change)="select($any($event.target).value)">
-          @if (gatewayServers().length) {
-            <optgroup label="Servers behind the gateway">
-              @for (s of gatewayServers(); track s.slug) {
-                <option [value]="s.slug">{{ s.title }}</option>
-              }
-            </optgroup>
-          }
-          <optgroup label="Store">
-            <option [value]="storeEndpoint" data-testid="store-endpoint-option">Agent Skills &amp; catalogue (store endpoint)</option>
-          </optgroup>
-        </select>
-      </div>
-      <div class="card px-4 py-3 sm:col-span-2">
-        <div class="text-xs uppercase text-ink-tertiary">Server URL</div>
-        <div class="mt-1 break-all font-mono text-sm text-ink" data-testid="gateway-url">{{ snippets()?.url }}</div>
-        <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-tertiary">
-          <span class="badge badge-outline font-mono">streamable-http</span>
-          <span class="badge badge-info"><app-icon name="shield-check" [size]="12" /> OAuth 2.0 · {{ issuer }}</span>
-          @if (selected(); as s) {
-            <a [routerLink]="['/servers', s.slug]" class="text-primary-600 hover:underline dark:text-primary-400">Server details</a>
-          }
-        </div>
-      </div>
-    </div>
-  }
 </header>
 <div class="page-body">
-<div class="mx-auto max-w-5xl space-y-8">
-  @if (snippets(); as sn) {
-    @if (sn.store) {
-      <section class="card space-y-3 p-4 text-sm" aria-label="Store endpoint" data-testid="store-endpoint">
-        <p class="text-ink-secondary">
-          The store's own MCP endpoint gives your agent the published <b>Agent Skills</b> on demand (and catalogue search). It is not a gateway
-          server: skills are instructions and files, read from the store when the agent needs them. To install skills locally instead, use the plugin
-          marketplace below.
-        </p>
-        <dl class="divide-line rounded-lg border border-line-light">
-          @for (m of storeMethods; track m[0]) {
-            <div class="flex flex-col gap-1 p-3 sm:flex-row sm:items-center sm:justify-between">
-              <dt><code class="font-mono text-xs text-ink">{{ m[0] }}</code></dt>
-              <dd class="text-xs text-ink-secondary sm:text-right">{{ m[1] }}</dd>
-            </div>
-          }
-        </dl>
-      </section>
-    }
+<div class="mx-auto max-w-5xl space-y-10">
+
+  <!-- 1. Store endpoint: skills and catalogue -->
+  <section class="space-y-4" aria-labelledby="store-title" data-testid="store-endpoint">
+    <h2 id="store-title" class="flex items-center gap-2 text-base font-semibold text-ink">
+      <span class="step-dot">1</span> Agent Skills and catalogue
+    </h2>
+    <p class="text-sm text-ink-secondary">
+      The store's own MCP endpoint gives your agent every skill you can see, read on demand, and search over the catalogue. Add it once.
+    </p>
+    <div class="card px-4 py-3">
+      <div class="text-xs uppercase text-ink-tertiary">Store endpoint</div>
+      <div class="mt-1 break-all font-mono text-sm text-ink" data-testid="store-url">{{ store().url }}</div>
+      <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-tertiary">
+        <span class="badge badge-outline font-mono">streamable-http</span>
+        <span class="badge badge-info"><app-icon name="shield-check" [size]="12" /> OAuth 2.0 · {{ issuer }}</span>
+      </div>
+    </div>
     <mat-tab-group animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
       <mat-tab label="VS Code">
         <div class="space-y-4">
           <p class="text-sm text-ink-secondary">
-            Add the server, then run <b>MCP: List Servers</b> → the server → <b>Start Server</b>: VS Code opens the sign-in page.
+            Add the server, then run <b>MCP: List Servers</b> → <b>{{ storeIdLabel() }}</b> → <b>Start Server</b>: VS Code opens the sign-in page.
           </p>
-          <app-code-block title=".vscode/mcp.json" [code]="sn.vscode" />
+          <app-code-block title=".vscode/mcp.json" [code]="store().vscode" />
+          <div class="alert alert-info text-sm" data-testid="vscode-skills">
+            <app-icon name="sparkles" [size]="18" class="mt-0.5" />
+            <div class="space-y-2">
+              <p>
+                <b>See the skills in VS Code</b> (1.147+, Copilot agent): turn on <code class="code-inline">{{ skillsSetting }}</code> (off by default), then
+                start a new chat. Skills show up when you type <code class="code-inline">/</code> as <code class="code-inline">/{{ storeIdLabel() }}:&lt;skill&gt;</code>,
+                and in <b>Chat: Open Customizations</b> → <b>Skills</b>. VS Code asks once to allow skills from the store.
+              </p>
+              <app-code-block title="settings.json" [code]="vscodeSkills" />
+            </div>
+          </div>
         </div>
       </mat-tab>
       <mat-tab>
         <ng-template mat-tab-label><app-icon name="terminal" [size]="16" /> Claude Code</ng-template>
-        <app-code-block title="terminal" [code]="sn.claudeCode" />
+        <div class="space-y-4">
+          <app-code-block title="terminal" [code]="store().claudeCode" />
+          <p class="text-sm text-ink-secondary">Clients without the Skills extension use the store's tools: <code class="code-inline">search_skills</code>, <code class="code-inline">get_skill</code>, <code class="code-inline">read_skill_file</code>.</p>
+        </div>
       </mat-tab>
       <mat-tab label="Claude Desktop">
         <div class="space-y-4">
-          <p class="text-sm text-ink-secondary">Settings → Connectors → <b>Add custom connector</b> with the server URL, or use <code class="code-inline">mcp-remote</code>:</p>
-          <app-code-block title="claude_desktop_config.json" [code]="sn.claudeDesktop" />
+          <p class="text-sm text-ink-secondary">Settings → Connectors → <b>Add custom connector</b> with the URL, or use <code class="code-inline">mcp-remote</code>:</p>
+          <app-code-block title="claude_desktop_config.json" [code]="store().claudeDesktop" />
         </div>
       </mat-tab>
       <mat-tab label="Cursor">
-        <app-code-block title=".cursor/mcp.json" [code]="sn.cursor" />
+        <app-code-block title=".cursor/mcp.json" [code]="store().cursor" />
       </mat-tab>
       <mat-tab>
         <ng-template mat-tab-label><app-icon name="key-round" [size]="16" /> Script</ng-template>
@@ -99,39 +68,66 @@
             <a routerLink="/dashboard" [queryParams]="{ tab: 'tokens' }" class="text-primary-600 hover:underline dark:text-primary-400">dashboard</a>.
             On-Behalf-Of servers need an organization sign-in and do not accept personal tokens.
           </p>
-          <app-code-block title="terminal" [code]="sn.pat" />
-        </div>
-      </mat-tab>
-      <mat-tab label="Registry API">
-        <div class="space-y-4">
-          <p class="text-sm text-ink-secondary">The catalogue implements the MCP Registry API (v0). In VS Code, point the MCP gallery at the store:</p>
-          <app-code-block title="settings.json" [code]="marketplaceSnippets().gallery" />
-          <app-code-block title="terminal" [code]="sn.registry" />
+          <app-code-block title="terminal" [code]="store().pat" />
         </div>
       </mat-tab>
     </mat-tab-group>
-  }
+  </section>
 
-  <section class="space-y-4" aria-labelledby="marketplace-title">
-    <h2 id="marketplace-title" class="flex items-center gap-2 text-base font-semibold text-ink"><app-icon name="boxes" [size]="18" class="text-primary-500" /> Plugin marketplace</h2>
+  <!-- 2. Servers behind the gateway -->
+  <section class="space-y-4" aria-labelledby="gateway-title" data-testid="gateway-servers">
+    <h2 id="gateway-title" class="flex items-center gap-2 text-base font-semibold text-ink">
+      <span class="step-dot">2</span> MCP servers
+    </h2>
     <p class="text-sm text-ink-secondary">
-      Every server behind the gateway and every skill is also a plugin of the store's marketplace. Add its URL once, then install plugins from your client.
+      Each server behind the gateway has its own URL. Add it the same way as the store endpoint, with its URL. The skills its publisher bundled come with it.
     </p>
+    <div class="card px-4 py-3">
+      <div class="text-xs uppercase text-ink-tertiary">Server URL</div>
+      <div class="mt-1 break-all font-mono text-sm text-ink" data-testid="gateway-pattern">{{ gatewayPattern }}</div>
+    </div>
+    <app-code-block title=".vscode/mcp.json" [code]="gatewayExample()" />
+    <p class="text-sm text-ink-secondary">
+      Every server page has its exact URL and configuration for each client in its <b>Install</b> tab.
+      <a routerLink="/servers" class="text-primary-600 hover:underline dark:text-primary-400">Browse servers</a>
+    </p>
+  </section>
+
+  <!-- 3. Marketplace -->
+  <section class="space-y-4" aria-labelledby="marketplace-title">
+    <h2 id="marketplace-title" class="flex items-center gap-2 text-base font-semibold text-ink">
+      <span class="step-dot">3</span> Plugin marketplace <span class="text-xs font-normal text-ink-tertiary">(optional)</span>
+    </h2>
+    <p class="text-sm text-ink-secondary">To install skills and servers as plugins instead, add the store's marketplace once, then install plugins from your client.</p>
     <div class="card px-4 py-3">
       <div class="text-xs uppercase text-ink-tertiary">Marketplace URL</div>
       <div class="mt-1 break-all font-mono text-sm text-ink" data-testid="marketplace-url">{{ marketplaceUrl() }}</div>
     </div>
-    <app-code-block title="VS Code · settings.json" [code]="marketplaceSnippets().vscode" />
-    <app-code-block title="Claude Code" [code]="marketplaceSnippets().claudeCode" />
+    <div class="grid gap-4 md:grid-cols-2">
+      <app-code-block title="VS Code · settings.json" [code]="marketplaceSnippets().vscode" />
+      <app-code-block title="Claude Code" [code]="marketplaceSnippets().claudeCode" />
+    </div>
+  </section>
+
+  <!-- 4. Registry API -->
+  <section class="space-y-4" aria-labelledby="registry-title">
+    <h2 id="registry-title" class="flex items-center gap-2 text-base font-semibold text-ink">
+      <span class="step-dot">4</span> MCP Registry API <span class="text-xs font-normal text-ink-tertiary">(optional)</span>
+    </h2>
+    <p class="text-sm text-ink-secondary">The catalogue implements the MCP Registry API (v0). Point VS Code's MCP gallery at the store to browse servers from the Extensions view.</p>
+    <div class="grid gap-4 md:grid-cols-2">
+      <app-code-block title="VS Code · settings.json" [code]="registry().gallery" />
+      <app-code-block title="terminal" [code]="registry().curl" />
+    </div>
   </section>
 
   <section class="rounded-xl border border-line-light bg-gradient-to-br from-primary-500/10 to-violet-500/10 p-6" aria-labelledby="auth-flow-title">
     <h2 id="auth-flow-title" class="flex items-center gap-2 text-base font-semibold text-ink"><app-icon name="shield-check" [size]="18" class="text-primary-500" /> How sign-in works</h2>
     <ol class="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-ink-secondary">
-      <li>Your client calls the server URL and is told to sign in at the store (<code class="code-inline">{{ issuer }}</code>).</li>
+      <li>Your client calls a store URL and is told to sign in at the store (<code class="code-inline">{{ issuer }}</code>).</li>
       <li>You sign in with <b class="text-ink">{{ providerNames() }}</b>; the store never sees your password.</li>
-      <li>The client gets a store token for this server only, renewed automatically and revocable at any time.</li>
-      <li>The gateway checks you can see the server and adds its credentials: a shared key, a service account, or your own identity (On-Behalf-Of).</li>
+      <li>The client gets a store token for that URL only, renewed automatically and revocable at any time.</li>
+      <li>You only see the skills and servers shared with you. The gateway adds each server's credentials: a shared key, a service account, or your own identity (On-Behalf-Of).</li>
     </ol>
   </section>
 </div>

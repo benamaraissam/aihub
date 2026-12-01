@@ -22,7 +22,7 @@ function normalize(name: string): string {
   imports: [FormsModule, IconComponent, SkillIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="input-field flex h-auto min-h-9 flex-wrap items-center gap-1.5 py-1.5" (click)="box.focus()">
+    <div class="input-box" (click)="box.focus()">
       @for (n of names(); track n) {
         <span class="badge badge-secondary gap-1 font-mono" data-testid="skill-chip">
           {{ n }}
@@ -31,27 +31,26 @@ function normalize(name: string): string {
           </button>
         </span>
       }
-      <div class="relative min-w-[10rem] flex-1">
-        <input
-          #box
-          [id]="inputId()"
-          type="text"
-          class="w-full bg-transparent font-mono text-sm outline-none placeholder:text-ink-muted"
-          autocomplete="off"
-          role="combobox"
-          aria-autocomplete="list"
-          [attr.aria-expanded]="open() && suggestions().length > 0"
-          [attr.aria-controls]="inputId() + '-list'"
-          [attr.aria-activedescendant]="open() && suggestions().length ? inputId() + '-opt-' + active() : null"
-          [placeholder]="names().length ? 'Add a skill…' : placeholder()"
-          data-testid="skill-picker-input"
-          [ngModel]="query()"
-          (ngModelChange)="type($event)"
-          (focus)="open.set(true)"
-          (blur)="blur()"
-          (keydown)="key($event)"
-        />
-      </div>
+      <input
+        #box
+        [id]="inputId()"
+        type="text"
+        class="input-bare font-mono"
+        style="outline: none; box-shadow: none"
+        autocomplete="off"
+        role="combobox"
+        aria-autocomplete="list"
+        [attr.aria-expanded]="open() && suggestions().length > 0"
+        [attr.aria-controls]="inputId() + '-list'"
+        [attr.aria-activedescendant]="open() && suggestions().length ? inputId() + '-opt-' + active() : null"
+        [placeholder]="names().length ? 'Add a skill…' : placeholder()"
+        data-testid="skill-picker-input"
+        [ngModel]="query()"
+        (ngModelChange)="type($event)"
+        (focus)="open.set(true)"
+        (blur)="blur()"
+        (keydown)="key($event)"
+      />
     </div>
     @if (open() && suggestions().length) {
       <div class="relative">

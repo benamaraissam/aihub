@@ -51,43 +51,20 @@ describe('ConnectPage', () => {
 
   afterEach(() => http.verify());
 
-  const flush = async (items: ReturnType<typeof server>[]) => {
-    http.expectOne((r) => r.url === `${API}/api/servers` && r.params.get('gateway') === 'true').flush({ items, total: items.length, page: 1, page_size: 100 });
-    http.expectOne(`${API}/api/marketplace/info`).flush({ name: 'mcp-store', git_http_url: `${API}/marketplace.git`, git_file_uri: 'file:///srv/data/marketplace.git', json_url: `${API}/marketplace.json`, plugins: [] });
+  const flush = async () => {
+    http.expectOne(`${API}/api/marketplace/info`).flush({ name: 'contoso-store', git_http_url: `${API}/marketplace.git`, git_file_uri: 'file:///srv/data/marketplace.git', json_url: `${API}/marketplace.json`, plugins: [] });
     await settle();
   };
 
-  it('lists gateway servers and shows the chosen one, with the marketplace URL only', async () => {
-    await flush([server('github', 'GitHub'), server('weather', 'Weather')]);
-    expect(el.querySelector('[data-testid="gateway-url"]')?.textContent).toContain(`${API}/gateway/github/mcp`);
-
-    const select = el.querySelector<HTMLSelectElement>('[data-testid="connect-server"]')!;
-    select.value = 'weather';
-    select.dispatchEvent(new Event('change'));
-    await settle();
-    expect(el.querySelector('[data-testid="gateway-url"]')?.textContent).toContain(`${API}/gateway/weather/mcp`);
-
+  it('explains how to connect the store once: skills endpoint, server URL pattern, marketplace', async () => {
+    await flush();
+    expect(el.querySelector('[data-testid="store-url"]')?.textContent?.trim()).toBe(`${API}/mcp`);
+    expect(el.textContent).toContain(`"contoso-store": {`);
+    expect(el.textContent).toContain(`"url": "${API}/mcp"`);
+    expect(el.querySelector('[data-testid="vscode-skills"]')?.textContent).toContain('chat.agentHost.mcpSkills.enabled');
+    expect(el.querySelector('[data-testid="gateway-pattern"]')?.textContent?.trim()).toBe(`${API}/gateway/<server>/mcp`);
+    expect(el.querySelector('[data-testid="connect-server"]')).toBeNull(); // no per-server picker
     expect(el.querySelector('[data-testid="marketplace-url"]')?.textContent).toContain(`${API}/marketplace.git`);
     expect(el.textContent).not.toContain('file://');
-  });
-
-  it('offers the store skills endpoint, chosen by default when no server is behind the gateway', async () => {
-    await flush([]);
-    expect(el.querySelector('[data-testid="no-gateway-servers"]')).not.toBeNull();
-    expect(el.querySelector('[data-testid="gateway-url"]')?.textContent?.trim()).toBe(`${API}/mcp`);
-    expect(el.querySelector('[data-testid="store-endpoint"]')?.textContent).toContain('search_skills');
-    expect(el.textContent).toContain(`"mcp-store": {`);
-    expect(el.textContent).toContain(`"url": "${API}/mcp"`);
-  });
-
-  it('switches from a gateway server to the store skills endpoint', async () => {
-    await flush([server('github', 'GitHub')]);
-    expect(el.querySelector('[data-testid="store-endpoint"]')).toBeNull();
-    const select = el.querySelector<HTMLSelectElement>('[data-testid="connect-server"]')!;
-    select.value = '__store__';
-    select.dispatchEvent(new Event('change'));
-    await settle();
-    expect(el.querySelector('[data-testid="gateway-url"]')?.textContent?.trim()).toBe(`${API}/mcp`);
-    expect(el.querySelector('[data-testid="store-endpoint"]')).not.toBeNull();
   });
 });

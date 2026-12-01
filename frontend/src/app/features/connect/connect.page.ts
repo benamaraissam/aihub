@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink } from '@angular/router';
@@ -13,19 +13,13 @@ import { IconComponent } from '../../shared/icon/icon.component';
 
 export { connectSnippets, storeSnippets };
 
-/** Picker value of the store's own MCP endpoint (`/mcp`: skills and catalogue search). */
-export const STORE_ENDPOINT = '__store__';
-
-/** What the store endpoint offers (Skills extension SEP-2640 and convenience tools). */
-export const STORE_METHODS: readonly (readonly [string, string])[] = [
-  ['search_skills · get_skill · read_skill_file', 'Tools: find a skill, load its instructions and files (any MCP client)'],
-  ['skills/list · skills/get · resources/read', 'Skills extension (io.modelcontextprotocol/skills): skill:// resources with digests'],
-  ['search_servers · get_server', 'Tools: search the catalogue and get a server\'s configuration'],
-];
+/** VS Code setting that loads Agent Skills from MCP servers (Skills extension, VS Code 1.147+, off by default). */
+export const VSCODE_MCP_SKILLS_SETTING = 'chat.agentHost.mcpSkills.enabled';
 
 /**
- * How to connect an MCP client: pick a server behind the store gateway, copy its configuration, sign in with the
- * organization account. Plugins come from the store's marketplace (one Git URL).
+ * How to connect an MCP client to the store, once for the whole store: its skills endpoint (`/mcp`), the gateway URL
+ * pattern of its servers (`/gateway/<slug>/mcp`, each server's Install tab has its ready-made configuration), the plugin
+ * marketplace and the registry API. Everything signs in with the organization account.
  */
 @Component({
   selector: 'app-connect-page',
@@ -42,22 +36,18 @@ export class ConnectPage {
   /** MCP clients sign in through the store's own OAuth server (docs/mcp-oauth.md): the API origin is the issuer. */
   protected readonly issuer = this.apiOrigin;
   protected readonly providerNames = computed(() => this.auth.providers().map((p) => p.displayName).join(', ') || 'your organization account');
-
-  /** Servers the caller can see that are behind the gateway. */
-  protected readonly servers = rxResource({ stream: () => this.api.listServers({ gateway: true, sort: 'name', page_size: 100 }) });
-  protected readonly gatewayServers = computed(() => (this.servers.hasValue() ? this.servers.value().items : []));
-  protected readonly storeEndpoint = STORE_ENDPOINT;
-  protected readonly storeMethods = STORE_METHODS;
-  /** The chosen server: the first gateway server (or the store endpoint) until the user picks another. */
-  protected readonly selectedSlug = linkedSignal(() => this.gatewayServers()[0]?.slug ?? STORE_ENDPOINT);
-  protected readonly selected = computed(() => this.gatewayServers().find((s) => s.slug === this.selectedSlug()) ?? null);
-  protected readonly snippets = computed(() => {
-    if (!this.servers.hasValue()) return null;
-    const server = this.selected();
-    return server ? connectSnippets(server, this.apiOrigin) : storeSnippets(this.apiOrigin, this.marketplace.hasValue() ? this.marketplace.value().name : undefined);
-  });
+  protected readonly skillsSetting = VSCODE_MCP_SKILLS_SETTING;
 
   protected readonly marketplace = rxResource({ stream: () => this.api.marketplaceInfo() });
+  protected readonly storeIdLabel = computed(() => (this.marketplace.hasValue() ? this.marketplace.value().name : 'mcp-store'));
+
+  /** The store endpoint: Agent Skills and catalogue search. */
+  protected readonly store = computed(() => storeSnippets(this.apiOrigin, this.storeIdLabel()));
+  /** A server behind the gateway: same configuration, its own URL. */
+  protected readonly gatewayPattern = `${this.apiOrigin}/gateway/<server>/mcp`;
+  protected readonly gatewayExample = computed(() => json({ servers: { '<server>': { type: 'http', url: this.gatewayPattern } } }));
+  protected readonly vscodeSkills = json({ [VSCODE_MCP_SKILLS_SETTING]: true });
+
   protected readonly marketplaceUrl = computed(() => (this.marketplace.hasValue() ? this.marketplace.value().git_http_url : `${this.apiOrigin}/marketplace.git`));
   protected readonly marketplaceSnippets = computed(() => {
     const url = this.marketplaceUrl();
@@ -65,11 +55,10 @@ export class ConnectPage {
     return {
       vscode: json({ 'chat.plugins.enabled': true, [setting]: [url] }),
       claudeCode: `/plugin marketplace add ${url}`,
-      gallery: json({ 'chat.mcp.gallery.serviceUrl': `${this.apiOrigin}/vscode` }),
     };
   });
-
-  protected select(slug: string): void {
-    this.selectedSlug.set(slug);
-  }
+  protected readonly registry = computed(() => ({
+    gallery: json({ 'chat.mcp.gallery.serviceUrl': `${this.apiOrigin}/vscode` }),
+    curl: `curl "${this.apiOrigin}/v0/servers?search=postgres"`,
+  }));
 }
