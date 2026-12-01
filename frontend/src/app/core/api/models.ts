@@ -21,6 +21,8 @@ export interface AuthProvider {
   client_id: string;
   scopes: string;
   audience: string | null;
+  /** Redirect URI registered at the provider (absolute or a path, case-sensitive); default `{origin}/auth/callback/{name}`. */
+  redirect_uri?: string | null;
 }
 
 /** `GET /api/auth/config`: the top-level fields describe the primary provider. */

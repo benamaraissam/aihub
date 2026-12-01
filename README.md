@@ -109,7 +109,7 @@ at once; `Auth__AdminUsers__0=<email>` bootstraps the first administrator.
 | any name with `Type=Keycloak` / `Oidc` | `Authority`, `ClientId`, `Audience` | `openid profile email` |
 
 The whole SPA sits behind a full-screen login page (Agentic behaviour). Register the redirect URI
-`{FrontendUrl}/auth/callback/<provider>` (e.g. `/auth/callback/azuread`, `/auth/callback/duende`) at each provider. Full steps in
+`{FrontendUrl}/auth/callback/<provider>` (e.g. `/auth/callback/azuread`, `/auth/callback/duende`) at each provider, or set `Auth:Providers:<name>:RedirectUri` to the URI already registered (exact case). Full steps in
 [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md).
 
 ## Connecting MCP clients

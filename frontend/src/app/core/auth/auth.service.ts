@@ -6,7 +6,7 @@ import { ApiError } from '../api/api-error';
 import { ApiService } from '../api/api.service';
 import { AuthProvider, Me, SessionToken } from '../api/models';
 import { AuthStore } from './auth.store';
-import { CALLBACK_PATH, callbackProvider, isPublicAuthPath, providersOf } from './oidc-config.loader';
+import { CALLBACK_PATH, callbackProvider, isPublicAuthPath, providerForCallback, providersOf, redirectUriOf } from './oidc-config.loader';
 
 const RETURN_KEY = 'mcp-store:returnTo';
 const PROVIDER_KEY = 'mcp-store:auth-provider';
@@ -88,17 +88,30 @@ export class AuthService {
   /**
    * Starts the Authorization Code + PKCE redirect at the given provider. Rejects (instead of failing silently inside
    * the OIDC library) when the provider's discovery document cannot be loaded.
+   *
+   * When the provider's registered redirect URI is on another origin (e.g. `localhost` vs `127.0.0.1`), the PKCE state
+   * would be stored where the callback cannot read it: the login restarts on that origin instead.
    */
   async signInWith(provider: string, returnTo = '/'): Promise<void> {
-    const target = this.providers().find((p) => p.name === provider);
+    const target = this.providers().find((p) => p.name.toLowerCase() === provider.toLowerCase());
     if (!target) {
       throw new Error(`Unknown sign-in provider "${provider}".`);
     }
+    const redirectOrigin = new URL(redirectUriOf(target, window.location.origin)).origin;
+    if (redirectOrigin !== window.location.origin) {
+      const query = new URLSearchParams({ provider: target.name });
+      const back = safeReturnTo(returnTo);
+      if (back !== '/') {
+        query.set('returnUrl', back);
+      }
+      window.location.assign(`${redirectOrigin}/login?${query.toString()}`);
+      return;
+    }
     await assertReachable(target);
     writeStorage(sessionStorage, RETURN_KEY, safeReturnTo(returnTo));
-    writeStorage(localStorage, PROVIDER_KEY, provider);
-    this.providerName.set(provider);
-    this.oidc.authorize(provider);
+    writeStorage(localStorage, PROVIDER_KEY, target.name);
+    this.providerName.set(target.name);
+    this.oidc.authorize(target.name);
   }
 
   /** Where to go after a successful callback. */
@@ -137,12 +150,12 @@ export class AuthService {
       this.callbackError.set(providerError);
       return;
     }
-    const provider = callbackProvider(window.location.pathname) ?? this.activeProvider()?.name;
-    const target = this.providers().find((p) => p.name === provider);
+    const target = providerForCallback(this.providers(), window.location.pathname) ?? this.activeProvider();
     if (!target) {
-      this.callbackError.set(`Unknown sign-in provider "${provider ?? ''}".`);
+      this.callbackError.set(`Unknown sign-in provider "${callbackProvider(window.location.pathname) ?? ''}".`);
       return;
     }
+    this.providerName.set(target.name);
 
     const result = await firstValueFrom(this.oidc.checkAuth(window.location.href, target.name));
     if (!result.isAuthenticated || (!result.idToken && !result.accessToken)) {

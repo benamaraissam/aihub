@@ -62,6 +62,9 @@ automatically on an unknown `kid`.
 Register at **every** provider (replace the origin with your `Store:FrontendUrl`):
 
 - redirect URI `http://127.0.0.1:4200/auth/callback/<provider>` — `/auth/callback/azuread`, `/auth/callback/duende`, … (one per provider, like Agentic)
+  — or set `Auth:Providers:<name>:RedirectUri` to the exact URI already registered there. Entra compares it
+  **case-sensitively** and per host (`localhost` ≠ `127.0.0.1`). An absolute URI on another origin makes the login
+  page restart on that origin first, so the PKCE state and the store session live where the callback lands.
 - post-logout redirect URI `http://127.0.0.1:4200/`
 - allowed CORS / web origin `http://127.0.0.1:4200`
 
@@ -76,11 +79,13 @@ dotnet user-secrets set Auth:Providers:AzureAd:Enabled true
 dotnet user-secrets set Auth:Providers:AzureAd:TenantId <Agentic AuthProviders:AzureAd:TenantId>
 dotnet user-secrets set Auth:Providers:AzureAd:ClientId <Agentic AuthProviders:AzureAd:SpaClientId>
 dotnet user-secrets set Auth:Providers:AzureAd:Scopes "openid profile email"
+dotnet user-secrets set Auth:Providers:AzureAd:RedirectUri http://localhost:4200/auth/callback/AzureAd
 dotnet user-secrets set Auth:AdminUsers:0 you@example.com
 ```
 
-and add `http://127.0.0.1:4200/auth/callback/azuread` as a *Single-page application* redirect URI of that
-registration.
+`http://localhost:4200/auth/callback/AzureAd` is the *Single-page application* redirect URI Agentic's registration
+already has (exact case). Clicking **Microsoft** on `http://127.0.0.1:4200` moves to `http://localhost:4200`
+before redirecting; stay on `localhost:4200` afterwards (the session is stored per origin).
 
 **Production:** enable your provider(s) and set `Auth__Providers__Dev__Enabled=false`. The legacy
 single-provider settings (`Auth:Mode=Oidc` + top-level `Auth:Authority`, `Auth:ClientId`, …) still work: they

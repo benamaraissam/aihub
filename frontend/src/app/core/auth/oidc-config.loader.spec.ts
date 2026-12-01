@@ -1,5 +1,5 @@
-import { AuthConfig } from '../api/models';
-import { buildOidcConfig, callbackProvider, isPublicAuthPath, providersOf } from './oidc-config.loader';
+import { AuthConfig, AuthProvider } from '../api/models';
+import { buildOidcConfig, callbackProvider, isPublicAuthPath, providerForCallback, providersOf, redirectUriOf } from './oidc-config.loader';
 
 const legacy: AuthConfig = { mode: 'dev', issuer: 'http://127.0.0.1:5080/dev-idp', client_id: 'mcp-store-web', scopes: 'openid mcp-store-api offline_access', audience: 'mcp-store-api' };
 
@@ -39,5 +39,23 @@ describe('oidc config loader', () => {
     expect(isPublicAuthPath('/logout')).toBe(true);
     expect(isPublicAuthPath('/loginx')).toBe(false);
     expect(isPublicAuthPath('/admin')).toBe(false);
+  });
+
+  it('uses the registered redirect URI verbatim and maps its callback back to the provider', () => {
+    const base = { type: 'azuread' as const, display_name: 'Microsoft', issuer: 'https://login.microsoftonline.com/t/v2.0', client_id: 'spa-app', scopes: 'openid', audience: null };
+    const azure: AuthProvider = { ...base, name: 'azuread', redirect_uri: 'http://localhost:4200/auth/callback/AzureAd' };
+    const relative: AuthProvider = { ...base, name: 'corp', redirect_uri: '/auth/callback/Corp' };
+    const plain: AuthProvider = { ...base, name: 'duende', redirect_uri: null };
+
+    expect(redirectUriOf(azure, 'http://127.0.0.1:4200')).toBe('http://localhost:4200/auth/callback/AzureAd');
+    expect(buildOidcConfig(azure, 'http://localhost:4200').redirectUrl).toBe('http://localhost:4200/auth/callback/AzureAd');
+    expect(redirectUriOf(relative, 'http://127.0.0.1:4200')).toBe('http://127.0.0.1:4200/auth/callback/Corp');
+    expect(redirectUriOf(plain, 'http://127.0.0.1:4200')).toBe('http://127.0.0.1:4200/auth/callback/duende');
+
+    const providers = [azure, relative, plain];
+    expect(providerForCallback(providers, '/auth/callback/AzureAd')?.name).toBe('azuread');
+    expect(providerForCallback(providers, '/auth/callback/corp')?.name).toBe('corp');
+    expect(providerForCallback(providers, '/auth/callback/duende')?.name).toBe('duende');
+    expect(providerForCallback(providers, '/auth/callback/unknown')).toBeNull();
   });
 });

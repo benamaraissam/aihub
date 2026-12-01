@@ -63,6 +63,13 @@ public sealed class AuthProviderOptions
     /// <summary>Claim carrying roles; defaults per type (<c>roles</c> for Entra/Keycloak, <c>role</c> for Duende).</summary>
     public string? RolesClaim { get; set; }
 
+    /// <summary>
+    /// Redirect URI the SPA sends to this provider, exactly as registered there (case-sensitive), e.g.
+    /// <c>http://localhost:4200/auth/callback/AzureAd</c>. Absolute or a path on the SPA origin. Empty =
+    /// <c>{spa origin}/auth/callback/{name}</c>.
+    /// </summary>
+    public string? RedirectUri { get; set; }
+
     /// <summary>Extra accepted issuers (Entra v1 issuer is added automatically when <see cref="TenantId"/> is set).</summary>
     public IList<string> AcceptedIssuers { get; } = new List<string>();
 
@@ -92,6 +99,9 @@ public sealed record AuthProvider
     public required string Scopes { get; init; }
 
     public required string RolesClaim { get; init; }
+
+    /// <summary>Registered redirect URI override (see <see cref="AuthProviderOptions.RedirectUri"/>).</summary>
+    public string? RedirectUri { get; init; }
 
     /// <summary><see cref="Issuer"/> plus accepted aliases (with and without trailing slash).</summary>
     public required IReadOnlyList<string> ValidIssuers { get; init; }
@@ -259,6 +269,7 @@ public sealed class AuthOptions
                 ClientId = string.IsNullOrWhiteSpace(o.ClientId) ? "mcp-store-web" : o.ClientId,
                 Scopes = string.IsNullOrWhiteSpace(o.Scopes) ? $"openid profile email {audience} offline_access" : o.Scopes,
                 RolesClaim = o.RolesClaim ?? "roles",
+            RedirectUri = NullIfBlank(o.RedirectUri),
                 ValidIssuers = [devIssuer],
                 RequireHttpsMetadata = false,
                 UserInfoFallback = false,
@@ -302,11 +313,14 @@ public sealed class AuthOptions
             ClientId = o.ClientId,
             Scopes = string.IsNullOrWhiteSpace(o.Scopes) ? "openid profile email" : o.Scopes,
             RolesClaim = string.IsNullOrWhiteSpace(o.RolesClaim) ? (o.Type == AuthProviderType.Duende ? "role" : "roles") : o.RolesClaim,
+            RedirectUri = NullIfBlank(o.RedirectUri),
             ValidIssuers = valid,
             RequireHttpsMetadata = o.RequireHttpsMetadata ?? true,
             UserInfoFallback = o.UserInfoFallback ?? true,
         };
     }
+
+    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static string DefaultDisplayName(AuthProviderType type) => type switch
     {

@@ -28,6 +28,8 @@ export class LoginPage {
 
   /** Page to open after signing in (set by the auth guard). */
   readonly returnUrl = input<string | undefined>();
+  /** Provider to start right away (set when the login restarts on the provider's redirect origin). */
+  readonly provider = input<string | undefined>();
   /** `1` when the previous session expired. */
   readonly sessionExpired = input(false, {
     transform: (v: string | boolean | undefined) => v === true || v === '1' || v === 'true',
@@ -48,10 +50,20 @@ export class LoginPage {
     'Agent Skills for Claude, Cursor & VS Code',
   ];
 
+  private autoStarted = false;
+
   constructor() {
     effect(() => {
       if (this.auth.isAuthenticated()) {
         void this.router.navigateByUrl(safeReturnTo(this.returnUrl()), { replaceUrl: true });
+      }
+    });
+    effect(() => {
+      const name = this.provider()?.toLowerCase();
+      const target = name ? this.auth.providers().find((p) => p.name.toLowerCase() === name) : undefined;
+      if (target && !this.autoStarted && !this.auth.isLoading() && !this.auth.isAuthenticated()) {
+        this.autoStarted = true;
+        void this.loginWith(target);
       }
     });
   }

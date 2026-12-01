@@ -69,6 +69,7 @@ public sealed partial class AuthController(
                 ClientId = p.ClientId,
                 Scopes = p.Scopes,
                 Audience = p.Audience,
+                RedirectUri = p.RedirectUri,
             }).ToList(),
         };
     }

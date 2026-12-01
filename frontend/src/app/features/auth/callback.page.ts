@@ -65,7 +65,7 @@ export class CallbackPage implements OnInit {
   protected readonly providerLabel = computed(() => {
     const name = this.provider();
     return (
-      this.auth.providers().find((p) => p.name === name)?.display_name ??
+      this.auth.providers().find((p) => p.name.toLowerCase() === name?.toLowerCase())?.display_name ??
       this.auth.activeProvider()?.display_name ??
       'Single sign-on'
     );

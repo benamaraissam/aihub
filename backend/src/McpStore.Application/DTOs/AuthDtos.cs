@@ -43,6 +43,9 @@ public sealed record AuthProviderDto
     public required string Scopes { get; init; }
 
     public string? Audience { get; init; }
+
+    /// <summary>Redirect URI registered at the provider (absolute or a path); null = <c>{origin}/auth/callback/{name}</c>.</summary>
+    public string? RedirectUri { get; init; }
 }
 
 /// <summary>Body of <c>POST /api/auth/{provider}/token</c>: what the provider returned to the SPA.</summary>

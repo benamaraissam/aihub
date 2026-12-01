@@ -20,6 +20,28 @@ export function callbackProvider(pathname: string): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+/**
+ * Redirect URI sent to the provider. Must match the provider's registration exactly (Entra compares it
+ * case-sensitively), so a configured `redirect_uri` is used verbatim; relative values resolve against `origin`.
+ */
+export function redirectUriOf(provider: AuthProvider, origin: string): string {
+  const configured = provider.redirect_uri?.trim();
+  if (!configured) {
+    return `${origin}${CALLBACK_PATH}/${provider.name}`;
+  }
+  return /^https?:\/\//i.test(configured) ? configured : `${origin}${configured.startsWith('/') ? '' : '/'}${configured}`;
+}
+
+/** Provider whose redirect URI is `pathname` (exact path first, then the callback segment ignoring case). */
+export function providerForCallback(providers: AuthProvider[], pathname: string): AuthProvider | null {
+  const exact = providers.find((p) => new URL(redirectUriOf(p, 'http://spa.invalid')).pathname === pathname);
+  if (exact) {
+    return exact;
+  }
+  const segment = callbackProvider(pathname)?.toLowerCase();
+  return segment ? (providers.find((p) => p.name.toLowerCase() === segment) ?? null) : null;
+}
+
 /** Providers of an `/api/auth/config` document; older APIs only describe one provider in the top-level fields. */
 export function providersOf(config: AuthConfig | null): AuthProvider[] {
   if (!config) {
@@ -48,7 +70,7 @@ export function buildOidcConfig(provider: AuthProvider, origin: string): OpenIdC
     configId: provider.name,
     authority: provider.issuer.replace(/\/+$/, ''),
     clientId: provider.client_id,
-    redirectUrl: `${origin}${CALLBACK_PATH}/${provider.name}`,
+    redirectUrl: redirectUriOf(provider, origin),
     postLogoutRedirectUri: `${origin}/login`,
     scope: scopes.join(' '),
     responseType: 'code',
