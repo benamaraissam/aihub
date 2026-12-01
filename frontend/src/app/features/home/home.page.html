@@ -2,14 +2,7 @@
   <header class="page-head">
     <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
       <div class="min-w-0">
-        <div class="flex flex-wrap items-center gap-2">
-          <h1 class="text-xl font-semibold tracking-tight text-ink">
-            The registry for <span class="bg-gradient-to-r from-primary-500 to-violet-500 bg-clip-text text-transparent">MCP servers</span> and
-            <span class="bg-gradient-to-r from-violet-500 to-fuchsia-500 bg-clip-text text-transparent">Agent Skills</span>
-          </h1>
-          <span class="badge badge-accent"><app-icon name="shield-check" [size]="12" /> {{ providerLabel() }}</span>
-        </div>
-        <p class="mt-0.5 line-clamp-1 text-sm text-ink-tertiary">Discover, publish and install reviewed, versioned servers and skills, ready to paste into Claude, Cursor or VS Code.</p>
+        <h1 class="text-xl font-semibold tracking-tight text-ink">Catalogue</h1>
       </div>
       <form class="relative w-full lg:w-[420px]" role="search" (ngSubmit)="search()">
         <app-icon name="search" [size]="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
@@ -103,15 +96,6 @@
         }
       } @else {
         <app-card-grid-skeleton [count]="3" />
-      }
-    </section>
-
-    <section class="grid gap-4 rounded-xl border border-line-light bg-surface-card p-5 md:grid-cols-3">
-      @for (f of features; track f.title) {
-        <div>
-          <h3 class="text-sm font-semibold text-ink">{{ f.title }}</h3>
-          <p class="mt-1 text-[13px] text-ink-secondary">{{ f.body }}</p>
-        </div>
       }
     </section>
   </div>
