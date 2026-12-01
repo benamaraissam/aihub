@@ -121,6 +121,11 @@ public sealed class ConnectionTests(StoreApiFactory factory)
             // the upstream's tools are still proxied
             var tools = await McpRpc.ResultAsync(await McpRpc.Post2026Async(alice, path, "tools/list", null, 6));
             tools.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).Should().Equal("remote_echo");
+
+            // edited in place: the gateway serves the new list on the next request
+            (await alice.Put($"/api/servers/{slug}/skills", new { bundled_skills = new[] { "sql-query-review" } })).StatusCode.Should().Be(HttpStatusCode.OK);
+            var edited = await McpRpc.ResultAsync(await McpRpc.Post2026Async(alice, path, "skills/list", null, 7));
+            edited.GetProperty("skills").EnumerateArray().Select(s => s.GetProperty("uri").GetString()).Should().Equal("skill://sql-query-review/SKILL.md");
         }
         finally
         {
@@ -128,6 +133,28 @@ public sealed class ConnectionTests(StoreApiFactory factory)
             await process.WaitForExitAsync(HttpJson.Ct);
             process.Dispose();
         }
+    }
+
+    [Fact]
+    public async Task Bundled_skills_are_edited_in_place_by_the_servers_managers()
+    {
+        using var alice = await factory.As("alice");
+        using var bob = await factory.As("bob");
+        var slug = await CreatePrivateRemoteAsync(alice, "https://mcp.example.com/mcp", "pdf-processing");
+
+        using var saved = await alice.Put($"/api/servers/{slug}/skills", new { bundled_skills = new[] { "sql-query-review", "pdf-processing", "sql-query-review" } });
+        saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(HttpJson.Ct));
+        (await saved.Json()).EnumerateArray().Select(s => s.GetProperty("name").GetString()).Should().Equal("sql-query-review", "pdf-processing");
+
+        var detail = await alice.GetJson($"/api/servers/{slug}");
+        detail.GetProperty("versions").GetArrayLength().Should().Be(1, "no new version is published");
+        detail.GetProperty("latest_version").GetProperty("bundled_skills").EnumerateArray().Select(n => n.GetString()).Should().Equal("sql-query-review", "pdf-processing");
+
+        (await alice.Put($"/api/servers/{slug}/skills", new { bundled_skills = Array.Empty<string>() })).StatusCode.Should().Be(HttpStatusCode.OK, "all can be removed");
+        (await alice.GetJson($"/api/servers/{slug}/skills")).GetArrayLength().Should().Be(0);
+
+        (await alice.Put($"/api/servers/{slug}/skills", new { bundled_skills = new[] { "Not A Skill" } })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await bob.Put($"/api/servers/{slug}/skills", new { bundled_skills = new[] { "pdf-processing" } })).StatusCode.Should().Be(HttpStatusCode.NotFound, "hidden from bob");
     }
 
     [Fact]

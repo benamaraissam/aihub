@@ -118,6 +118,11 @@ export class ApiService {
     return this.get(`/api/servers/${enc(slug)}/skills`);
   }
 
+  /** Replaces the skills bundled with the latest version, without a new version (owner, managers, admins). */
+  setServerSkills(slug: string, bundledSkills: string[]): Observable<SkillSummary[]> {
+    return this.send('PUT', `/api/servers/${enc(slug)}/skills`, { bundled_skills: bundledSkills });
+  }
+
   installServer(slug: string): Observable<InstallResult> {
     return this.send('POST', `/api/servers/${enc(slug)}/install`);
   }

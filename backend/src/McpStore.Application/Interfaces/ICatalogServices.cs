@@ -56,6 +56,9 @@ public interface IServerService
 
     Task<IReadOnlyList<SkillSummaryDto>> BundledSkillsAsync(string idOrSlug, CancellationToken cancellationToken = default);
 
+    /// <summary>Replaces the skills bundled with the latest version, in place (owner, managers, admins).</summary>
+    Task<IReadOnlyList<SkillSummaryDto>> SetBundledSkillsAsync(string idOrSlug, BundledSkillsRequest request, CancellationToken cancellationToken = default);
+
     Task<InstallResultDto> InstallAsync(string idOrSlug, bool install, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<ReviewDto>> ReviewsAsync(string idOrSlug, CancellationToken cancellationToken = default);

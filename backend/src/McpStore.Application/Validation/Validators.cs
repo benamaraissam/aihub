@@ -40,6 +40,18 @@ public sealed class ServerVersionRequestValidator : AbstractValidator<ServerVers
     }
 }
 
+public sealed class BundledSkillsRequestValidator : AbstractValidator<BundledSkillsRequest>
+{
+    public const int MaxSkills = 50;
+
+    public BundledSkillsRequestValidator()
+    {
+        RuleFor(r => r.BundledSkills).NotNull()
+            .Must(s => s.Count <= MaxSkills).WithMessage($"A server bundles at most {MaxSkills} skills");
+        RuleForEach(r => r.BundledSkills).Matches(Naming.SkillNameRegex()).WithMessage("Bundled skills must be skill names");
+    }
+}
+
 public sealed class ServerCreateRequestValidator : AbstractValidator<ServerCreateRequest>
 {
     public ServerCreateRequestValidator()

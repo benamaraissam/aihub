@@ -35,6 +35,12 @@ public sealed record ServerVersionRequest
     public IReadOnlyList<string> BundledSkills { get; init; } = [];
 }
 
+/// <summary>Replaces the Agent Skills bundled with a server's latest version.</summary>
+public sealed record BundledSkillsRequest
+{
+    public IReadOnlyList<string> BundledSkills { get; init; } = [];
+}
+
 public sealed record ServerCreateRequest
 {
     public string Name { get; init; } = string.Empty;

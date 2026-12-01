@@ -217,6 +217,9 @@ Skills bundled with a server (its latest version's `bundled_skills`) are served 
 extension (`skills/list`, `skills/get`, `resources/directory/read`) and `skill://<name>/…` resources next to the
 upstream's own resources, plus a note in the server instructions. One URL gives the agent the tools and the
 instructions to use them; the store's `/mcp` endpoint still serves the whole skill catalogue.
+Owners and managers change the list in place from the server's **Skills** tab (`PUT /api/servers/{slug}/skills`),
+without publishing a new version. VS Code (1.147+) lists them as `/` commands once `chat.agentHost.mcpSkills.enabled`
+is on.
 
 With *Expose through the store proxy*, clients use `/gateway/<slug>/mcp` with their store token and the store
 adds the credential (the caller's own key, or their On-Behalf-Of token). *Test connection* opens an MCP session with

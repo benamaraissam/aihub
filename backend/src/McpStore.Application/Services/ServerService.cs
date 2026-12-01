@@ -27,7 +27,8 @@ internal sealed class ServerService(
     IValidator<ServerCreateRequest> createValidator,
     IValidator<ServerUpdateRequest> updateValidator,
     IValidator<ServerVersionRequest> versionValidator,
-    IValidator<ReviewRequest> reviewValidator) : IServerService
+    IValidator<ReviewRequest> reviewValidator,
+    IValidator<BundledSkillsRequest> skillsValidator) : IServerService
 {
     private StoreOptions Store => storeOptions.Value;
 
@@ -270,6 +271,19 @@ internal sealed class ServerService(
     {
         var server = await FindVisibleAsync(idOrSlug, cancellationToken);
         return RegistryExport.ClientConfigs(server, PickVersion(server, version), Store);
+    }
+
+    public async Task<IReadOnlyList<SkillSummaryDto>> SetBundledSkillsAsync(string idOrSlug, BundledSkillsRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        currentUser.RequireUserId();
+        var (server, _) = await FindAsync(idOrSlug, AccessLevel.Manager, cancellationToken);
+        await skillsValidator.EnsureValidAsync(request, cancellationToken);
+        var version = server.LatestVersion ?? throw new ConflictException("This server has no version yet");
+        version.BundledSkills = [.. request.BundledSkills.Select(n => n.Trim().ToLowerInvariant()).Distinct(StringComparer.Ordinal)];
+        server.UpdatedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(cancellationToken);
+        return await BundledSkillsAsync(server.Slug, cancellationToken);
     }
 
     public async Task<IReadOnlyList<SkillSummaryDto>> BundledSkillsAsync(string idOrSlug, CancellationToken cancellationToken = default)

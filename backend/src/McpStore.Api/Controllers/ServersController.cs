@@ -129,6 +129,15 @@ public sealed class ServersController(IServerService servers) : ControllerBase
     public Task<IReadOnlyList<SkillSummaryDto>> Skills(string slug, CancellationToken cancellationToken) =>
         servers.BundledSkillsAsync(slug, cancellationToken);
 
+    /// <summary>
+    /// Replaces the skills bundled with the latest version, without publishing a new version (owner, managers, admins).
+    /// They are served on the server's gateway URL.
+    /// </summary>
+    [HttpPut("{slug}/skills")]
+    [Authorize]
+    public Task<IReadOnlyList<SkillSummaryDto>> SetSkills(string slug, BundledSkillsRequest request, CancellationToken cancellationToken) =>
+        servers.SetBundledSkillsAsync(slug, request, cancellationToken);
+
     /// <summary>Adds the server to the caller's installs.</summary>
     [HttpPost("{slug}/install")]
     [Authorize]

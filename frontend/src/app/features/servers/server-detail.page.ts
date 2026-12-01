@@ -80,7 +80,7 @@ export class ServerDetailPage {
     const s = this.server.hasValue() ? this.server.value() : null;
     return TABS.filter(
       (t) =>
-        (t !== 'skills' || !!s?.latest_version?.bundled_skills.length) &&
+        (t !== 'skills' || !!s?.latest_version?.bundled_skills.length || (!!s?.latest_version && canManage(s.access))) &&
         (t !== 'sharing' || canManage(s?.access)),
     );
     // Same keys, same list: reloading the server (e.g. after saving its connection) must not reset the selected tab.
@@ -118,6 +118,15 @@ export class ServerDetailPage {
     this.server.update((current) => {
       if (!current?.latest_version) return current;
       const latest = { ...current.latest_version, tools: result.tools };
+      return { ...current, latest_version: latest, versions: current.versions.map((v) => (v.id === latest.id ? latest : v)) };
+    });
+  }
+
+  /** Bundled skills edited in place: patch the latest version's list (tab visibility, Publish new version prefill). */
+  protected skillsSaved(names: string[]): void {
+    this.server.update((current) => {
+      if (!current?.latest_version) return current;
+      const latest = { ...current.latest_version, bundled_skills: names };
       return { ...current, latest_version: latest, versions: current.versions.map((v) => (v.id === latest.id ? latest : v)) };
     });
   }
