@@ -25,9 +25,10 @@ export const routes: Routes = [
     loadComponent: () => import('./features/auth/logout.page').then((m) => m.LogoutPage),
   },
 
-  // Everything else requires a session (Agentic behaviour).
+  // Everything else requires a session (Agentic behaviour) and renders inside the app shell (sidebar + header).
   {
     path: '',
+    loadComponent: () => import('./layout/app-shell/app-shell.component').then((m) => m.AppShellComponent),
     canActivateChild: [authGuard],
     children: [
       {

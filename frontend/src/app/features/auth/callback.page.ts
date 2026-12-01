@@ -10,7 +10,7 @@ import { AuthService } from '../../core/auth/auth.service';
   selector: 'app-callback-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="flex h-screen items-center justify-center bg-surface-ground p-6">
+    <main class="flex h-screen items-center justify-center bg-surface-ground p-6">
       @if (auth.callbackError() && !auth.isAuthenticated()) {
         <div
           class="w-full max-w-md rounded-2xl border border-line bg-surface-card p-8 text-center shadow-xl"
@@ -54,7 +54,7 @@ import { AuthService } from '../../core/auth/auth.service';
           <p class="text-sm text-ink-secondary">Completing {{ providerLabel() }} sign-in…</p>
         </div>
       }
-    </div>
+    </main>
   `,
 })
 export class CallbackPage implements OnInit {

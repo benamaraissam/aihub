@@ -1,0 +1,20 @@
+<div class="app-container" [class.app-sidebar-collapsed]="collapsed()">
+  <button type="button" class="skip-link" (click)="focusMain()">Skip to content</button>
+  <app-sidebar
+    [isCollapsed]="collapsed()"
+    [mobileOpen]="isMobile() && mobileOpen()"
+    (collapseToggled)="toggleCollapse()"
+    (mobileDrawerClose)="mobileOpen.set(false)"
+  />
+  <div class="app-content">
+    <app-header (toggleSidebar)="toggleSidebar()" />
+    <main class="main-content">
+      <div id="main-content" class="content-area" tabindex="-1">
+        <router-outlet />
+      </div>
+    </main>
+  </div>
+  @if (isMobile() && mobileOpen()) {
+    <div class="sidebar-overlay" (click)="mobileOpen.set(false)" aria-hidden="true"></div>
+  }
+</div>

@@ -6,28 +6,8 @@
     <p class="max-w-md text-xs text-ink-tertiary">Check that the backend is running and that <code class="code-inline">assets/config.json</code> points to it.</p>
     <button type="button" class="btn btn-gradient" (click)="reload()"><app-icon name="refresh-cw" [size]="16" /> Retry</button>
   </div>
-} @else if (isPublicAuthRoute() || !auth.isAuthenticated()) {
-  <!-- Login, callback and logout render full screen, without the shell (Agentic behaviour). -->
-  <main class="h-screen overflow-hidden bg-surface-ground"><router-outlet /></main>
 } @else {
-  <div class="app-container" [class.app-sidebar-collapsed]="collapsed()">
-    <button type="button" class="skip-link" (click)="focusMain()">Skip to content</button>
-    <app-sidebar
-      [isCollapsed]="collapsed()"
-      [mobileOpen]="isMobile() && mobileOpen()"
-      (collapseToggled)="toggleCollapse()"
-      (mobileDrawerClose)="mobileOpen.set(false)"
-    />
-    <div class="app-content">
-      <app-header (toggleSidebar)="toggleSidebar()" />
-      <main class="main-content">
-        <div id="main-content" class="content-area" tabindex="-1">
-          <router-outlet />
-        </div>
-      </main>
-    </div>
-    @if (isMobile() && mobileOpen()) {
-      <div class="sidebar-overlay" (click)="mobileOpen.set(false)" aria-hidden="true"></div>
-    }
-  </div>
+  <!-- One outlet only: login, callback and logout render full screen; signed-in pages render inside AppShellComponent
+       (the layout route in app.routes.ts), so no page is created twice when the shell appears. -->
+  <div class="h-screen overflow-hidden bg-surface-ground"><router-outlet /></div>
 }

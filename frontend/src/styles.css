@@ -448,7 +448,9 @@ kbd {
   *,
   *::before,
   *::after {
+    /* One instant iteration: an infinite 0.01ms animation (spinner, skeleton pulse) would strobe. */
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
