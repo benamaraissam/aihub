@@ -149,8 +149,47 @@ curl -s http://127.0.0.1:5080/gateway/io-github-modelcontextprotocol-time/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
-The gateway executes third-party code: only admins can enable it, processes get a minimal environment,
-and the Docker image ships `node`/`npx`, `uv`/`uvx` and `git` only.
+The gateway executes third-party code: only admins can enable hosted stdio servers, processes get a minimal
+environment, and the Docker image ships `node`/`npx`, `uv`/`uvx` and `git` only. Owners and managers can proxy
+their *remote* servers (no code runs in the store) from the *Connection* tab; the proxy only serves callers who
+can see the server.
+
+## Visibility, sharing and teams
+
+Every server and skill is **public** (listed for everyone once approved) or **private** (owner, shares and
+admins only; private entries skip moderation, going public sends them back to review). Owners share an entry
+with a user or a team as **read-only** or **can manage** (edit, publish versions, share) from its *Sharing* tab;
+admins manage teams in *Administration → Teams* and always see everything.
+
+## Remote server connections
+
+Owners and managers of a remote (Streamable HTTP / SSE) server configure how the store authenticates to it in
+the server's *Connection* tab:
+
+| Mode | What happens |
+| --- | --- |
+| Open | No credentials. |
+| API key | A header (`Authorization: Bearer …`, `X-API-Key`, …) with a key shared by the store, or entered by each user. |
+| OAuth – service account | Client credentials grant with the store's client id / secret. |
+| OAuth – each user | Each user clicks *Connect my account* (authorization code + PKCE, RFC 8707 `resource`). *Detect from the server* reads RFC 9728 / RFC 8414 metadata and can register a client (RFC 7591). Register `http(s)://<web origin>/connections/callback` as redirect URI. |
+
+With *Expose through the store proxy*, clients use `/gateway/<slug>/mcp` with their store token and the store
+adds the credential (the caller's own one for per-user modes). *Test connection* opens an MCP session with
+your credentials and lists the tools. Secrets are write-only and encrypted with Data Protection.
+
+## Skills from Azure DevOps
+
+*Publish → Agent skill → Azure DevOps* connects your account (**Connect with Microsoft**, or a personal access
+token with *Code (Read)* as fallback), lets you pick organization / project / repository / branch, finds the
+folders that contain a `SKILL.md` and imports them. With auto-update on, the store checks the folder every
+`AzureDevOps__SyncInterval` (default 15 min) and publishes a new version on change (the SKILL.md `version`, or
+the next patch version). Managers can *Sync now* or turn auto-update off on the skill page.
+
+Configuration (`AzureDevOps` section): `ClientId` / `TenantId` default to `Auth:Providers:AzureAd`;
+`ClientSecret` enables the Microsoft sign-in (keep it in user-secrets / a vault); `RedirectUri` defaults to
+`{Store:PublicUrl}/api/devops/oauth/callback` and must be registered on the Entra app as a **Web** redirect URI;
+`WebhookSecret` enables the Azure DevOps service hook *Code pushed* →
+`POST {PublicUrl}/api/devops/hooks/<WebhookSecret>` for immediate updates.
 
 ## VS Code and Claude Code marketplace
 

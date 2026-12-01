@@ -27,6 +27,9 @@ public static class DependencyInjection
         services.AddScoped<IShareService, ShareService>();
         services.AddScoped<ITeamService, TeamService>();
         services.AddScoped<IConnectionService, ConnectionService>();
+        services.AddScoped<DevOpsService>();
+        services.AddScoped<IDevOpsService>(sp => sp.GetRequiredService<DevOpsService>());
+        services.AddScoped<IDevOpsSync>(sp => sp.GetRequiredService<DevOpsService>());
         services.AddScoped<Abstractions.IConnectionCredentials, ConnectionCredentials>();
         services.AddScoped<Seeding.IDemoDataSeeder, Seeding.DemoDataSeeder>();
         services.AddScoped<Marketplace.IMarketplaceService, Marketplace.MarketplaceService>();

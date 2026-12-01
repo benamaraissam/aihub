@@ -244,6 +244,9 @@ public sealed record SkillDetailDto : SkillSummaryDto
 
     /// <summary>The caller's permission: <c>viewer</c>, <c>manager</c>, <c>owner</c> or <c>admin</c>.</summary>
     public AccessLevel Access { get; init; }
+
+    /// <summary>Git folder the skill is synchronised from (Azure DevOps).</summary>
+    public SkillSourceDto? Source { get; init; }
 }
 
 /// <summary>Dry-run result of a skill validation (publish wizard).</summary>

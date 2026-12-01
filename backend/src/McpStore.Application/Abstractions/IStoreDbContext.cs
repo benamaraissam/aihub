@@ -34,5 +34,7 @@ public interface IStoreDbContext
 
     DbSet<ServerCredentialEntity> ServerCredentials { get; }
 
+    DbSet<DevOpsConnectionEntity> DevOpsConnections { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -6,7 +6,11 @@ using System.Text;
 using System.Text.Json;
 using System.Web;
 using Microsoft.AspNetCore.Hosting;
+using McpStore.Application.Abstractions;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 [assembly: AssemblyFixture(typeof(McpStore.Api.Tests.Infrastructure.StoreApiFactory))]
 
@@ -22,6 +26,11 @@ public sealed class StoreApiFactory : WebApplicationFactory<Program>, IAsyncLife
 
     private readonly Dictionary<string, string> _tokens = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _lock = new(1, 1);
+
+    public const string DevOpsWebhookSecret = "test-hook-secret";
+
+    /// <summary>Stands in for Azure DevOps.</summary>
+    public FakeAzureDevOps DevOps { get; } = new();
 
     public string DataDirectory { get; } = Path.Combine(Path.GetTempPath(), "mcp-store-tests-" + Guid.NewGuid().ToString("N"));
 
@@ -39,6 +48,8 @@ public sealed class StoreApiFactory : WebApplicationFactory<Program>, IAsyncLife
         builder.UseSetting("RateLimiting:PermitPerMinute", "100000");
         builder.UseSetting("RateLimiting:AuthPermitPerMinute", "100000");
         builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
+        builder.UseSetting("AzureDevOps:WebhookSecret", DevOpsWebhookSecret);
+        builder.ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton<IAzureDevOpsClient>(DevOps)));
     }
 
     public ValueTask InitializeAsync()

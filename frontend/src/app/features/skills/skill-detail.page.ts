@@ -58,6 +58,7 @@ export class SkillDetailPage {
 
   protected readonly selectedVersion = signal<string | null>(null);
   protected readonly installing = signal(false);
+  protected readonly syncing = signal(false);
 
   protected readonly skill = rxResource({
     params: () => ({ name: this.name(), signedIn: this.auth.isAuthenticated() }),
@@ -129,6 +130,38 @@ export class SkillDetailPage {
       error: (e: unknown) => {
         this.installing.set(false);
         this.notify.error(e instanceof Error ? e.message : 'Could not update your workspace');
+      },
+    });
+  }
+
+  protected syncNow(): void {
+    if (!this.skill.hasValue()) return;
+    this.syncing.set(true);
+    this.api.syncSkill(this.skill.value().name).subscribe({
+      next: (r) => {
+        this.syncing.set(false);
+        if (r.error) this.notify.error(r.error);
+        else this.notify.success(r.updated ? `Version ${r.version} published` : 'Already up to date');
+        this.skill.reload();
+      },
+      error: (e: unknown) => {
+        this.syncing.set(false);
+        this.notify.error(e instanceof Error ? e.message : 'Sync failed');
+      },
+    });
+  }
+
+  protected toggleAutoUpdate(autoUpdate: boolean): void {
+    if (!this.skill.hasValue()) return;
+    this.syncing.set(true);
+    this.api.updateSkillSource(this.skill.value().name, autoUpdate).subscribe({
+      next: (s) => {
+        this.syncing.set(false);
+        this.skill.set(s);
+      },
+      error: (e: unknown) => {
+        this.syncing.set(false);
+        this.notify.error(e instanceof Error ? e.message : 'Could not change auto-update');
       },
     });
   }

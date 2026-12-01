@@ -115,6 +115,25 @@ tools…) are JSON columns via value converters (portable across SQLite and Post
 indexed in a `TagIndex` column (`|a|b|`) so tag filters translate to SQL `LIKE`. Gateway environment /
 headers are stored encrypted with ASP.NET Core Data Protection.
 
+Access: servers and skills carry a `Visibility` (public / private) and `ShareEntity` rows grant a user or a
+store-managed `TeamEntity` (`TeamMemberEntity`) the `viewer` or `manager` role. `CatalogAccess` computes the
+caller's `AccessLevel` (None < Viewer < Manager < Owner < Admin) and filters every read path; hidden entries
+answer 404, never 403.
+
+Remote connections: `ServerEntity.Connection` (JSON) says how the store authenticates to a remote server
+(`none`, `api_key` shared or per user, `oauth_client_credentials`, `oauth_user` with PKCE); shared secrets live
+in `ConnectionSecretsProtected`, each user's key or OAuth tokens in `ServerCredentialEntity` (encrypted).
+`ConnectionCredentials` resolves the headers (caching client-credentials tokens, refreshing user tokens) and the
+gateway's `ConnectionCredentialHandler` adds them to every upstream request; per-user credentials get one
+upstream session per user (`slug|userId`). `RemoteConnector` does RFC 9728 / 8414 discovery, RFC 7591
+registration, token calls and MCP probes.
+
+Azure DevOps: `DevOpsConnectionEntity` holds a user's Entra OAuth tokens or PAT (encrypted);
+`SkillEntity.Source` (JSON) records the organization / project / repository / branch / folder, last commit and
+auto-update flag. `DevOpsService` imports a folder through the normal skill publish path and synchronises it
+(manual sync, `DevOpsSyncWorker` every `AzureDevOps:SyncInterval`, or the service hook
+`/api/devops/hooks/{secret}`); `AzureDevOpsClient` wraps the REST API 7.1 and is faked in tests.
+
 ## 4. MCP endpoint and skills extension
 
 `/mcp` and `/gateway/{slug}/mcp` are served by the official C# SDK (`ModelContextProtocol.AspNetCore`)

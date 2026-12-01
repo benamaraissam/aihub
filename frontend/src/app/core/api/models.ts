@@ -333,6 +333,8 @@ export interface SkillDetail extends SkillSummary {
   versions: SkillVersion[];
   installed: boolean;
   access: AccessLevel;
+  /** Git folder the skill is synchronised from (Azure DevOps). */
+  source: SkillSource | null;
 }
 
 export interface SkillUpdateInput {
@@ -544,5 +546,70 @@ export interface ConnectionTest {
   ok: boolean;
   server_name: string | null;
   tools: string[];
+  error: string | null;
+}
+
+// ─── Azure DevOps ─────────────────────────────────────────────────────────────
+export interface DevOpsStatus {
+  oauth_available: boolean;
+  connected: boolean;
+  kind: 'oauth' | 'pat' | null;
+  organization: string | null;
+  account_name: string | null;
+  expires_at: string | null;
+  redirect_uri: string | null;
+}
+
+export interface DevOpsProject {
+  id: string;
+  name: string;
+}
+
+export interface DevOpsRepository {
+  id: string;
+  name: string;
+  default_branch: string | null;
+  web_url: string | null;
+}
+
+export interface DevOpsSkillCandidate {
+  path: string;
+  name: string | null;
+  description: string | null;
+  error: string | null;
+  existing_skill: string | null;
+  synced_from_here: boolean;
+}
+
+export interface DevOpsImportInput {
+  organization: string;
+  project: string;
+  repository_id: string;
+  branch: string;
+  path: string;
+  auto_update: boolean;
+  visibility?: Visibility;
+  category_slug?: string | null;
+  tags?: string[];
+}
+
+export interface SkillSource {
+  provider: string;
+  organization: string;
+  project: string;
+  repository: string;
+  branch: string;
+  path: string;
+  last_commit: string | null;
+  auto_update: boolean;
+  last_sync_at: string | null;
+  last_error: string | null;
+  web_url: string;
+}
+
+export interface SkillSyncResult {
+  updated: boolean;
+  version: string | null;
+  commit: string | null;
   error: string | null;
 }

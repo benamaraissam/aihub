@@ -52,6 +52,9 @@ public static class DependencyInjection
         services.AddOptions<Gateway.GatewayOptions>().Bind(configuration.GetSection(Gateway.GatewayOptions.SectionName));
         services.AddHttpClient(Remote.RemoteConnector.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
         services.AddScoped<IRemoteConnector, Remote.RemoteConnector>();
+        services.AddHttpClient(DevOps.AzureDevOpsClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+        services.AddScoped<IAzureDevOpsClient, DevOps.AzureDevOpsClient>();
+        services.AddHostedService<DevOps.DevOpsSyncWorker>();
         services.AddSingleton<Gateway.GatewayManager>();
         services.AddSingleton<IGatewayRuntime>(sp => sp.GetRequiredService<Gateway.GatewayManager>());
         services.AddHostedService(sp => sp.GetRequiredService<Gateway.GatewayManager>());

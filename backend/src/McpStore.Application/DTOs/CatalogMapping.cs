@@ -191,6 +191,12 @@ public static partial class Mapping
             Versions = s.Versions.OrderByDescending(v => v.CreatedAt).Select(v => v.ToDto()).ToList(),
             Installed = installed,
             Access = access,
+            Source = s.Source is { } src
+                ? new SkillSourceDto(
+                    src.Provider, src.Organization, src.Project, src.RepositoryName, src.Branch, src.Path, src.LastCommit, src.AutoUpdate,
+                    src.LastSyncAt, access >= AccessLevel.Manager ? src.LastError : null,
+                    $"https://dev.azure.com/{Uri.EscapeDataString(src.Organization)}/{Uri.EscapeDataString(src.Project)}/_git/{Uri.EscapeDataString(src.RepositoryName)}?path={Uri.EscapeDataString(src.Path)}&version=GB{Uri.EscapeDataString(src.Branch)}")
+                : null,
         };
     }
 }

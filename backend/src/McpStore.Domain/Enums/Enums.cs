@@ -94,3 +94,14 @@ public enum ConnectionMode
     /// <summary>OAuth 2.0 authorization code + PKCE: each user connects their own account.</summary>
     [JsonStringEnumMemberName("oauth_user")] OAuthUser,
 }
+
+/// <summary>How a user is connected to Azure DevOps.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<DevOpsCredentialKind>))]
+public enum DevOpsCredentialKind
+{
+    /// <summary>Microsoft Entra OAuth (delegated <c>user_impersonation</c> on Azure DevOps).</summary>
+    [JsonStringEnumMemberName("oauth")] OAuth,
+
+    /// <summary>Personal access token for one organization (fallback).</summary>
+    [JsonStringEnumMemberName("pat")] Pat,
+}

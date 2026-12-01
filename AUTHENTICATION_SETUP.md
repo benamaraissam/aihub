@@ -224,6 +224,21 @@ For scripts and clients without OAuth support, create a **personal access token*
 (*Dashboard → Access tokens*) or with `POST /api/auth/tokens`, and send it as
 `Authorization: Bearer mcps_…`. Tokens are stored hashed, can expire and can be revoked.
 
+## Azure DevOps (skill import)
+
+The *Connect with Microsoft* button for Azure DevOps reuses the AzureAd provider's app registration unless
+`AzureDevOps:ClientId` / `TenantId` are set. On that app:
+
+1. *Certificates & secrets* → new client secret → `dotnet user-secrets set AzureDevOps:ClientSecret <value>`
+   (in `backend/src/McpStore.Api`). Without a secret users connect with a PAT instead.
+2. *Authentication* → **Web** platform → redirect URI `{Store:PublicUrl}/api/devops/oauth/callback`
+   (e.g. `http://localhost:5080/api/devops/oauth/callback`; set `AzureDevOps:RedirectUri` to the exact value,
+   it is case sensitive). The SPA redirect URIs of the sign-in cannot be used: the code is redeemed by the API.
+3. *API permissions* → Azure DevOps → delegated `user_impersonation` (admin consent if your tenant requires it).
+
+The store requests `499b84ac-1321-427f-aa17-267ca6975798/user_impersonation offline_access`, keeps the tokens
+encrypted and refreshes them for background synchronisation.
+
 ## Troubleshooting
 
 - `GET /api/health` lists the enabled providers and the primary issuer; `GET /api/auth/config` shows exactly

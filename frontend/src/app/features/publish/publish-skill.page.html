@@ -2,13 +2,13 @@
 <header class="page-head">
 <app-page-header
   title="Publish an Agent Skill"
-  description="Author the skill right here or upload a zipped folder. The store validates the SKILL.md frontmatter, file layout and size limits before anything is stored."
+  description="Author the skill right here, upload a zipped folder or import it from Azure DevOps. The store validates the SKILL.md frontmatter, file layout and size limits before anything is stored."
 />
 </header>
 
 <div class="page-split page-split-side-right">
   <div class="flex min-h-[560px] min-w-0 flex-col lg:min-h-0">
-  <mat-tab-group class="tabs-fill" (selectedIndexChange)="onTabChange($event)" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
+  <mat-tab-group class="tabs-fill" [selectedIndex]="tabIndex()" (selectedIndexChange)="onTabChange($event)" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
     <mat-tab>
       <ng-template mat-tab-label><app-icon name="file-code-2" [size]="16" /> Editor</ng-template>
       <div class="grid h-full min-h-[420px] gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
@@ -79,6 +79,12 @@
         <p class="field-error mt-2" role="alert">{{ e }}</p>
       }
     </mat-tab>
+    <mat-tab>
+      <ng-template mat-tab-label><app-icon name="cloud" [size]="16" /> Azure DevOps</ng-template>
+      <ng-template matTabContent>
+        <app-devops-import [visibility]="meta().visibility" [categorySlug]="meta().category_slug || null" [tags]="tagList()" [returnError]="devopsError() ?? null" (imported)="onImported($event)" />
+      </ng-template>
+    </mat-tab>
   </mat-tab-group>
   </div>
 
@@ -86,7 +92,9 @@
     <div class="min-h-0 flex-1 space-y-4 p-4 lg:overflow-y-auto lg:px-5">
     <section class="rounded-lg border border-line-light bg-surface-ground p-4" aria-live="polite" data-testid="validation-panel">
       <h2 class="mb-3 text-sm font-semibold text-ink">Validation</h2>
-      @if (mode() === 'zip') {
+      @if (mode() === 'devops') {
+        <p class="text-sm text-ink-tertiary">Each folder is validated when you import it. The version comes from the SKILL.md <code class="code-inline">version</code>, or the next patch version.</p>
+      } @else if (mode() === 'zip') {
         <p class="text-sm text-ink-tertiary">The archive is validated when you upload it; any problem is reported here.</p>
       } @else if (validation.error()) {
         <app-error-alert heading="Not a valid Agent Skill" [error]="validation.error()" />
@@ -130,14 +138,16 @@
         <app-visibility-picker [stacked]="true" [value]="meta().visibility" (valueChange)="setMeta('visibility', $event)" />
         <p class="field-hint mt-1">Applies to a new skill; new versions keep the existing visibility.</p>
       </div>
-      <div>
-        <label class="field-label" for="sk-version">Version <span class="text-error-500">*</span></label>
-        <input id="sk-version" class="input-field font-mono" [ngModel]="meta().version" (ngModelChange)="setMeta('version', $event)" />
-      </div>
-      <div>
-        <label class="field-label" for="sk-changelog">Changelog</label>
-        <textarea id="sk-changelog" class="input-field min-h-16" [ngModel]="meta().changelog" (ngModelChange)="setMeta('changelog', $event)"></textarea>
-      </div>
+      @if (mode() !== 'devops') {
+        <div>
+          <label class="field-label" for="sk-version">Version <span class="text-error-500">*</span></label>
+          <input id="sk-version" class="input-field font-mono" [ngModel]="meta().version" (ngModelChange)="setMeta('version', $event)" />
+        </div>
+        <div>
+          <label class="field-label" for="sk-changelog">Changelog</label>
+          <textarea id="sk-changelog" class="input-field min-h-16" [ngModel]="meta().changelog" (ngModelChange)="setMeta('changelog', $event)"></textarea>
+        </div>
+      }
       <div>
         <label class="field-label" for="sk-category">Category</label>
         <select id="sk-category" class="input-field" [ngModel]="meta().category_slug" (ngModelChange)="setMeta('category_slug', $event)">
@@ -154,21 +164,25 @@
         <input id="sk-tags" class="input-field" [ngModel]="meta().tags" (ngModelChange)="setMeta('tags', $event)" />
         <p class="field-hint">Comma separated</p>
       </div>
-      <div>
-        <label class="field-label" for="sk-repo">Repository URL</label>
-        <input id="sk-repo" class="input-field" [ngModel]="meta().repository_url" (ngModelChange)="setMeta('repository_url', $event)" />
-      </div>
+      @if (mode() !== 'devops') {
+        <div>
+          <label class="field-label" for="sk-repo">Repository URL</label>
+          <input id="sk-repo" class="input-field" [ngModel]="meta().repository_url" (ngModelChange)="setMeta('repository_url', $event)" />
+        </div>
+      }
       @if (publishError()) {
         <app-error-alert heading="The skill was rejected" [error]="publishError()" data-testid="publish-error" />
       }
     </section>
     </div>
+    @if (mode() !== 'devops') {
     <div class="shrink-0 border-t border-line-light bg-surface-card p-4 lg:px-5">
       <button type="button" class="btn btn-gradient w-full" [disabled]="!canPublish()" (click)="publish()" data-testid="publish-skill">
         <app-icon name="rocket" [size]="16" />
         {{ publishing() ? 'Publishing…' : mode() === 'zip' ? 'Upload & publish' : 'Publish skill' }}
       </button>
     </div>
+    }
   </aside>
 </div>
 </div>

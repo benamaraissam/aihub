@@ -1,5 +1,6 @@
 using McpStore.Domain.Enums;
 using McpStore.Domain.Rules;
+using McpStore.Domain.ValueObjects;
 
 namespace McpStore.Domain.Entities;
 
@@ -31,6 +32,9 @@ public class SkillEntity : EntityBase
     public Visibility Visibility { get; set; } = Visibility.Public;
 
     public PublicationStatus Status { get; set; } = PublicationStatus.Pending;
+
+    /// <summary>Git folder the skill is synchronised from (Azure DevOps), if any.</summary>
+    public SkillSource? Source { get; set; }
 
     public string? ModerationNote { get; set; }
 

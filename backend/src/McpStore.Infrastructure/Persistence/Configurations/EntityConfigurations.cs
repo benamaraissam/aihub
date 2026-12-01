@@ -135,6 +135,7 @@ internal sealed class SkillConfiguration : IEntityTypeConfiguration<SkillEntity>
         b.Property(s => s.Name).HasMaxLength(64);
         b.Property(s => s.Description).HasMaxLength(1024);
         b.Property(s => s.License).HasMaxLength(100);
+        b.Property(s => s.Source).HasNullableJsonConversion();
         b.Property(s => s.RepositoryUrl).HasMaxLength(1024);
         b.Property(s => s.ModerationNote).HasMaxLength(1000);
         b.Property(s => s.Tags).HasJsonConversion();
@@ -217,6 +218,19 @@ internal sealed class ShareConfiguration : IEntityTypeConfiguration<ShareEntity>
         b.HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
         b.HasOne(s => s.Team).WithMany().HasForeignKey(s => s.TeamId).OnDelete(DeleteBehavior.Cascade);
         b.HasOne<UserEntity>().WithMany().HasForeignKey(s => s.CreatedById).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+internal sealed class DevOpsConnectionConfiguration : IEntityTypeConfiguration<DevOpsConnectionEntity>
+{
+    public void Configure(EntityTypeBuilder<DevOpsConnectionEntity> b)
+    {
+        b.ToTable("devops_connections");
+        b.HasIndex(c => c.UserId).IsUnique();
+        b.Property(c => c.Kind).HasConversion<string>().HasMaxLength(20);
+        b.Property(c => c.Organization).HasMaxLength(200);
+        b.Property(c => c.AccountName).HasMaxLength(200);
+        b.HasOne(c => c.User).WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatTabsModule } from '@angular/material/tabs';
@@ -13,6 +13,7 @@ import { BytesPipe } from '../../core/utils/format.pipes';
 import { ErrorAlertComponent } from '../../shared/components/error-alert.component';
 import { PageHeaderComponent } from '../../shared/components/page-header.component';
 import { IconComponent } from '../../shared/icon/icon.component';
+import { DevOpsImportComponent } from './devops-import.component';
 
 export const SKILL_TEMPLATE = `---
 name: my-skill
@@ -50,7 +51,7 @@ export interface SkillMeta {
 
 @Component({
   selector: 'app-publish-skill-page',
-  imports: [FormsModule, MatTabsModule, PageHeaderComponent, ErrorAlertComponent, IconComponent, BytesPipe, VisibilityPickerComponent],
+  imports: [FormsModule, MatTabsModule, PageHeaderComponent, ErrorAlertComponent, IconComponent, BytesPipe, VisibilityPickerComponent, DevOpsImportComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './publish-skill.page.html',
 })
@@ -58,6 +59,11 @@ export class PublishSkillPage {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly notify = inject(NotifyService);
+
+  /** `?source=devops` opens the Azure DevOps tab (the OAuth sign-in comes back there). */
+  readonly source = input<string>();
+  readonly devopsResult = input<string | undefined>(undefined, { alias: 'devops' });
+  readonly devopsError = input<string | undefined>(undefined, { alias: 'devops_error' });
 
   protected readonly files = signal<SkillFileInput[]>([
     { path: 'SKILL.md', content: SKILL_TEMPLATE },
@@ -67,7 +73,9 @@ export class PublishSkillPage {
   protected readonly newPath = signal('');
   protected readonly newPathError = signal<string | null>(null);
   protected readonly meta = signal<SkillMeta>({ version: '1.0.0', changelog: '', tags: '', category_slug: '', repository_url: '', visibility: 'public' });
-  protected readonly mode = signal<'editor' | 'zip'>('editor');
+  protected readonly mode = signal<'editor' | 'zip' | 'devops'>('editor');
+  protected readonly tabIndex = signal(0);
+  protected readonly tagList = computed(() => splitList(this.meta().tags));
   protected readonly zip = signal<File | null>(null);
   protected readonly zipError = signal<string | null>(null);
   protected readonly publishing = signal(false);
@@ -102,6 +110,23 @@ export class PublishSkillPage {
     return this.mode() === 'zip' ? !!this.zip() : this.validation.hasValue() && !this.validation.isLoading();
   });
 
+  constructor() {
+    effect(() => {
+      if (this.source() === 'devops') {
+        this.tabIndex.set(2);
+        this.mode.set('devops');
+      }
+    });
+    effect(() => {
+      if (this.devopsResult() === 'connected') this.notify.success('Azure DevOps connected');
+    });
+  }
+
+  protected onImported(s: SkillDetail): void {
+    this.notify.success(s.status === 'approved' ? `${s.name} imported` : `${s.name} submitted for review`);
+    void this.router.navigate(['/skills', s.name]);
+  }
+
   protected setMeta<K extends keyof SkillMeta>(key: K, value: SkillMeta[K]): void {
     this.meta.update((m) => ({ ...m, [key]: value }));
   }
@@ -135,7 +160,8 @@ export class PublishSkillPage {
   }
 
   protected onTabChange(index: number): void {
-    this.mode.set(index === 1 ? 'zip' : 'editor');
+    this.tabIndex.set(index);
+    this.mode.set(index === 2 ? 'devops' : index === 1 ? 'zip' : 'editor');
     this.publishError.set(null);
   }
 

@@ -28,6 +28,14 @@ builder.Services.AddOptions<StoreOptions>().Bind(builder.Configuration.GetSectio
     .ValidateOnStart();
 builder.Services.AddOptions<AuthOptions>().Bind(builder.Configuration.GetSection(AuthOptions.SectionName));
 builder.Services.AddOptions<DevIdpOptions>().Bind(builder.Configuration.GetSection(DevIdpOptions.SectionName));
+builder.Services.AddOptions<AzureDevOpsOptions>().Bind(builder.Configuration.GetSection(AzureDevOpsOptions.SectionName))
+    .PostConfigure<IConfiguration>((o, configuration) =>
+    {
+        // Same Entra app as the Microsoft sign-in unless configured otherwise (it needs a client secret and a Web redirect URI).
+        var azureAd = configuration.GetSection("Auth:Providers:AzureAd");
+        o.ClientId ??= azureAd["ClientId"];
+        o.TenantId ??= azureAd["TenantId"];
+    });
 
 // ---- Layers --------------------------------------------------------------------------------
 builder.Services.AddApplication();

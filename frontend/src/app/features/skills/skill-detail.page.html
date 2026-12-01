@@ -228,6 +228,37 @@
           </a>
         }
       </div>
+      @if (s.source; as src) {
+        <div class="rounded-lg border border-line-light p-4 text-[13px]" data-testid="skill-source">
+          <div class="mb-2 flex items-center gap-1.5 font-medium text-ink"><app-icon name="cloud" [size]="16" /> Azure DevOps</div>
+          <a [href]="src.web_url" target="_blank" rel="noopener noreferrer" class="block break-all font-mono text-xs text-primary-600 hover:underline dark:text-primary-400">
+            {{ src.organization }}/{{ src.project }}/{{ src.repository }}{{ src.path === '/' ? '' : src.path }} &#64; {{ src.branch }}
+          </a>
+          <dl class="mt-3 space-y-1.5">
+            @if (src.last_commit) {
+              <div class="flex justify-between gap-3"><dt class="text-ink-tertiary">Commit</dt><dd class="font-mono text-ink">{{ src.last_commit.slice(0, 8) }}</dd></div>
+            }
+            @if (src.last_sync_at) {
+              <div class="flex justify-between gap-3"><dt class="text-ink-tertiary">Checked</dt><dd class="text-ink">{{ src.last_sync_at | timeAgo }}</dd></div>
+            }
+            <div class="flex justify-between gap-3"><dt class="text-ink-tertiary">Auto-update</dt><dd class="text-ink">{{ src.auto_update ? 'On' : 'Off' }}</dd></div>
+          </dl>
+          @if (src.last_error) {
+            <p class="mt-2 text-xs text-danger-600" role="alert">{{ src.last_error }}</p>
+          }
+          @if (canManage()) {
+            <div class="mt-3 flex flex-col gap-2">
+              <label class="flex items-center gap-2">
+                <input type="checkbox" [checked]="src.auto_update" [disabled]="syncing()" (change)="toggleAutoUpdate(!src.auto_update)" data-testid="source-auto-update" />
+                Publish new versions automatically
+              </label>
+              <button type="button" class="btn btn-outline btn-sm w-full" [disabled]="syncing()" (click)="syncNow()" data-testid="sync-now">
+                <app-icon name="refresh-cw" [size]="14" /> {{ syncing() ? 'Checking…' : 'Sync now' }}
+              </button>
+            </div>
+          }
+        </div>
+      }
       <div class="rounded-lg border border-line-light p-4 text-[13px]">
         <p class="font-medium text-ink">Skills vs. MCP servers</p>
         <p class="mt-1 text-ink-secondary">

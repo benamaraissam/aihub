@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
 import { AppConfigService } from '../config/app-config.service';
 import { toApiError } from './api-error';
-import { ApiToken, ApiTokenCreated, AuthConfig, Category, ClientConfigs, GatewayConfig, GatewayUpdate, InstallResult, MarketplaceInfo, Me, ModerationInput, ModerationQueue, MyInstalls, Page, PublicationStatus, Review, ReviewInput, ServerCreateInput, ServerDetail, ServerListParams, ServerSummary, ServerVersion, ServerVersionInput, SessionToken, CatalogKind, ServerUpdateInput, Share, ShareInput, SkillUpdateInput, Team, TeamDetail, TeamInput, SkillDetail, SkillFileContent, SkillListParams, SkillPublishInput, SkillSummary, SkillUploadInput, SkillValidation, Stats, TagCount, User, Connection, ConnectionDiscovery, ConnectionInput, ConnectionTest } from './models';
+import { ApiToken, ApiTokenCreated, AuthConfig, Category, ClientConfigs, GatewayConfig, GatewayUpdate, InstallResult, MarketplaceInfo, Me, ModerationInput, ModerationQueue, MyInstalls, Page, PublicationStatus, Review, ReviewInput, ServerCreateInput, ServerDetail, ServerListParams, ServerSummary, ServerVersion, ServerVersionInput, SessionToken, CatalogKind, ServerUpdateInput, Share, ShareInput, SkillUpdateInput, Team, TeamDetail, TeamInput, SkillDetail, SkillFileContent, SkillListParams, SkillPublishInput, SkillSummary, SkillUploadInput, SkillValidation, Stats, TagCount, User, Connection, ConnectionDiscovery, ConnectionInput, ConnectionTest, DevOpsImportInput, DevOpsProject, DevOpsRepository, DevOpsSkillCandidate, DevOpsStatus, SkillSyncResult } from './models';
 
 type QueryValue = string | number | boolean | null | undefined;
 
@@ -176,6 +176,56 @@ export class ApiService {
   }
 
   // ─── Sharing & teams ─────────────────────────────────────────────────────────
+  // ─── Azure DevOps ──────────────────────────────────────────────────────────
+  devOpsStatus(): Observable<DevOpsStatus> {
+    return this.get('/api/devops/status');
+  }
+
+  /** Microsoft consent page; the API sends the browser back to `returnPath` on this origin. */
+  devOpsAuthorizeUrl(returnPath: string): Observable<{ authorization_url: string }> {
+    return this.get('/api/devops/authorize', { origin: window.location.origin, return_path: returnPath });
+  }
+
+  devOpsPat(organization: string, token: string): Observable<DevOpsStatus> {
+    return this.send('PUT', '/api/devops/pat', { organization, token });
+  }
+
+  devOpsDisconnect(): Observable<void> {
+    return this.send('DELETE', '/api/devops/connection');
+  }
+
+  devOpsOrganizations(): Observable<string[]> {
+    return this.get('/api/devops/organizations');
+  }
+
+  devOpsProjects(organization: string): Observable<DevOpsProject[]> {
+    return this.get(`/api/devops/organizations/${enc(organization)}/projects`);
+  }
+
+  devOpsRepositories(organization: string, project: string): Observable<DevOpsRepository[]> {
+    return this.get(`/api/devops/organizations/${enc(organization)}/projects/${enc(project)}/repositories`);
+  }
+
+  devOpsBranches(organization: string, project: string, repositoryId: string): Observable<string[]> {
+    return this.get(`/api/devops/organizations/${enc(organization)}/projects/${enc(project)}/repositories/${enc(repositoryId)}/branches`);
+  }
+
+  devOpsScan(organization: string, project: string, repositoryId: string, branch: string): Observable<DevOpsSkillCandidate[]> {
+    return this.get(`/api/devops/organizations/${enc(organization)}/projects/${enc(project)}/repositories/${enc(repositoryId)}/skills`, { branch });
+  }
+
+  devOpsImport(body: DevOpsImportInput): Observable<SkillDetail> {
+    return this.send('POST', '/api/devops/import', body);
+  }
+
+  syncSkill(name: string): Observable<SkillSyncResult> {
+    return this.send('POST', `/api/skills/${enc(name)}/sync`);
+  }
+
+  updateSkillSource(name: string, autoUpdate: boolean): Observable<SkillDetail> {
+    return this.send('PUT', `/api/skills/${enc(name)}/source`, { auto_update: autoUpdate });
+  }
+
   // ─── Remote connections ────────────────────────────────────────────────────
   connection(slug: string): Observable<Connection> {
     return this.get(`/api/servers/${enc(slug)}/connection`);

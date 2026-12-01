@@ -36,6 +36,8 @@ public abstract class StoreDbContext(DbContextOptions options) : DbContext(optio
 
     public DbSet<ServerCredentialEntity> ServerCredentials => Set<ServerCredentialEntity>();
 
+    public DbSet<DevOpsConnectionEntity> DevOpsConnections => Set<DevOpsConnectionEntity>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
