@@ -132,7 +132,7 @@ internal sealed class ServerService(
             License = request.License,
             Category = await db.CategoryBySlugAsync(request.CategorySlug, cancellationToken),
             OwnerId = userId,
-            AuthType = request.AuthType,
+            AuthType = request.AuthType ?? DerivedAuthType(request.InitialVersion),
             OAuthMetadata = request.OauthMetadata,
             Visibility = request.Visibility,
             Status = Publication.InitialStatus(request.Visibility, currentUser.IsAdmin, Store.RequireModeration),
@@ -231,6 +231,7 @@ internal sealed class ServerService(
         var (server, _) = await FindAsync(idOrSlug, AccessLevel.Owner, cancellationToken);
         var installs = await db.Installs.Where(i => i.TargetType == InstallTarget.Server && i.TargetId == server.Id).ToListAsync(cancellationToken);
         db.Installs.RemoveRange(installs);
+        db.CatalogIcons.RemoveRange(await db.CatalogIcons.Where(i => i.Id == server.IconId).ToListAsync(cancellationToken));
         db.Servers.Remove(server);
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -280,7 +281,7 @@ internal sealed class ServerService(
             .VisibleTo(db, viewer)
             .Where(s => names.Contains(s.Name))
             .ToListAsync(cancellationToken);
-        return skills.OrderBy(s => names.IndexOf(s.Name)).Select(s => s.ToSummaryDto()).ToList();
+        return skills.OrderBy(s => names.IndexOf(s.Name)).Select(s => s.ToSummaryDto(Store)).ToList();
     }
 
     public async Task<InstallResultDto> InstallAsync(string idOrSlug, bool install, CancellationToken cancellationToken = default)
@@ -369,6 +370,10 @@ internal sealed class ServerService(
     private static ServerVersionEntity PickVersion(ServerEntity server, string? version) =>
         (string.IsNullOrEmpty(version) ? server.LatestVersion : server.Versions.FirstOrDefault(v => v.Version == version))
         ?? throw new NotFoundException("Version not found");
+
+    /// <summary>A package that needs a secret variable is an API key server; remote servers declare theirs through the Connection settings.</summary>
+    private static AuthType DerivedAuthType(ServerVersionRequest? version) =>
+        version is { RegistryType: not PackageRegistry.Remote } && version.EnvVars.Any(e => e.Secret) ? AuthType.ApiKey : AuthType.None;
 
     private static string? NullIfEmpty(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 

@@ -21,8 +21,8 @@ internal sealed class ConnectionService(
     ICurrentUser currentUser,
     ISecretProtector secrets,
     IRemoteConnector connector,
-    IConnectionCredentials credentials,
     IGatewayRuntime gateway,
+    RemoteServerProbe probe,
     IOptions<StoreOptions> storeOptions,
     TimeProvider clock) : IConnectionService
 {
@@ -140,6 +140,11 @@ internal sealed class ConnectionService(
 
         server.Connection = settings.Mode == ConnectionMode.None ? null : settings;
         server.ConnectionSecretsProtected = stored.Count == 0 ? null : secrets.Protect(stored);
+        if (remote)
+        {
+            DeclareAuth(server, settings);
+        }
+
         if (request.ProxyEnabled is { } proxy && remote)
         {
             server.GatewayEnabled = proxy;
@@ -209,6 +214,13 @@ internal sealed class ConnectionService(
             Scopes = found.ScopesSupported.Count > 0 ? string.Join(' ', found.ScopesSupported) : null,
             Resource = found.Resource,
         };
+        server.AuthType = AuthType.OAuth2;
+        server.OAuthMetadata = new OAuthResourceMetadata
+        {
+            Resource = found.Resource ?? url.ToString(),
+            AuthorizationServers = found.AuthorizationServers,
+            ScopesSupported = found.ScopesSupported,
+        };
         server.ConnectionSecretsProtected = stored.Count == 0 ? null : secrets.Protect(stored);
         var old = await db.ServerCredentials.Where(c => c.ServerId == server.Id).ToListAsync(cancellationToken);
         db.ServerCredentials.RemoveRange(old);
@@ -221,24 +233,8 @@ internal sealed class ConnectionService(
     public async Task<ConnectionTestDto> TestAsync(string slug, CancellationToken cancellationToken = default)
     {
         var (server, _) = await FindAsync(slug, AccessLevel.Viewer, cancellationToken);
-        var url = RemoteUrl(server);
-        IReadOnlyDictionary<string, string> headers;
-        try
-        {
-            headers = await credentials.HeadersAsync(server.Id, currentUser.UserId, cancellationToken);
-        }
-        catch (ConflictException ex)
-        {
-            return new ConnectionTestDto(false, null, [], ex.Message);
-        }
-
-        var all = new Dictionary<string, string>(secrets.Unprotect(server.GatewaySecretsProtected), StringComparer.OrdinalIgnoreCase);
-        foreach (var (key, value) in headers)
-        {
-            all[key] = value;
-        }
-
-        return await connector.ProbeAsync(url, server.LatestVersion!.Transport, all, cancellationToken);
+        var result = await probe.ProbeAsync(server, currentUser.UserId, cancellationToken);
+        return new ConnectionTestDto(result.Ok, result.ServerName, result.Tools.Select(t => t.Name).ToList(), result.Error);
     }
 
     public async Task<ConnectionDto> SetUserApiKeyAsync(string slug, UserApiKeyRequest request, CancellationToken cancellationToken = default)
@@ -436,6 +432,34 @@ internal sealed class ConnectionService(
             CanConfigure = manage,
             Credential = new UserCredentialDto(settings.RequiresUserCredential, connected, credential?.ExpiresAt),
         };
+    }
+
+    /// <summary>
+    /// The connection is the source of truth for how a remote server authenticates its callers: keeps the declared
+    /// <see cref="ServerEntity.AuthType"/> (catalogue badge, filters, <c>server.json</c>) in line with it.
+    /// </summary>
+    private static void DeclareAuth(ServerEntity server, RemoteConnectionSettings settings)
+    {
+        switch (settings.Mode)
+        {
+            case ConnectionMode.None:
+                server.AuthType = AuthType.None;
+                server.OAuthMetadata = null;
+                break;
+            case ConnectionMode.ApiKey:
+                server.AuthType = AuthType.ApiKey;
+                server.OAuthMetadata = null;
+                break;
+            default:
+                server.AuthType = AuthType.OAuth2;
+                server.OAuthMetadata = new OAuthResourceMetadata
+                {
+                    Resource = settings.Resource ?? server.LatestVersion?.RemoteUrl,
+                    AuthorizationServers = server.OAuthMetadata?.AuthorizationServers ?? [],
+                    ScopesSupported = settings.Scopes?.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [],
+                };
+                break;
+        }
     }
 
     private async Task<(ServerEntity Server, AccessLevel Access)> FindAsync(string slug, AccessLevel required, CancellationToken ct)

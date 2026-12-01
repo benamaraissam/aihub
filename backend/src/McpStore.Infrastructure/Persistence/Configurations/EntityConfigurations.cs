@@ -221,6 +221,15 @@ internal sealed class ShareConfiguration : IEntityTypeConfiguration<ShareEntity>
     }
 }
 
+internal sealed class CatalogIconConfiguration : IEntityTypeConfiguration<CatalogIconEntity>
+{
+    public void Configure(EntityTypeBuilder<CatalogIconEntity> b)
+    {
+        b.ToTable("catalog_icons");
+        b.Property(i => i.ContentType).HasMaxLength(50);
+    }
+}
+
 internal sealed class DevOpsConnectionConfiguration : IEntityTypeConfiguration<DevOpsConnectionEntity>
 {
     public void Configure(EntityTypeBuilder<DevOpsConnectionEntity> b)

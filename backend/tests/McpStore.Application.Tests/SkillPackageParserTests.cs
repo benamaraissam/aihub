@@ -63,7 +63,6 @@ public sealed class SkillPackageParserTests
     [Theory]
     [InlineData("other-folder/SKILL.md", null, "must match")]
     [InlineData("SKILL.md", "../evil", "Illegal path")]
-    [InlineData("SKILL.md", "random/x.txt", "Unexpected directory")]
     public void Rejects_invalid_layout(string skillPath, string? extra, string message)
     {
         var files = new List<(string, string)> { (skillPath, GoodSkill) };
@@ -74,6 +73,19 @@ public sealed class SkillPackageParserTests
 
         var act = () => Parse([.. files]);
         act.Should().Throw<SkillValidationException>().WithMessage($"*{message}*");
+    }
+
+    [Fact]
+    public void Accepts_any_sub_folder_and_skips_hidden_folders()
+    {
+        var parsed = Parse(
+            ("SKILL.md", GoodSkill),
+            ("canvas-fonts/WorkSans-OFL.txt", "license"),
+            ("ooxml/schemas/sml.xsd", "<xs:schema/>"),
+            (".vscode/settings.json", "{}"),
+            ("scripts/.cache/x.txt", "x"));
+
+        parsed.Files.Select(f => f.Path).Should().BeEquivalentTo("SKILL.md", "canvas-fonts/WorkSans-OFL.txt", "ooxml/schemas/sml.xsd");
     }
 
     [Fact]

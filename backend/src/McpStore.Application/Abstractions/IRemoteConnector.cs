@@ -1,5 +1,5 @@
-using McpStore.Application.DTOs;
 using McpStore.Domain.Enums;
+using McpStore.Domain.ValueObjects;
 
 namespace McpStore.Application.Abstractions;
 
@@ -17,6 +17,12 @@ public sealed record OAuthClientRegistration(string ClientId, string? ClientSecr
 
 public sealed record OAuthTokens(string AccessToken, string? RefreshToken, DateTimeOffset? ExpiresAt);
 
+/// <summary>Outcome of opening an MCP session with a server: its name and full tool definitions, or why it failed.</summary>
+public sealed record McpProbe(bool Ok, string? ServerName, IReadOnlyList<ToolDefinition> Tools, string? Error)
+{
+    public static McpProbe Failed(string error) => new(false, null, [], error);
+}
+
 /// <summary>Outbound HTTP to remote MCP servers and their authorization servers (implemented in Infrastructure).</summary>
 public interface IRemoteConnector
 {
@@ -29,8 +35,8 @@ public interface IRemoteConnector
     /// <summary>Calls a token endpoint with a form (client secret sent with HTTP Basic when present).</summary>
     Task<OAuthTokens> RequestTokenAsync(Uri tokenEndpoint, IReadOnlyDictionary<string, string> form, string? clientId, string? clientSecret, CancellationToken cancellationToken);
 
-    /// <summary>Opens an MCP session with the given headers and lists the tools.</summary>
-    Task<ConnectionTestDto> ProbeAsync(Uri serverUrl, TransportType transport, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken);
+    /// <summary>Opens an MCP session with the given headers and lists the tools (never throws for an unreachable server).</summary>
+    Task<McpProbe> ProbeAsync(Uri serverUrl, TransportType transport, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken);
 }
 
 /// <summary>Resolves the HTTP headers that authenticate the store to a remote server (refreshing tokens when needed).</summary>

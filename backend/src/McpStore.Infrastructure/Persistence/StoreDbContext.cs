@@ -38,6 +38,16 @@ public abstract class StoreDbContext(DbContextOptions options) : DbContext(optio
 
     public DbSet<DevOpsConnectionEntity> DevOpsConnections => Set<DevOpsConnectionEntity>();
 
+    public DbSet<CatalogIconEntity> CatalogIcons => Set<CatalogIconEntity>();
+
+    public DbSet<OAuthClientEntity> OAuthClients => Set<OAuthClientEntity>();
+
+    public DbSet<OAuthAuthorizationCodeEntity> OAuthAuthorizationCodes => Set<OAuthAuthorizationCodeEntity>();
+
+    public DbSet<OAuthGrantEntity> OAuthGrants => Set<OAuthGrantEntity>();
+
+    public DbSet<OAuthRefreshTokenEntity> OAuthRefreshTokens => Set<OAuthRefreshTokenEntity>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

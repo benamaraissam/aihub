@@ -120,6 +120,14 @@ export interface ToolManifest {
   inputSchema?: JsonObject | null;
 }
 
+/** `POST /api/servers/{slug}/tools/discover`: the tools read from the running server, saved in the latest version. */
+export interface ServerTools {
+  version: string;
+  tools: ToolManifest[];
+  /** `remote`: the remote URL with the store's credentials; `gateway`: the package hosted by the store. */
+  source: 'remote' | 'gateway';
+}
+
 export interface ServerVersion {
   id: string;
   version: string;
@@ -163,6 +171,11 @@ export interface OAuthResourceMetadata {
   scopes_supported: string[];
   bearer_methods_supported?: string[];
   resource_documentation?: string | null;
+}
+
+/** Effective icon after an upload or removal. */
+export interface IconResult {
+  icon_url: string | null;
 }
 
 export interface ServerSummary {
@@ -222,7 +235,8 @@ export interface ServerCreateInput {
   license?: string | null;
   tags: string[];
   category_slug?: string | null;
-  auth_type: AuthType;
+  /** Omitted: derived by the API (package with a secret variable → api_key); remote servers set it from their Connection. */
+  auth_type?: AuthType;
   oauth_metadata?: OAuthResourceMetadata | null;
   visibility: Visibility;
   initial_version: ServerVersionInput;
@@ -313,6 +327,8 @@ export interface SkillSummary {
   id: string;
   name: string;
   description: string;
+  /** Uploaded icon (absolute URL), if any. */
+  icon_url: string | null;
   license: string | null;
   tags: string[];
   status: PublicationStatus;
@@ -612,4 +628,38 @@ export interface SkillSyncResult {
   version: string | null;
   commit: string | null;
   error: string | null;
+}
+
+// ─── OAuth authorization server (client applications) ─────────────────────────
+export type OAuthClientKind = 'dynamic' | 'metadata_document' | 'manual';
+export type OAuthClientStatus = 'active' | 'pending' | 'blocked';
+
+/** An application allowed to get MCP access tokens from the store (users still sign in with Entra ID / Duende). */
+export interface OAuthClient {
+  id: string;
+  client_id: string;
+  name: string;
+  kind: OAuthClientKind;
+  status: OAuthClientStatus;
+  redirect_uris: string[];
+  confidential: boolean;
+  client_uri: string | null;
+  logo_uri: string | null;
+  software_id: string | null;
+  software_version: string | null;
+  created_at: string;
+  last_used_at: string | null;
+  active_grants: number;
+}
+
+export interface OAuthClientCreateInput {
+  name: string;
+  redirect_uris: string[];
+  confidential: boolean;
+}
+
+/** `client_secret` is only returned once, when a confidential client is created. */
+export interface OAuthClientCreated {
+  client: OAuthClient;
+  client_secret: string | null;
 }

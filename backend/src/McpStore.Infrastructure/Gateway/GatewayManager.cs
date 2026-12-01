@@ -3,6 +3,8 @@ using McpStore.Application.Abstractions;
 using McpStore.Application.Exceptions;
 using McpStore.Application.Registry;
 using McpStore.Domain.Enums;
+using McpStore.Domain.ValueObjects;
+using McpStore.Infrastructure.Mcp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -115,6 +117,20 @@ public sealed partial class GatewayManager(
         finally
         {
             gate.Release();
+        }
+    }
+
+    public async Task<IReadOnlyList<ToolDefinition>> ListToolsAsync(string slug, Guid? userId, CancellationToken cancellationToken)
+    {
+        var upstream = await GetAsync(slug, userId, cancellationToken);
+        try
+        {
+            return await McpToolDefinitions.ListAsync(upstream.Client, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            await ReportFailureAsync(upstream, ex);
+            throw new UpstreamException($"'{slug}' did not list its tools: {ex.Message}");
         }
     }
 

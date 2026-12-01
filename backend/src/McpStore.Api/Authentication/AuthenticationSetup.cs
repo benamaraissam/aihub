@@ -29,7 +29,10 @@ public static class AuthenticationSetup
         services.AddHttpClient("oidc", c => c.Timeout = TimeSpan.FromSeconds(10));
         services.AddSingleton<AuthProviderRegistry>();
         services.AddSingleton<IOidcMetadataProvider, OidcMetadataProvider>();
+        services.AddSingleton<StoreSigningKey>();
         services.AddSingleton<StoreSessionTokens>();
+        services.AddSingleton<McpAccessTokens>();
+        services.AddSingleton<Application.Abstractions.IMcpAccessTokenIssuer>(sp => sp.GetRequiredService<McpAccessTokens>());
         services.AddSingleton<ProviderTokenValidator>();
         services.AddHttpContextAccessor();
         services.AddScoped<Application.Abstractions.ICurrentUser, HttpCurrentUser>();
@@ -60,15 +63,15 @@ public static class AuthenticationSetup
                         return registry.All.Any(p => p.UserInfoFallback) ? AuthSchemes.Opaque : registry.Primary.Scheme;
                     }
 
-                    // Route the JWT to whoever issued it (the store's session issuer or a provider); signature, issuer and
-                    // audience are validated by that scheme.
-                    var issuer = UnvalidatedIssuer(token);
-                    if (issuer is not null && issuer == context.RequestServices.GetRequiredService<StoreSessionTokens>().Issuer)
+                    // Route the JWT to whoever issued it (the store itself, or a provider); signature, issuer and
+                    // audience are validated by that scheme. The store issues two kinds, told apart by their 'typ'.
+                    var jwt = UnvalidatedJwt(token);
+                    if (jwt is not null && jwt.Issuer == context.RequestServices.GetRequiredService<StoreSigningKey>().Issuer)
                     {
-                        return AuthSchemes.Session;
+                        return McpAccessTokens.IsAccessToken(jwt) ? AuthSchemes.McpAccess : AuthSchemes.Session;
                     }
 
-                    return (registry.ForIssuer(issuer) ?? registry.Primary).Scheme;
+                    return (registry.ForIssuer(jwt?.Issuer) ?? registry.Primary).Scheme;
                 };
             })
             .AddScheme<AuthenticationSchemeOptions, PatAuthenticationHandler>(AuthSchemes.Pat, _ => { })
@@ -77,6 +80,9 @@ public static class AuthenticationSetup
         builder.AddJwtBearer(AuthSchemes.Session, _ => { });
         services.AddOptions<JwtBearerOptions>(AuthSchemes.Session)
             .Configure<StoreSessionTokens, IOptions<AuthOptions>>((o, sessions, options) => ConfigureSessionBearer(o, sessions, options.Value));
+        builder.AddJwtBearer(AuthSchemes.McpAccess, _ => { });
+        services.AddOptions<JwtBearerOptions>(AuthSchemes.McpAccess)
+            .Configure<StoreSigningKey, IOptions<AuthOptions>>((o, key, options) => McpAccessTokens.Configure(o, key, options.Value));
 
         foreach (var provider in providers)
         {
@@ -99,12 +105,12 @@ public static class AuthenticationSetup
         return services;
     }
 
-    /// <summary>The <c>iss</c> of a JWT, read without validation (only used to pick the validating scheme).</summary>
-    private static string? UnvalidatedIssuer(string token)
+    /// <summary>A JWT read without validation (only used to pick the validating scheme).</summary>
+    private static JsonWebToken? UnvalidatedJwt(string token)
     {
         try
         {
-            return new JsonWebTokenHandler().ReadJsonWebToken(token).Issuer;
+            return new JsonWebTokenHandler().ReadJsonWebToken(token);
         }
         catch (ArgumentException)
         {

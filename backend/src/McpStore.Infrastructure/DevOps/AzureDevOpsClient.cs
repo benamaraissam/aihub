@@ -95,7 +95,9 @@ public sealed partial class AzureDevOpsClient(IHttpClientFactory httpFactory, IO
             total += bytes.Length;
             if (total > maxTotalBytes)
             {
-                throw new ValidationException("The skill folder is too large", new Dictionary<string, string[]> { ["path"] = ["Too large"] });
+                throw new ValidationException(
+                    $"The skill folder is larger than the {maxTotalBytes / (1024d * 1024):0.#} MB limit (Store:MaxSkillTotalBytes)",
+                    new Dictionary<string, string[]> { ["path"] = ["Too large"] });
             }
 
             files[blob[prefix.Length..]] = bytes;

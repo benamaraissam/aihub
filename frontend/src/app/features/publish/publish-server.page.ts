@@ -3,16 +3,17 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api/api.service';
-import { AuthType, EnvVar, PackageRegistry, ServerCreateInput, ToolManifest, TransportType, Visibility } from '../../core/api/models';
+import { EnvVar, PackageRegistry, ServerCreateInput, ToolManifest, TransportType, Visibility } from '../../core/api/models';
+import { AuthService } from '../../core/auth/auth.service';
 import { NotifyService } from '../../core/services/notify.service';
 import { json, splitList } from '../../core/utils/format';
 import { CodeBlockComponent } from '../../shared/components/code-block.component';
 import { ErrorAlertComponent } from '../../shared/components/error-alert.component';
 import { PageHeaderComponent } from '../../shared/components/page-header.component';
-import { VisibilityPickerComponent } from '../../shared/components/visibility-picker.component';
 import { IconComponent } from '../../shared/icon/icon.component';
+import { IconUploadComponent } from '../../shared/components/icon-upload.component';
 
-export const STEPS = ['Identity', 'Distribution', 'Capabilities', 'Authentication', 'Review'] as const;
+export const STEPS = ['Connection', 'Details', 'Tools', 'Review'] as const;
 export const SERVER_NAME_RE = /^[a-z0-9]+(\.[a-z0-9-]+)+\/[a-z0-9][a-z0-9-_.]*$/;
 
 export interface ServerForm {
@@ -27,9 +28,6 @@ export interface ServerForm {
   tags: string;
   category_slug: string;
   visibility: Visibility;
-  auth_type: AuthType;
-  authorization_servers: string;
-  scopes_supported: string;
   version: string;
   transport: TransportType;
   registry_type: PackageRegistry;
@@ -41,14 +39,26 @@ export interface ServerForm {
   bundled_skills: string;
 }
 
-export const DISTRIBUTIONS: { value: PackageRegistry; label: string }[] = [
-  { value: 'npm', label: 'npm package — run with npx' },
-  { value: 'pypi', label: 'PyPI package — run with uvx' },
-  { value: 'oci', label: 'OCI / Docker image' },
-  { value: 'nuget', label: 'NuGet package — run with dnx' },
-  { value: 'binary', label: 'Binary download' },
-  { value: 'remote', label: 'Remote server — Streamable HTTP endpoint' },
+/** Package registries for servers that clients run locally (the remote kind is chosen separately). */
+export const PACKAGE_REGISTRIES: { value: Exclude<PackageRegistry, 'remote'>; label: string; runner: string; placeholder: string }[] = [
+  { value: 'npm', label: 'npm', runner: 'npx', placeholder: '@acme/mcp-weather' },
+  { value: 'pypi', label: 'PyPI', runner: 'uvx', placeholder: 'acme-weather' },
+  { value: 'oci', label: 'Docker / OCI', runner: 'docker', placeholder: 'ghcr.io/acme/weather:1.0' },
+  { value: 'nuget', label: 'NuGet', runner: 'dnx', placeholder: 'Acme.Mcp.Weather' },
+  { value: 'binary', label: 'Binary', runner: 'download', placeholder: 'https://example.com/weather-mcp.tar.gz' },
 ];
+
+/** Suggested registry name from the signed-in user and the title: io.github.<user>/<title>. */
+export function suggestServerName(username: string | null | undefined, title: string): string {
+  const slug = (v: string) =>
+    v
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  const user = slug(username ?? '') || 'me';
+  const server = slug(title);
+  return server ? `io.github.${user}/${server}` : '';
+}
 
 /** Field-level validation, mirroring the API rules so problems are shown before submitting. */
 export function validateServerForm(form: ServerForm): Partial<Record<keyof ServerForm, string>> {
@@ -64,29 +74,27 @@ export function validateServerForm(form: ServerForm): Partial<Record<keyof Serve
   if (!/^[0-9A-Za-z.\-+]+$/.test(form.version)) errors.version = 'Required, e.g. 1.0.0';
   if (isRemote && !/^https:\/\//.test(form.remote_url)) errors.remote_url = 'Required and must start with https://';
   if (!isRemote && !form.package_identifier.trim()) errors.package_identifier = 'Required, e.g. @acme/mcp-weather or acme-weather';
-  if (form.auth_type === 'oauth2' && !form.authorization_servers.trim()) errors.authorization_servers = 'At least one issuer URL is required for OAuth 2.0';
   return errors;
 }
 
 const STEP_FIELDS: [keyof ServerForm, string][][] = [
   [
-    ['name', 'Registry name'],
-    ['title', 'Display title'],
-    ['summary', 'Summary'],
+    ['remote_url', 'Endpoint URL'],
+    ['package_identifier', 'Package'],
+    ['version', 'Version'],
   ],
   [
-    ['version', 'Version'],
-    ['remote_url', 'Remote URL'],
-    ['package_identifier', 'Package identifier'],
+    ['title', 'Title'],
+    ['name', 'Registry name'],
+    ['summary', 'Summary'],
   ],
   [],
-  [['authorization_servers', 'Authorization servers']],
   [],
 ];
 
 @Component({
   selector: 'app-publish-server-page',
-  imports: [FormsModule, PageHeaderComponent, CodeBlockComponent, ErrorAlertComponent, IconComponent, VisibilityPickerComponent],
+  imports: [FormsModule, PageHeaderComponent, CodeBlockComponent, ErrorAlertComponent, IconComponent, IconUploadComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './publish-server.page.html',
 })
@@ -94,18 +102,22 @@ export class PublishServerPage {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly notify = inject(NotifyService);
+  private readonly auth = inject(AuthService);
 
   protected readonly steps = STEPS;
-  protected readonly distributions = DISTRIBUTIONS;
+  protected readonly registries = PACKAGE_REGISTRIES;
   protected readonly step = signal(0);
+  /** Once the user edits the registry name it is no longer derived from the title. */
+  private readonly nameTouched = signal(false);
   protected readonly submitting = signal(false);
   protected readonly submitError = signal<unknown>(null);
+  protected readonly iconFile = signal<File | null>(null);
 
   protected readonly form = signal<ServerForm>({
     name: '',
     title: '',
     summary: '',
-    readme: '# My server\n\nDescribe what the server does, its tools and how to configure it.',
+    readme: '',
     icon_url: '',
     homepage: '',
     repository_url: '',
@@ -113,12 +125,9 @@ export class PublishServerPage {
     tags: '',
     category_slug: '',
     visibility: 'public',
-    auth_type: 'none',
-    authorization_servers: '',
-    scopes_supported: '',
     version: '1.0.0',
-    transport: 'stdio',
-    registry_type: 'npm',
+    transport: 'streamable-http',
+    registry_type: 'remote',
     package_identifier: '',
     remote_url: '',
     runtime_hint: '',
@@ -127,16 +136,21 @@ export class PublishServerPage {
     bundled_skills: '',
   });
   protected readonly envVars = signal<EnvVar[]>([]);
-  protected readonly tools = signal<ToolManifest[]>([{ name: '', description: '' }]);
+  protected readonly tools = signal<ToolManifest[]>([]);
 
   protected readonly categories = rxResource({ stream: () => this.api.categories() });
 
   protected readonly isRemote = computed(() => this.form().registry_type === 'remote');
-  protected readonly errors = computed(() => validateServerForm(this.form()));
-  protected readonly stepErrors = computed(() => {
-    const errors = this.errors();
-    return STEP_FIELDS[this.step()].filter(([key]) => errors[key]).map(([key, label]) => `${label}: ${errors[key]}`);
+  protected readonly registry = computed(() => PACKAGE_REGISTRIES.find((r) => r.value === this.form().registry_type) ?? PACKAGE_REGISTRIES[0]);
+  /** What the API derives for a package: a secret variable makes it an API key server. */
+  protected readonly packageAuth = computed(() => (this.envVars().some((e) => e.name && e.secret) ? 'API key (secret variable)' : 'None'));
+  protected readonly categoryName = computed(() => {
+    const slug = this.form().category_slug;
+    return (this.categories.hasValue() ? this.categories.value() : []).find((c) => c.slug === slug)?.name ?? '';
   });
+  protected readonly declaredTools = computed(() => this.tools().filter((t) => t.name.trim()));
+  protected readonly errors = computed(() => validateServerForm(this.form()));
+  protected readonly stepErrors = computed(() => this.errorsOf(this.step()));
   protected readonly payload = computed(() => this.buildPayload());
   protected readonly payloadJson = computed(() => json(this.payload()));
 
@@ -150,10 +164,47 @@ export class PublishServerPage {
     return value || showWhenEmpty ? this.errors()[key] : undefined;
   }
 
+  protected setTitle(title: string): void {
+    this.set('title', title);
+    if (!this.nameTouched()) {
+      this.set('name', suggestServerName(this.auth.me()?.username, title));
+    }
+  }
+
+  protected setName(name: string): void {
+    this.nameTouched.set(true);
+    this.set('name', name.toLowerCase());
+  }
+
+  /** Remote endpoint or locally-run package. */
+  protected setKind(kind: 'remote' | 'package'): void {
+    if (kind === 'remote') {
+      this.form.update((f) => ({ ...f, registry_type: 'remote', transport: f.transport === 'stdio' ? 'streamable-http' : f.transport }));
+    } else if (this.isRemote()) {
+      this.form.update((f) => ({ ...f, registry_type: 'npm', transport: 'stdio' }));
+    }
+  }
+
+  /** A step can be opened once every step before it is valid. */
+  protected canOpen(index: number): boolean {
+    return Array.from({ length: index }, (_, i) => i).every((i) => this.errorsOf(i).length === 0);
+  }
+
+  protected goTo(index: number): void {
+    if (this.canOpen(index)) {
+      this.step.set(index);
+    }
+  }
+
   protected next(): void {
     if (this.stepErrors().length === 0 && this.step() < STEPS.length - 1) {
       this.step.update((s) => s + 1);
     }
+  }
+
+  private errorsOf(step: number): string[] {
+    const errors = this.errors();
+    return STEP_FIELDS[step].filter(([key]) => errors[key]).map(([key, label]) => `${label}: ${errors[key]}`);
   }
 
   protected back(): void {
@@ -190,7 +241,18 @@ export class PublishServerPage {
     this.api.createServer(this.payload()).subscribe({
       next: (s) => {
         this.notify.success(s.status === 'approved' ? 'Server published' : 'Submitted for review');
-        void this.router.navigate(['/servers', s.slug]);
+        const icon = this.iconFile();
+        if (!icon) {
+          void this.router.navigate(['/servers', s.slug]);
+          return;
+        }
+        this.api.setServerIcon(s.slug, icon).subscribe({
+          next: () => void this.router.navigate(['/servers', s.slug]),
+          error: (e: unknown) => {
+            this.notify.error(`Published, but the icon was not saved: ${e instanceof Error ? e.message : 'upload failed'}`);
+            void this.router.navigate(['/servers', s.slug]);
+          },
+        });
       },
       error: (e: unknown) => {
         this.submitting.set(false);
@@ -214,15 +276,6 @@ export class PublishServerPage {
       tags: splitList(f.tags),
       category_slug: f.category_slug || null,
       visibility: f.visibility,
-      auth_type: f.auth_type,
-      oauth_metadata:
-        f.auth_type === 'oauth2'
-          ? {
-              resource: f.remote_url || null,
-              authorization_servers: splitList(f.authorization_servers, /[\s,]+/),
-              scopes_supported: splitList(f.scopes_supported, /[\s,]+/),
-            }
-          : null,
       initial_version: {
         version: f.version.trim(),
         transport: isRemote ? (f.transport === 'stdio' ? 'streamable-http' : f.transport) : 'stdio',

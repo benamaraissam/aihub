@@ -43,8 +43,6 @@ public static partial class SkillPackageParser
         "name", "description", "license", "allowed-tools", "compatibility", "metadata", "version",
     };
 
-    private static readonly HashSet<string> AllowedDirectories = new(StringComparer.Ordinal) { "scripts", "references", "assets" };
-
     private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".md", ".txt", ".py", ".sh", ".js", ".ts", ".tsx", ".jsx", ".json", ".yaml", ".yml", ".toml", ".csv", ".html",
@@ -80,10 +78,9 @@ public static partial class SkillPackageParser
                 continue;
             }
 
-            var baseName = relative[(relative.LastIndexOf('/') + 1)..];
-            if (baseName.StartsWith('.') && relative != ".env.example")
+            if (relative != ".env.example" && relative.Split('/').Any(segment => segment.StartsWith('.')))
             {
-                continue; // .DS_Store, .git, …
+                continue; // .DS_Store, .git/, .vscode/, …
             }
 
             files[relative] = data;
@@ -114,12 +111,6 @@ public static partial class SkillPackageParser
             if (total > maxTotalBytes)
             {
                 throw new SkillValidationException($"Skill exceeds the total size limit of {maxTotalBytes} bytes");
-            }
-
-            var slash = relative.IndexOf('/', StringComparison.Ordinal);
-            if (slash > 0 && !AllowedDirectories.Contains(relative[..slash]))
-            {
-                throw new SkillValidationException($"Unexpected directory '{relative[..slash]}'; allowed: scripts/, references/, assets/");
             }
 
             parsed.Add(TryDecodeText(relative, data, out var text)

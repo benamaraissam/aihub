@@ -21,6 +21,11 @@ public static partial class MarketplaceBuilder
     public const string RepositoryName = "marketplace.git";
     public const string Schema = "https://anthropic.com/claude-code/marketplace.schema.json";
 
+    /// <summary>Kind marker (first tag / keyword, <c>metadata.kind</c>) so clients can tell MCP servers from skills.</summary>
+    public const string McpServerKind = "mcp-server";
+
+    public const string SkillKind = "skill";
+
     private static readonly DateTimeOffset ZipEpoch = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
     private static readonly string[] ReservedPrefixes = ["claude-", "anthropic-", "anthropics-", "cc-plugin-"];
 
@@ -77,14 +82,14 @@ public static partial class MarketplaceBuilder
         ArgumentNullException.ThrowIfNull(server);
         ArgumentNullException.ThrowIfNull(version);
         ArgumentNullException.ThrowIfNull(store);
-        var manifest = Manifest(ServerPluginName(server), server.Summary, version.Version, Author(server.Owner));
+        var manifest = Manifest(ServerPluginName(server), ServerDescription(server), version.Version, Author(server.Owner));
         manifest["homepage"] = server.Homepage ?? server.RepositoryUrl ?? store.PublicBase;
         if (server.License is not null)
         {
             manifest["license"] = server.License;
         }
 
-        manifest["keywords"] = Strings(server.Tags);
+        manifest["keywords"] = KindTags(McpServerKind, server.Tags);
         manifest["mcpServers"] = McpServersBlock(server, version, store) ?? new JsonObject();
         return DeterministicZip(new Dictionary<string, byte[]>(StringComparer.Ordinal)
         {
@@ -97,13 +102,13 @@ public static partial class MarketplaceBuilder
     {
         ArgumentNullException.ThrowIfNull(skill);
         ArgumentNullException.ThrowIfNull(version);
-        var manifest = Manifest(SkillPluginName(skill), skill.Description, version.Version, Author(skill.Owner));
+        var manifest = Manifest(SkillPluginName(skill), SkillDescription(skill), version.Version, Author(skill.Owner));
         if (skill.License is not null)
         {
             manifest["license"] = skill.License;
         }
 
-        manifest["keywords"] = Strings(skill.Tags);
+        manifest["keywords"] = KindTags(SkillKind, skill.Tags);
         manifest["skills"] = new JsonArray($"./skills/{skill.Name}");
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal) { [".claude-plugin/plugin.json"] = Json(manifest) };
         var executable = new HashSet<string>(StringComparer.Ordinal);
@@ -146,11 +151,11 @@ public static partial class MarketplaceBuilder
             plugins.Add(new JsonObject
             {
                 ["name"] = name,
-                ["displayName"] = server.Title,
-                ["description"] = server.Summary,
+                ["displayName"] = $"MCP · {server.Title}",
+                ["description"] = ServerDescription(server),
                 ["version"] = version.Version,
                 ["category"] = server.Category?.Slug ?? "mcp-servers",
-                ["tags"] = Strings(server.Tags),
+                ["tags"] = KindTags(McpServerKind, server.Tags),
                 ["source"] = relativeSources
                     ? $"./plugins/{name}"
                     : new JsonObject
@@ -162,6 +167,7 @@ public static partial class MarketplaceBuilder
                 ["mcpServers"] = block,
                 ["metadata"] = new JsonObject
                 {
+                    ["kind"] = McpServerKind,
                     ["registryName"] = server.Name,
                     ["authType"] = RegistryExport.EnumValue(server.AuthType),
                     ["transport"] = "streamable-http",
@@ -177,11 +183,11 @@ public static partial class MarketplaceBuilder
             plugins.Add(new JsonObject
             {
                 ["name"] = name,
-                ["displayName"] = skill.Name,
-                ["description"] = skill.Description,
+                ["displayName"] = $"Skill · {skill.Name}",
+                ["description"] = SkillDescription(skill),
                 ["version"] = version.Version,
                 ["category"] = "skills",
-                ["tags"] = Strings(skill.Tags),
+                ["tags"] = KindTags(SkillKind, skill.Tags),
                 ["source"] = relativeSources
                     ? $"./plugins/{name}"
                     : new JsonObject
@@ -190,7 +196,7 @@ public static partial class MarketplaceBuilder
                         ["url"] = $"{store.PublicBase}/api/plugins/skills/{skill.Name}.zip",
                         ["sha256"] = Sha256(SkillPluginArchive(skill, version)),
                     },
-                ["metadata"] = new JsonObject { ["homepage"] = $"{store.FrontendBase}/skills/{skill.Name}" },
+                ["metadata"] = new JsonObject { ["kind"] = SkillKind, ["homepage"] = $"{store.FrontendBase}/skills/{skill.Name}" },
             });
         }
 
@@ -327,7 +333,13 @@ public static partial class MarketplaceBuilder
 
     private static string Author(UserEntity? user) => user?.DisplayName ?? user?.Username ?? "MCP Store";
 
-    private static JsonArray Strings(IEnumerable<string> values) => new(values.Select(v => (JsonNode)v).ToArray());
+    /// <summary>Plugin descriptions start with the kind, since clients list every entry as a "plugin".</summary>
+    private static string ServerDescription(ServerEntity server) => $"MCP server · {server.Summary}";
+
+    private static string SkillDescription(SkillEntity skill) => $"Skill · {skill.Description}";
+
+    private static JsonArray KindTags(string kind, IEnumerable<string> tags) =>
+        new(tags.Where(t => !string.Equals(t, kind, StringComparison.OrdinalIgnoreCase)).Prepend(kind).Select(t => (JsonNode)t).ToArray());
 
     private static byte[] Json(JsonNode node) => Encoding.UTF8.GetBytes(node.ToJsonString(Pretty) + "\n");
 }

@@ -27,6 +27,9 @@ public static class DependencyInjection
         services.AddScoped<IShareService, ShareService>();
         services.AddScoped<ITeamService, TeamService>();
         services.AddScoped<IConnectionService, ConnectionService>();
+        services.AddScoped<IServerToolsService, ServerToolsService>();
+        services.AddScoped<RemoteServerProbe>();
+        services.AddScoped<ICatalogIconService, CatalogIconService>();
         services.AddScoped<DevOpsService>();
         services.AddScoped<IDevOpsService>(sp => sp.GetRequiredService<DevOpsService>());
         services.AddScoped<IDevOpsSync>(sp => sp.GetRequiredService<DevOpsService>());
@@ -34,6 +37,10 @@ public static class DependencyInjection
         services.AddScoped<Seeding.IDemoDataSeeder, Seeding.DemoDataSeeder>();
         services.AddScoped<Marketplace.IMarketplaceService, Marketplace.MarketplaceService>();
         services.AddScoped<Registry.IRegistryV0Service, Registry.RegistryV0Service>();
+        services.AddScoped<OAuth.IOAuthClientRegistry, OAuth.OAuthClientRegistry>();
+        services.AddScoped<OAuth.IOAuthAuthorizationService, OAuth.OAuthAuthorizationService>();
+        services.AddScoped<OAuth.IOAuthTokenService, OAuth.OAuthTokenService>();
+        services.AddScoped<OAuth.IOAuthClientAdminService, OAuth.OAuthClientAdminService>();
         return services;
     }
 }

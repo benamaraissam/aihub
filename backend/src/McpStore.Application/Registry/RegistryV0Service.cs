@@ -12,23 +12,25 @@ using Microsoft.Extensions.Options;
 namespace McpStore.Application.Registry;
 
 /// <summary>
-/// Official MCP Registry REST API (v0) compatibility: lets registry clients (VS Code's MCP gallery via
+/// Official MCP Registry REST API (v0 / v0.1) compatibility: lets registry clients (VS Code's MCP gallery via
 /// <c>chat.mcp.gallery.serviceUrl</c>, registry CLIs, sub-registries) browse the approved catalogue.
+/// With <c>remoteOnly</c> (the VS Code gallery feed) only servers reachable over HTTP are listed and stdio
+/// <c>packages</c> are dropped, so clients never install or run packages locally.
 /// </summary>
 public interface IRegistryV0Service
 {
-    Task<JsonObject> ListAsync(string? search, int limit, string? cursor, string? version, CancellationToken cancellationToken = default);
+    Task<JsonObject> ListAsync(string? search, int limit, string? cursor, string? version, bool remoteOnly = false, CancellationToken cancellationToken = default);
 
-    Task<JsonObject> VersionsAsync(string serverName, CancellationToken cancellationToken = default);
+    Task<JsonObject> VersionsAsync(string serverName, bool remoteOnly = false, CancellationToken cancellationToken = default);
 
-    Task<JsonObject> VersionAsync(string serverName, string version, CancellationToken cancellationToken = default);
+    Task<JsonObject> VersionAsync(string serverName, string version, bool remoteOnly = false, CancellationToken cancellationToken = default);
 }
 
 internal sealed class RegistryV0Service(IStoreDbContext db, ICurrentUser currentUser, IOptions<StoreOptions> storeOptions) : IRegistryV0Service
 {
     public const string OfficialMeta = "io.modelcontextprotocol.registry/official";
 
-    public async Task<JsonObject> ListAsync(string? search, int limit, string? cursor, string? version, CancellationToken cancellationToken = default)
+    public async Task<JsonObject> ListAsync(string? search, int limit, string? cursor, string? version, bool remoteOnly = false, CancellationToken cancellationToken = default)
     {
         limit = Math.Clamp(limit, 1, 100);
         var viewer = await db.ViewerAsync(currentUser, cancellationToken);
@@ -49,15 +51,14 @@ internal sealed class RegistryV0Service(IStoreDbContext db, ICurrentUser current
         var entries = new JsonArray();
         foreach (var server in page.Where(s => s.Versions.Count > 0))
         {
-            if (string.IsNullOrEmpty(version) || version == "latest")
+            IReadOnlyList<ServerVersionEntity> versions = string.IsNullOrEmpty(version) || version == "latest"
+                ? [server.LatestVersion!]
+                : server.Versions.OrderByDescending(v => v.CreatedAt).ToList();
+            foreach (var v in versions)
             {
-                entries.Add(Entry(server, server.LatestVersion!));
-            }
-            else
-            {
-                foreach (var v in server.Versions.OrderByDescending(v => v.CreatedAt))
+                if (Entry(server, v, remoteOnly) is { } entry)
                 {
-                    entries.Add(Entry(server, v));
+                    entries.Add(entry);
                 }
             }
         }
@@ -71,19 +72,20 @@ internal sealed class RegistryV0Service(IStoreDbContext db, ICurrentUser current
         return new JsonObject { ["servers"] = entries, ["metadata"] = metadata };
     }
 
-    public async Task<JsonObject> VersionsAsync(string serverName, CancellationToken cancellationToken = default)
+    public async Task<JsonObject> VersionsAsync(string serverName, bool remoteOnly = false, CancellationToken cancellationToken = default)
     {
         var server = await ByNameAsync(serverName, cancellationToken);
-        var entries = new JsonArray(server.Versions.OrderByDescending(v => v.CreatedAt).Select(v => (JsonNode)Entry(server, v)).ToArray());
+        var entries = new JsonArray(server.Versions.OrderByDescending(v => v.CreatedAt)
+            .Select(v => Entry(server, v, remoteOnly)).OfType<JsonObject>().Select(e => (JsonNode)e).ToArray());
         return new JsonObject { ["servers"] = entries, ["metadata"] = new JsonObject { ["count"] = entries.Count } };
     }
 
-    public async Task<JsonObject> VersionAsync(string serverName, string version, CancellationToken cancellationToken = default)
+    public async Task<JsonObject> VersionAsync(string serverName, string version, bool remoteOnly = false, CancellationToken cancellationToken = default)
     {
         var server = await ByNameAsync(serverName, cancellationToken);
         var v = (version == "latest" ? server.LatestVersion : server.Versions.FirstOrDefault(x => x.Version == version))
             ?? throw new NotFoundException("Version not found");
-        return Entry(server, v);
+        return Entry(server, v, remoteOnly) ?? throw new NotFoundException("This version has no remote endpoint");
     }
 
     private async Task<ServerEntity> ByNameAsync(string name, CancellationToken ct)
@@ -94,9 +96,24 @@ internal sealed class RegistryV0Service(IStoreDbContext db, ICurrentUser current
         return server is { Versions.Count: > 0 } ? server : throw new NotFoundException("Server not found");
     }
 
-    private JsonObject Entry(ServerEntity server, ServerVersionEntity version) => new()
+    private JsonObject? Entry(ServerEntity server, ServerVersionEntity version, bool remoteOnly)
     {
-        ["server"] = RegistryExport.ServerJson(server, version, storeOptions.Value),
+        var doc = RegistryExport.ServerJson(server, version, storeOptions.Value);
+        if (remoteOnly)
+        {
+            doc.Remove("packages");
+            if (doc["remotes"] is not JsonArray { Count: > 0 })
+            {
+                return null;
+            }
+        }
+
+        return Entry(server, version, doc);
+    }
+
+    private static JsonObject Entry(ServerEntity server, ServerVersionEntity version, JsonObject doc) => new()
+    {
+        ["server"] = doc,
         ["_meta"] = new JsonObject
         {
             [OfficialMeta] = new JsonObject

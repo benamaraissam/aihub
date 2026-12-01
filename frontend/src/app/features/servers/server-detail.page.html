@@ -11,7 +11,11 @@
     <header class="page-head">
       <a routerLink="/servers" class="mb-3 inline-flex items-center gap-1 text-xs text-ink-tertiary hover:text-ink"><app-icon name="arrow-left" [size]="12" /> MCP servers</a>
       <div class="flex flex-col gap-4 md:flex-row md:items-start">
-        <app-server-icon [title]="s.title" [iconUrl]="s.icon_url" [large]="true" />
+        @if (canManage()) {
+          <app-icon-upload kind="server" [title]="s.title" [iconUrl]="s.icon_url" [target]="s.slug" (iconChange)="setIcon($event)" />
+        } @else {
+          <app-server-icon [title]="s.title" [iconUrl]="s.icon_url" [large]="true" />
+        }
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
             <h1 class="text-xl font-semibold tracking-tight text-ink">{{ s.title }}</h1>
@@ -82,36 +86,12 @@
             @case ('tools') {
               <mat-tab>
                 <ng-template mat-tab-label>Tools <span class="badge badge-secondary">{{ v?.tools?.length ?? 0 }}</span></ng-template>
-                <ng-template matTabContent>
-                  @if (v?.tools?.length) {
-                    <div class="divide-line rounded-xl border border-line-light">
-                      @for (tool of v?.tools; track tool.name) {
-                        <div class="p-4">
-                          <div class="font-mono text-sm font-semibold text-ink">{{ tool.name }}</div>
-                          @if (tool.description) {
-                            <p class="mt-1 text-sm text-ink-secondary">{{ tool.description }}</p>
-                          }
-                          @if (tool.inputSchema) {
-                            <app-code-block class="mt-3" title="inputSchema" [code]="json(tool.inputSchema)" />
-                          }
-                        </div>
-                      }
-                    </div>
-                  } @else {
-                    <p class="text-sm text-ink-tertiary">The publisher did not declare a tool manifest.</p>
-                  }
-                </ng-template>
+                <ng-template matTabContent><app-tools-tab [server]="s" (discovered)="toolsDiscovered($event)" /></ng-template>
               </mat-tab>
             }
             @case ('auth') {
               <mat-tab label="Authentication">
-                <ng-template matTabContent><app-auth-tab [server]="s" /></ng-template>
-              </mat-tab>
-            }
-            @case ('connection') {
-              <mat-tab>
-                <ng-template mat-tab-label><app-icon name="key-round" [size]="14" /> Connection</ng-template>
-                <ng-template matTabContent><app-connection-tab [slug]="s.slug" /></ng-template>
+                <ng-template matTabContent><app-auth-tab [server]="s" (connectionSaved)="connectionSaved()" /></ng-template>
               </mat-tab>
             }
             @case ('versions') {

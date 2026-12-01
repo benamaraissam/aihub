@@ -36,5 +36,15 @@ public interface IStoreDbContext
 
     DbSet<DevOpsConnectionEntity> DevOpsConnections { get; }
 
+    DbSet<CatalogIconEntity> CatalogIcons { get; }
+
+    DbSet<OAuthClientEntity> OAuthClients { get; }
+
+    DbSet<OAuthAuthorizationCodeEntity> OAuthAuthorizationCodes { get; }
+
+    DbSet<OAuthGrantEntity> OAuthGrants { get; }
+
+    DbSet<OAuthRefreshTokenEntity> OAuthRefreshTokens { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

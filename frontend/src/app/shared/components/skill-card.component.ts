@@ -3,20 +3,19 @@ import { RouterLink } from '@angular/router';
 import { SkillSummary } from '../../core/api/models';
 import { CompactNumberPipe, TimeAgoPipe } from '../../core/utils/format.pipes';
 import { IconComponent } from '../icon/icon.component';
+import { SkillIconComponent } from './skill-icon.component';
 
 /** Skill tile (grid) or dense row (list), same rhythm as the server card. */
 @Component({
   selector: 'app-skill-card',
-  imports: [RouterLink, IconComponent, CompactNumberPipe, TimeAgoPipe],
+  imports: [RouterLink, IconComponent, SkillIconComponent, CompactNumberPipe, TimeAgoPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block h-full' },
   template: `
     @let s = skill();
     @if (variant() === 'row') {
       <a [routerLink]="['/skills', s.name]" class="group data-row">
-        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-primary-500 to-violet-600 text-white" aria-hidden="true">
-          <app-icon name="sparkles" [size]="15" />
-        </span>
+        <app-skill-icon [iconUrl]="s.icon_url" size="sm" />
         <div class="min-w-0 flex-1 sm:w-56 sm:flex-none">
           <span class="flex items-center gap-1"><span class="truncate font-mono text-sm font-semibold text-ink group-hover:text-primary-600 dark:group-hover:text-primary-400">{{ s.name }}</span>@if (s.visibility === 'private') {<app-icon name="lock" [size]="12" svgClass="text-ink-tertiary" label="Private" />}</span>
           <p class="truncate text-[11px] text-ink-tertiary">{{ s.owner.display_name || s.owner.username }} · {{ s.updated_at | timeAgo }}</p>
@@ -39,9 +38,7 @@ import { IconComponent } from '../icon/icon.component';
     } @else {
       <a [routerLink]="['/skills', s.name]" class="group card card-hover flex h-full flex-col p-4">
         <div class="flex items-start gap-3">
-          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary-500 to-violet-600 text-white" aria-hidden="true">
-            <app-icon name="sparkles" [size]="18" />
-          </span>
+          <app-skill-icon [iconUrl]="s.icon_url" />
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1"><h3 class="truncate font-mono text-[14px] font-semibold leading-5 text-ink group-hover:text-primary-600 dark:group-hover:text-primary-400">{{ s.name }}</h3>@if (s.visibility === 'private') {<app-icon name="lock" [size]="13" svgClass="text-ink-tertiary" label="Private" />}</div>
             <p class="mt-0.5 truncate text-[11px] leading-4 text-ink-tertiary">{{ s.owner.display_name || s.owner.username }} · {{ s.updated_at | timeAgo }}</p>

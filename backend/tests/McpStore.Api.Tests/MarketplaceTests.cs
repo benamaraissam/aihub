@@ -26,7 +26,13 @@ public sealed class MarketplaceTests(StoreApiFactory factory)
             p.GetProperty("source").GetProperty("source").GetString().Should().Be("archive");
             p.GetProperty("source").GetProperty("url").GetString().Should().EndWith(".zip");
             p.GetProperty("source").GetProperty("sha256").GetString().Should().HaveLength(64);
-            if (p.TryGetProperty("mcpServers", out var servers))
+            var isServer = p.TryGetProperty("mcpServers", out var servers);
+            var kind = isServer ? "mcp-server" : "skill";
+            p.GetProperty("metadata").GetProperty("kind").GetString().Should().Be(kind);
+            p.GetProperty("tags")[0].GetString().Should().Be(kind);
+            p.GetProperty("displayName").GetString().Should().StartWith(isServer ? "MCP · " : "Skill · ");
+            p.GetProperty("description").GetString().Should().StartWith(isServer ? "MCP server · " : "Skill · ");
+            if (isServer)
             {
                 foreach (var block in servers.EnumerateObject())
                 {
@@ -105,6 +111,36 @@ public sealed class MarketplaceTests(StoreApiFactory factory)
         (await client.Get($"/v0/servers/{Uri.EscapeDataString(name)}/versions/1.4.2")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await client.Get($"/v0/servers/{name}/versions/9.9.9")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await client.Get("/v0/servers/io.github.bob/weather-now/versions/latest")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task VsCode_gallery_feed_is_remote_only()
+    {
+        using var client = factory.Anonymous();
+        var body = await client.GetJson("/vscode/v0.1/servers?limit=100&version=latest");
+        var servers = body.GetProperty("servers").EnumerateArray().Select(e => e.GetProperty("server")).ToList();
+        var names = servers.Select(s => s.GetProperty("name").GetString()).ToList();
+        names.Should().Contain(["io.github.github/github-mcp-server", "io.github.modelcontextprotocol/time"]);
+        names.Should().NotContain("io.github.acme/postgres-analyst"); // stdio only, no gateway
+        foreach (var s in servers)
+        {
+            s.TryGetProperty("packages", out _).Should().BeFalse();
+            s.GetProperty("remotes").GetArrayLength().Should().BePositive();
+        }
+
+        const string hosted = "io.github.modelcontextprotocol/time";
+        var latest = await client.GetJson($"/vscode/v0.1/servers/{Uri.EscapeDataString(hosted)}/versions/latest");
+        latest.GetProperty("server").GetProperty("remotes")[0].GetProperty("url").GetString()
+            .Should().Be("http://127.0.0.1:5080/gateway/io-github-modelcontextprotocol-time/mcp");
+        (await client.Get("/vscode/v0.1/servers/io.github.acme/postgres-analyst/versions/latest")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // VS Code fetches the gallery from its renderer, so the feed must allow cross-origin reads
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/vscode/v0.1/servers?limit=1");
+        request.Headers.Add("Origin", "vscode-file://vscode-app");
+        using var cors = await client.SendAsync(request, HttpJson.Ct);
+        cors.StatusCode.Should().Be(HttpStatusCode.OK);
+        cors.Headers.GetValues("Access-Control-Allow-Origin").Single().Should().Be("*");
+        cors.Headers.Contains("Access-Control-Allow-Credentials").Should().BeFalse();
     }
 
     [Fact]

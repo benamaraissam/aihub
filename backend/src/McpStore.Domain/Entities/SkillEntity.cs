@@ -28,6 +28,9 @@ public class SkillEntity : EntityBase
 
     public string? RepositoryUrl { get; set; }
 
+    /// <summary>Uploaded icon (<see cref="CatalogIconEntity"/>).</summary>
+    public Guid? IconId { get; set; }
+
     /// <summary>Public entries are listed for everyone once approved; private ones only for the owner, shares and admins.</summary>
     public Visibility Visibility { get; set; } = Visibility.Public;
 

@@ -62,7 +62,7 @@ internal sealed class SkillService(
 
         var total = await q.CountAsync(cancellationToken);
         var rows = await q.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
-        return new PageDto<SkillSummaryDto>(rows.Select(s => s.ToSummaryDto()).ToList(), total, page, pageSize);
+        return new PageDto<SkillSummaryDto>(rows.Select(s => s.ToSummaryDto(Store)).ToList(), total, page, pageSize);
     }
 
     public async Task<IReadOnlyList<SkillSummaryDto>> FeaturedAsync(CancellationToken cancellationToken = default)
@@ -74,7 +74,7 @@ internal sealed class SkillService(
             .OrderByDescending(s => s.InstallCount)
             .Take(8)
             .ToListAsync(cancellationToken);
-        return rows.Select(s => s.ToSummaryDto()).ToList();
+        return rows.Select(s => s.ToSummaryDto(Store)).ToList();
     }
 
     public SkillValidationResultDto Validate(SkillPublishRequest request)
@@ -166,6 +166,7 @@ internal sealed class SkillService(
         var (skill, _) = await FindAsync(idOrName, AccessLevel.Owner, cancellationToken);
         var installs = await db.Installs.Where(i => i.TargetType == InstallTarget.Skill && i.TargetId == skill.Id).ToListAsync(cancellationToken);
         db.Installs.RemoveRange(installs);
+        db.CatalogIcons.RemoveRange(await db.CatalogIcons.Where(i => i.Id == skill.IconId).ToListAsync(cancellationToken));
         db.Skills.Remove(skill);
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -234,7 +235,7 @@ internal sealed class SkillService(
         currentUser.RequireUserId();
         var viewer = await db.ViewerAsync(currentUser, cancellationToken);
         var rows = await db.SkillsWithDetails().ManagedBy(db, viewer).OrderByDescending(s => s.UpdatedAt).ToListAsync(cancellationToken);
-        return rows.Select(s => s.ToSummaryDto()).ToList();
+        return rows.Select(s => s.ToSummaryDto(Store)).ToList();
     }
 
     private async Task<SkillDetailDto> SaveAsync(ParsedSkill parsed, SkillPublishRequest request, CancellationToken ct)
@@ -389,7 +390,7 @@ internal sealed class SkillService(
             skill.Owner = await db.Users.FirstAsync(u => u.Id == skill.OwnerId, ct);
         }
 
-        return skill.ToDetailDto(installed, access);
+        return skill.ToDetailDto(Store, installed, access);
     }
 
     private static SkillVersionEntity PickVersion(SkillEntity skill, string? version) =>

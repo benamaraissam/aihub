@@ -9,6 +9,7 @@ using McpStore.Application.Abstractions;
 using McpStore.Application.DTOs;
 using McpStore.Application.Exceptions;
 using McpStore.Domain.Enums;
+using McpStore.Infrastructure.Mcp;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 
@@ -156,7 +157,7 @@ public sealed partial class RemoteConnector(IHttpClientFactory httpFactory, Time
         return new OAuthTokens(accessToken, json["refresh_token"]?.GetValue<string>(), expiresAt);
     }
 
-    public async Task<ConnectionTestDto> ProbeAsync(Uri serverUrl, TransportType transport, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken)
+    public async Task<McpProbe> ProbeAsync(Uri serverUrl, TransportType transport, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(serverUrl);
         ArgumentNullException.ThrowIfNull(headers);
@@ -182,19 +183,14 @@ public sealed partial class RemoteConnector(IHttpClientFactory httpFactory, Time
                 new McpClientOptions { ClientInfo = new() { Name = "mcp-store", Version = "1.0.0" } },
                 loggerFactory,
                 timeout.Token);
-            IReadOnlyList<string> tools = [];
-            if (client.ServerCapabilities.Tools is not null)
-            {
-                tools = (await client.ListToolsAsync(cancellationToken: timeout.Token)).Select(t => t.Name).ToList();
-            }
-
-            return new ConnectionTestDto(true, client.ServerInfo?.Name, tools, null);
+            var tools = await McpToolDefinitions.ListAsync(client, timeout.Token);
+            return new McpProbe(true, client.ServerInfo?.Name, tools, null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             LogProbeFailed(_logger, serverUrl.Host, ex.GetType().Name);
             var message = ex is OperationCanceledException ? "Timed out" : ex.Message;
-            return new ConnectionTestDto(false, null, [], message);
+            return McpProbe.Failed(message);
         }
     }
 

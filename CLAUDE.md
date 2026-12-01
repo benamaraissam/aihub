@@ -56,6 +56,9 @@ dotnet ef migrations add <Name> -p src/McpStore.Infrastructure -s src/McpStore.A
 - The gateway runs third-party packages: keep hosted stdio admin-only and keep the minimal environment policy.
   Owners/managers may proxy remote servers only; the proxy checks the caller can see the server.
 - Visibility rules live in `CatalogAccess`: every new read path must filter with it; hidden entries are 404.
+- MCP clients sign in through the store's OAuth server (`/oauth/*`, [docs/mcp-oauth.md](docs/mcp-oauth.md)): users
+  always come from `Auth:Providers:*`; keep PKCE, single-use codes, refresh rotation, audience binding and the
+  per-request grant check; tokens/codes stored hashed, provider refresh tokens encrypted.
 - Connection secrets, user credentials and Azure DevOps tokens are write-only in the API and encrypted;
   `IAzureDevOpsClient` is faked in tests (`FakeAzureDevOps`), never call dev.azure.com from tests.
 - Commit messages end with the `Co-Authored-By` trailer used in the history.

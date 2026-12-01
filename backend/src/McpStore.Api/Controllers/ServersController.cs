@@ -35,6 +35,16 @@ public sealed class ServersController(IServerService servers) : ControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// Reads the tools the server exposes now (<c>tools/list</c>) and saves them in its latest version's manifest
+    /// (owner, managers, admins). Remote servers are called with the store's connection credentials; packages through
+    /// the gateway.
+    /// </summary>
+    [HttpPost("{slug}/tools/discover")]
+    [Authorize]
+    public Task<ServerToolsDto> DiscoverTools(string slug, [FromServices] IServerToolsService tools, CancellationToken cancellationToken) =>
+        tools.DiscoverAsync(slug, cancellationToken);
+
     /// <summary>Searches approved servers.</summary>
     /// <param name="q">Free text over title, summary, name and tags.</param>
     /// <param name="category">Category slug.</param>

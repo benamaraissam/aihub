@@ -14,6 +14,7 @@ import { ErrorAlertComponent } from '../../shared/components/error-alert.compone
 import { PageHeaderComponent } from '../../shared/components/page-header.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { DevOpsImportComponent } from './devops-import.component';
+import { IconUploadComponent } from '../../shared/components/icon-upload.component';
 
 export const SKILL_TEMPLATE = `---
 name: my-skill
@@ -37,8 +38,7 @@ See references/guide.md for details.
 `;
 
 export const VALIDATION_DEBOUNCE_MS = 400;
-const MAX_ZIP_BYTES = 5 * 1024 * 1024;
-const ALLOWED_DIRS = ['scripts/', 'references/', 'assets/'];
+const MAX_ZIP_BYTES = 20 * 1024 * 1024;
 
 export interface SkillMeta {
   version: string;
@@ -51,7 +51,7 @@ export interface SkillMeta {
 
 @Component({
   selector: 'app-publish-skill-page',
-  imports: [FormsModule, MatTabsModule, PageHeaderComponent, ErrorAlertComponent, IconComponent, BytesPipe, VisibilityPickerComponent, DevOpsImportComponent],
+  imports: [FormsModule, MatTabsModule, PageHeaderComponent, ErrorAlertComponent, IconComponent, BytesPipe, VisibilityPickerComponent, DevOpsImportComponent, IconUploadComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './publish-skill.page.html',
 })
@@ -79,6 +79,7 @@ export class PublishSkillPage {
   protected readonly zip = signal<File | null>(null);
   protected readonly zipError = signal<string | null>(null);
   protected readonly publishing = signal(false);
+  protected readonly iconFile = signal<File | null>(null);
   protected readonly publishError = signal<unknown>(null);
 
   protected readonly categories = rxResource({ stream: () => this.api.categories() });
@@ -143,8 +144,8 @@ export class PublishSkillPage {
       this.newPathError.set('A file with this path already exists.');
       return;
     }
-    if (!ALLOWED_DIRS.some((d) => path.startsWith(d)) || path.endsWith('/') || path.includes('..')) {
-      this.newPathError.set('Files must live under scripts/, references/ or assets/.');
+    if (path.endsWith('/') || path.split('/').some((segment) => segment === '' || segment.startsWith('.'))) {
+      this.newPathError.set('Use a relative file path inside the skill, without hidden or parent folders.');
       return;
     }
     this.files.update((fs) => [...fs, { path, content: '' }]);
@@ -171,7 +172,7 @@ export class PublishSkillPage {
     this.publishError.set(null);
     if (file && file.size > MAX_ZIP_BYTES) {
       this.zip.set(null);
-      this.zipError.set(`The archive is ${(file.size / 1024 / 1024).toFixed(1)} MB; the limit is 5 MB.`);
+      this.zipError.set(`The archive is ${(file.size / 1024 / 1024).toFixed(1)} MB; the limit is 20 MB.`);
       return;
     }
     if (file && !/\.zip$/i.test(file.name)) {
@@ -205,7 +206,18 @@ export class PublishSkillPage {
     request.subscribe({
       next: (s: SkillDetail) => {
         this.notify.success(s.status === 'approved' ? 'Skill published' : 'Submitted for review');
-        void this.router.navigate(['/skills', s.name]);
+        const icon = this.iconFile();
+        if (!icon) {
+          void this.router.navigate(['/skills', s.name]);
+          return;
+        }
+        this.api.setSkillIcon(s.name, icon).subscribe({
+          next: () => void this.router.navigate(['/skills', s.name]),
+          error: (e: unknown) => {
+            this.notify.error(`Published, but the icon was not saved: ${e instanceof Error ? e.message : 'upload failed'}`);
+            void this.router.navigate(['/skills', s.name]);
+          },
+        });
       },
       error: (e: unknown) => {
         this.publishing.set(false);

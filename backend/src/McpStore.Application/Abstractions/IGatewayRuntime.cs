@@ -1,3 +1,5 @@
+using McpStore.Domain.ValueObjects;
+
 namespace McpStore.Application.Abstractions;
 
 /// <summary>Runtime state of one gateway upstream.</summary>
@@ -11,4 +13,11 @@ public interface IGatewayRuntime
 
     /// <summary>Stops the upstream; the next request restarts it with the current configuration.</summary>
     Task EvictAsync(string slug);
+
+    /// <summary>
+    /// Lists the tools of the upstream behind <c>/gateway/{slug}/mcp</c>, starting it if needed (the caller's own session
+    /// when the server uses per-user credentials).
+    /// </summary>
+    /// <exception cref="Exceptions.UpstreamException">The upstream could not be started or did not answer.</exception>
+    Task<IReadOnlyList<ToolDefinition>> ListToolsAsync(string slug, Guid? userId, CancellationToken cancellationToken);
 }

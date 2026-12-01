@@ -1,0 +1,202 @@
+using System.Net;
+using System.Security.Claims;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using McpStore.Api.Authentication;
+using McpStore.Api.DevIdp;
+using McpStore.Application.Abstractions;
+using McpStore.Application.Auth;
+using McpStore.Application.Exceptions;
+using McpStore.Application.Options;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+
+namespace McpStore.Api.OAuth;
+
+/// <summary>
+/// The store as the OAuth client of the sign-in providers: Authorization Code + PKCE with the provider's
+/// <c>ClientId</c> (and <c>ClientSecret</c> when configured), <c>openid offline_access</c> so that an ID token and a
+/// refresh token come back, ID token validation by <see cref="ProviderTokenValidator"/> (signature, issuer, audience,
+/// lifetime) plus the nonce. The development provider is called in-process.
+/// </summary>
+internal sealed partial class UpstreamIdentity(
+    AuthProviderRegistry registry,
+    IOidcMetadataProvider metadata,
+    ProviderTokenValidator validator,
+    IHttpClientFactory httpFactory,
+    IOptions<AuthOptions> auth,
+    IServiceProvider services,
+    ILogger<UpstreamIdentity> logger) : IUpstreamIdentity
+{
+    public IReadOnlyList<UpstreamProvider> Providers => registry.All.Select(p => new UpstreamProvider(p.Name, p.DisplayName)).ToList();
+
+    public async Task<Uri> AuthorizeUrlAsync(string provider, UpstreamAuthorizeParameters parameters, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        var p = Find(provider);
+        var endpoint = p.IsDev
+            ? $"{services.GetRequiredService<DevIdentityProvider>().Issuer}/authorize"
+            : await EndpointAsync(p, "authorization_endpoint", cancellationToken);
+        var query = new Dictionary<string, string>
+        {
+            ["response_type"] = "code",
+            ["client_id"] = p.ClientId,
+            ["redirect_uri"] = parameters.RedirectUri,
+            ["scope"] = Scopes(p),
+            ["state"] = parameters.State,
+            ["nonce"] = parameters.Nonce,
+            ["code_challenge"] = parameters.CodeChallenge,
+            ["code_challenge_method"] = "S256",
+            ["response_mode"] = "query",
+        };
+        var separator = endpoint.Contains('?', StringComparison.Ordinal) ? '&' : '?';
+        return new Uri(endpoint + separator + string.Join('&', query.Select(kv => $"{kv.Key}={Uri.EscapeDataString(kv.Value)}")));
+    }
+
+    public async Task<UpstreamSignIn> RedeemCodeAsync(string provider, UpstreamCodeRedemption redemption, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(redemption);
+        var p = Find(provider);
+        var tokens = await RequestTokensAsync(p, new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code",
+            ["code"] = redemption.Code,
+            ["redirect_uri"] = redemption.RedirectUri,
+            ["code_verifier"] = redemption.CodeVerifier,
+        }, cancellationToken);
+        var idToken = Text(tokens, "id_token") ?? throw new UpstreamRejectedException($"{p.DisplayName} returned no ID token (is 'openid' allowed for this client?)");
+        return new UpstreamSignIn(await PrincipalAsync(p, idToken, redemption.Nonce, cancellationToken), Text(tokens, "refresh_token"));
+    }
+
+    public async Task<UpstreamSignIn> RefreshAsync(string provider, string refreshToken, CancellationToken cancellationToken)
+    {
+        var p = Find(provider);
+        var tokens = await RequestTokensAsync(p, new Dictionary<string, string>
+        {
+            ["grant_type"] = "refresh_token",
+            ["refresh_token"] = refreshToken,
+            ["scope"] = Scopes(p),
+        }, cancellationToken);
+        var principal = Text(tokens, "id_token") is { } idToken ? await PrincipalAsync(p, idToken, expectedNonce: null, cancellationToken) : null;
+        return new UpstreamSignIn(principal, Text(tokens, "refresh_token") ?? refreshToken);
+    }
+
+    /// <summary>The provider's scopes plus <c>openid</c> (ID token) and <c>offline_access</c> (refresh token).</summary>
+    private static string Scopes(AuthProvider provider) =>
+        string.Join(' ', provider.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries).Concat(["openid", "offline_access"]).Distinct(StringComparer.Ordinal));
+
+    private AuthProvider Find(string name) =>
+        registry.Find(name) ?? throw new UpstreamRejectedException($"Sign-in provider '{name}' is not enabled");
+
+    private async Task<string> EndpointAsync(AuthProvider provider, string name, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var document = await metadata.GetAsync(provider, cancellationToken);
+            return document[name]?.GetValue<string>() ?? throw new UpstreamException($"{provider.DisplayName} publishes no {name}");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException)
+        {
+            throw new UpstreamException($"{provider.DisplayName} discovery document could not be loaded");
+        }
+    }
+
+    private async Task<JsonObject> RequestTokensAsync(AuthProvider provider, Dictionary<string, string> form, CancellationToken cancellationToken)
+    {
+        form["client_id"] = provider.ClientId;
+        if (provider.IsDev)
+        {
+            var (tokens, error, description) = services.GetRequiredService<DevIdentityProvider>().ExchangeToken(form);
+            return tokens ?? throw Refused(provider, error, description);
+        }
+
+        if (auth.Value.ClientSecretFor(provider.Name) is { } secret)
+        {
+            form["client_secret"] = secret; // client_secret_post: accepted by Entra ID, Duende and Keycloak alike
+        }
+
+        var endpoint = await EndpointAsync(provider, "token_endpoint", cancellationToken);
+        HttpResponseMessage response;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = new FormUrlEncodedContent(form) };
+            request.Headers.Accept.ParseAdd("application/json");
+            response = await httpFactory.CreateClient("oidc").SendAsync(request, cancellationToken);
+        }
+        catch (HttpRequestException ex)
+        {
+            LogTokenEndpointUnreachable(logger, provider.Name, ex.GetType().Name);
+            throw new UpstreamException($"{provider.DisplayName} could not be reached");
+        }
+
+        using (response)
+        {
+            JsonObject? json = null;
+            try
+            {
+                json = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken)) as JsonObject;
+            }
+            catch (JsonException)
+            {
+                // reported below
+            }
+
+            if (response.IsSuccessStatusCode && json is not null)
+            {
+                return json;
+            }
+
+            if (response.StatusCode >= HttpStatusCode.InternalServerError || json is null)
+            {
+                throw new UpstreamException($"{provider.DisplayName} token endpoint failed ({(int)response.StatusCode})");
+            }
+
+            throw Refused(provider, Text(json, "error"), Text(json, "error_description"));
+        }
+    }
+
+    /// <summary>
+    /// <c>invalid_grant</c> means the user's sign-in is over (disabled account, revoked consent, expired token);
+    /// anything else is a configuration problem of the store (secret, redirect URI…) and must not sign users out.
+    /// </summary>
+    private Exception Refused(AuthProvider provider, string? error, string? description)
+    {
+        LogTokenRequestRefused(logger, provider.Name, error ?? "unknown");
+        var message = $"{provider.DisplayName}: {error ?? "error"}{(string.IsNullOrEmpty(description) ? string.Empty : " – " + FirstLine(description))}";
+        return error == "invalid_grant" ? new UpstreamRejectedException(message) : new UpstreamException(message);
+    }
+
+    private async Task<IdentityPrincipal> PrincipalAsync(AuthProvider provider, string idToken, string? expectedNonce, CancellationToken cancellationToken)
+    {
+        ClaimsIdentity identity;
+        try
+        {
+            identity = await validator.ValidateAsync(provider, idToken, cancellationToken);
+        }
+        catch (Exception ex) when (ex is SecurityTokenException or ArgumentException or InvalidOperationException or HttpRequestException)
+        {
+            LogIdTokenRejected(logger, provider.Name, ex.GetType().Name);
+            throw new UpstreamRejectedException($"{provider.DisplayName} returned an invalid ID token");
+        }
+
+        if (expectedNonce is not null && identity.FindFirst("nonce")?.Value != expectedNonce)
+        {
+            throw new UpstreamRejectedException($"{provider.DisplayName} returned an ID token for another sign-in (nonce)");
+        }
+
+        return ClaimsNormalizer.Normalize(identity.Claims, auth.Value, provider.Issuer, TokenKinds.OAuth, provider.RolesClaim);
+    }
+
+    private static string? Text(JsonObject json, string key) => json[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : null;
+
+    private static string FirstLine(string text) => text.Split('\n', 2)[0].Trim();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Token endpoint of provider {Provider} unreachable ({Reason})")]
+    private static partial void LogTokenEndpointUnreachable(ILogger logger, string provider, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Provider {Provider} refused a token request: {Error}")]
+    private static partial void LogTokenRequestRefused(ILogger logger, string provider, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ID token from provider {Provider} rejected ({Reason})")]
+    private static partial void LogIdTokenRejected(ILogger logger, string provider, string reason);
+}

@@ -2,8 +2,10 @@ using McpStore.Api.Mcp;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using McpStore.Api.Authentication;
+using McpStore.Api.Controllers;
 using McpStore.Api.DevIdp;
 using McpStore.Api.ErrorHandling;
+using McpStore.Api.OAuth;
 using McpStore.Application;
 using McpStore.Application.Options;
 using McpStore.Infrastructure;
@@ -28,6 +30,12 @@ builder.Services.AddOptions<StoreOptions>().Bind(builder.Configuration.GetSectio
     .ValidateOnStart();
 builder.Services.AddOptions<AuthOptions>().Bind(builder.Configuration.GetSection(AuthOptions.SectionName));
 builder.Services.AddOptions<DevIdpOptions>().Bind(builder.Configuration.GetSection(DevIdpOptions.SectionName));
+builder.Services.AddOptions<OAuthServerOptions>().Bind(builder.Configuration.GetSection(OAuthServerOptions.SectionName))
+    .Validate<IOptions<StoreOptions>>(
+        (o, store) => Uri.TryCreate(o.ResolveCallbackUrl(store.Value), UriKind.Absolute, out var callback)
+            && string.Equals(callback.Host, new Uri(store.Value.PublicBase).Host, StringComparison.OrdinalIgnoreCase),
+        "OAuthServer:CallbackUrl must be an absolute URL on the host of Store:PublicUrl (the sign-in is bound to the browser with a cookie)")
+    .ValidateOnStart();
 builder.Services.AddOptions<AzureDevOpsOptions>().Bind(builder.Configuration.GetSection(AzureDevOpsOptions.SectionName))
     .PostConfigure<IConfiguration>((o, configuration) =>
     {
@@ -43,6 +51,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddMemoryCache();
 builder.Services.AddStoreAuthentication(builder.Configuration);
 builder.Services.AddStoreMcp();
+builder.Services.AddStoreOAuthServer();
 
 // ---- Web -----------------------------------------------------------------------------------
 builder.Services.AddControllers()
@@ -71,11 +80,22 @@ builder.Services.AddHealthChecks().AddDbContextCheck<StoreDbContext>("database")
 
 var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
     ?? ["http://127.0.0.1:4200", "http://localhost:4200"];
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
-    .WithOrigins(corsOrigins)
-    .AllowAnyHeader()
-    .AllowAnyMethod()
-    .WithExposedHeaders("WWW-Authenticate", "Content-Disposition", "Mcp-Session-Id")));
+builder.Services.AddCors(o =>
+{
+    o.AddDefaultPolicy(p => p
+        .WithOrigins(corsOrigins)
+        .AllowAnyHeader()
+        .AllowAnyMethod()
+        .WithExposedHeaders("WWW-Authenticate", "Content-Disposition", "Mcp-Session-Id"));
+
+    // Anonymous, read-only registry feeds: VS Code fetches the MCP gallery from its renderer (origin
+    // vscode-file://vscode-app), so any origin may read them; no credentials are allowed.
+    o.AddPolicy(RegistryControllerBase.CorsPolicy, p => p.AllowAnyOrigin().AllowAnyHeader().WithMethods("GET"));
+
+    // Discovery, registration, token and revocation endpoints are called by browser-based MCP clients; they use no
+    // cookies, so any origin may call them.
+    o.AddPolicy(OAuthController.PublicCorsPolicy, p => p.AllowAnyOrigin().AllowAnyHeader().WithMethods("GET", "POST"));
+});
 
 var permitPerMinute = builder.Configuration.GetValue("RateLimiting:PermitPerMinute", 600);
 var authPermitPerMinute = builder.Configuration.GetValue("RateLimiting:AuthPermitPerMinute", 30);
@@ -150,6 +170,20 @@ app.MapGet("/api/health", (AuthProviderRegistry providers) => Results.Ok(new
 var controllers = app.MapControllers();
 app.MapMcp("/mcp").RequireAuthorization().WithTags("mcp");
 app.MapMcp("/gateway/{slug}/mcp").RequireAuthorization().WithMetadata(new GatewayProxy.EndpointMarker()).WithTags("gateway");
+if (!app.Services.GetRequiredService<IOptions<OAuthServerOptions>>().Value.Enabled)
+{
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Path.StartsWithSegments("/oauth", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        await next();
+    });
+}
+
 if (!devIdpEnabled)
 {
     // The dev IdP controller is part of the assembly; hide it unless the dev provider is enabled.

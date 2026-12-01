@@ -57,6 +57,14 @@ public sealed class AuthProviderOptions
     /// <summary>Public (PKCE) client id used by the SPA.</summary>
     public string? ClientId { get; set; }
 
+    /// <summary>
+    /// Secret of the store's confidential client at this provider (same <see cref="ClientId"/>, Web platform redirect
+    /// URI <c>OAuthServer:CallbackUrl</c>). Used by the MCP authorization server to redeem codes and refresh tokens; leave
+    /// empty for a public client (PKCE only), which Entra ID only accepts for "Mobile and desktop" redirect URIs.
+    /// Never returned by the API.
+    /// </summary>
+    public string? ClientSecret { get; set; }
+
     /// <summary>Scopes requested by the SPA.</summary>
     public string? Scopes { get; set; }
 
@@ -187,6 +195,10 @@ public sealed class AuthOptions
     /// share the data directory) when running several API instances.
     /// </summary>
     public string? SessionSigningKeyPem { get; set; }
+
+    /// <summary>The confidential client secret of a provider (kept out of <see cref="AuthProvider"/> so it is never serialized or logged).</summary>
+    public string? ClientSecretFor(string providerName) =>
+        Providers.TryGetValue(providerName, out var provider) && !string.IsNullOrWhiteSpace(provider.ClientSecret) ? provider.ClientSecret : null;
 
     /// <summary>
     /// Enabled providers with defaults applied, in button order. <c>Auth:Mode=Oidc</c> appends the legacy provider and

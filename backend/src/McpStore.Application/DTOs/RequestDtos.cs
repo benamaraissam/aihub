@@ -57,7 +57,9 @@ public sealed record ServerCreateRequest
 
     public string? CategorySlug { get; init; }
 
-    public AuthType AuthType { get; init; } = AuthType.None;
+    /// <summary>Declared authentication; omitted, it is derived (a package with a secret variable is an API key server).
+    /// For remote servers the Connection settings keep it up to date.</summary>
+    public AuthType? AuthType { get; init; }
 
     public OAuthResourceMetadata? OauthMetadata { get; init; }
 

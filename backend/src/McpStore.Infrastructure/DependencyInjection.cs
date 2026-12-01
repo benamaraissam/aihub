@@ -54,6 +54,10 @@ public static class DependencyInjection
         services.AddScoped<IRemoteConnector, Remote.RemoteConnector>();
         services.AddHttpClient(DevOps.AzureDevOpsClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
         services.AddScoped<IAzureDevOpsClient, DevOps.AzureDevOpsClient>();
+        services.AddHttpClient(OAuth.ClientMetadataDocumentFetcher.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(sp => OAuth.ClientMetadataDocumentFetcher.CreateHandler(
+                sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<OAuthServerOptions>>().Value));
+        services.AddScoped<IClientMetadataDocumentFetcher, OAuth.ClientMetadataDocumentFetcher>();
         services.AddHostedService<DevOps.DevOpsSyncWorker>();
         services.AddSingleton<Gateway.GatewayManager>();
         services.AddSingleton<IGatewayRuntime>(sp => sp.GetRequiredService<Gateway.GatewayManager>());

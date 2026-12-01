@@ -56,7 +56,7 @@ export class ConnectPage {
       vscodeHttp: json({ [vscodeSetting]: [gitUrl] }),
       pluginAdd: `/plugin marketplace add ${gitUrl}`,
       gitClone: `git clone ${gitUrl}`,
-      gallery: json({ 'chat.mcp.gallery.serviceUrl': `${base}/v0` }),
+      gallery: json({ 'chat.mcp.gallery.serviceUrl': `${base}/vscode` }),
       registry: `curl "${base}/v0/servers?search=postgres"\ncurl "${base}/v0/servers/io.github.modelcontextprotocol/time/versions/latest"`,
       pat: `curl ${url} \\\n  -H "Authorization: Bearer mcps_…" \\\n  -H "Content-Type: application/json" \\\n  -H "Accept: application/json, text/event-stream" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_skills","arguments":{"query":"pdf"}}}'`,
     };

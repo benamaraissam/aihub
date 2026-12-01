@@ -10,6 +10,12 @@ public sealed class StoreOptions
     /// <summary>Externally reachable base URL of the API (OAuth resource metadata, gateway and marketplace URLs).</summary>
     public string PublicUrl { get; set; } = "http://127.0.0.1:5080";
 
+    /// <summary>
+    /// Base URL of icon links (<c>/api/icons/…</c>), defaults to <see cref="PublicUrl"/>. VS Code only loads https
+    /// images, so a local http deployment can point icons at an https endpoint of the same API.
+    /// </summary>
+    public string? IconBaseUrl { get; set; }
+
     /// <summary>Base URL of the web UI (links in generated plugins).</summary>
     public string FrontendUrl { get; set; } = "http://127.0.0.1:4200";
 
@@ -18,7 +24,7 @@ public sealed class StoreOptions
 
     public int MaxSkillFileBytes { get; set; } = 512 * 1024;
 
-    public int MaxSkillTotalBytes { get; set; } = 5 * 1024 * 1024;
+    public int MaxSkillTotalBytes { get; set; } = 20 * 1024 * 1024;
 
     /// <summary>Name of the generated Claude Code / VS Code plugin marketplace.</summary>
     public string MarketplaceName { get; set; } = "mcp-store";
@@ -33,4 +39,6 @@ public sealed class StoreOptions
     public string FrontendBase => FrontendUrl.TrimEnd('/');
 
     public string GatewayUrl(string slug) => $"{PublicBase}/gateway/{slug}/mcp";
+
+    public string IconUrl(Guid iconId) => $"{(string.IsNullOrWhiteSpace(IconBaseUrl) ? PublicBase : IconBaseUrl.TrimEnd('/'))}/api/icons/{iconId:N}";
 }

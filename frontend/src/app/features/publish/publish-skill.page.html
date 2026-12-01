@@ -72,7 +72,7 @@
         @if (zip(); as z) {
           <span class="mt-1 text-xs text-ink-tertiary">{{ z.size | bytes }}</span>
         }
-        <span class="mt-1 text-xs text-ink-tertiary">The folder name must match the frontmatter <code class="code-inline">name</code>. Max 5 MB.</span>
+        <span class="mt-1 text-xs text-ink-tertiary">The folder name must match the frontmatter <code class="code-inline">name</code>. Max 20 MB.</span>
         <input type="file" accept=".zip,application/zip" class="sr-only" (change)="onZipSelected($event)" />
       </label>
       @if (zipError(); as e) {
@@ -133,6 +133,12 @@
     </section>
 
     <section class="space-y-4">
+      @if (mode() !== 'devops') {
+        <div>
+          <span class="field-label">Icon</span>
+          <app-icon-upload kind="skill" [labelled]="true" (filePicked)="iconFile.set($event)" />
+        </div>
+      }
       <div>
         <span class="field-label">Visibility</span>
         <app-visibility-picker [stacked]="true" [value]="meta().visibility" (valueChange)="setMeta('visibility', $event)" />

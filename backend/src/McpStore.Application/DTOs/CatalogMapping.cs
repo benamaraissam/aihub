@@ -57,7 +57,7 @@ public static partial class Mapping
             Slug = s.Slug,
             Title = s.Title,
             Summary = s.Summary,
-            IconUrl = s.IconUrl,
+            IconUrl = s.IconId is { } iconId ? store.IconUrl(iconId) : s.IconUrl,
             Tags = s.Tags,
             AuthType = s.AuthType,
             Status = s.Status,
@@ -145,14 +145,16 @@ public static partial class Mapping
         };
     }
 
-    public static SkillSummaryDto ToSummaryDto(this SkillEntity s)
+    public static SkillSummaryDto ToSummaryDto(this SkillEntity s, StoreOptions store)
     {
         ArgumentNullException.ThrowIfNull(s);
+        ArgumentNullException.ThrowIfNull(store);
         return new SkillSummaryDto
         {
             Id = s.Id,
             Name = s.Name,
             Description = s.Description,
+            IconUrl = s.IconId is { } iconId ? store.IconUrl(iconId) : null,
             License = s.License,
             Tags = s.Tags,
             Status = s.Status,
@@ -166,14 +168,15 @@ public static partial class Mapping
         };
     }
 
-    public static SkillDetailDto ToDetailDto(this SkillEntity s, bool installed, AccessLevel access = AccessLevel.Viewer)
+    public static SkillDetailDto ToDetailDto(this SkillEntity s, StoreOptions store, bool installed, AccessLevel access = AccessLevel.Viewer)
     {
-        var summary = s.ToSummaryDto();
+        var summary = s.ToSummaryDto(store);
         return new SkillDetailDto
         {
             Id = summary.Id,
             Name = summary.Name,
             Description = summary.Description,
+            IconUrl = summary.IconUrl,
             License = summary.License,
             Tags = summary.Tags,
             Status = summary.Status,

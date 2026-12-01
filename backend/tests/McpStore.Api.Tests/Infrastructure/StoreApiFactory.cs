@@ -32,6 +32,9 @@ public sealed class StoreApiFactory : WebApplicationFactory<Program>, IAsyncLife
     /// <summary>Stands in for Azure DevOps.</summary>
     public FakeAzureDevOps DevOps { get; } = new();
 
+    /// <summary>Stands in for the web sites serving OAuth client metadata documents.</summary>
+    public FakeClientMetadataDocuments ClientMetadata { get; } = new();
+
     public string DataDirectory { get; } = Path.Combine(Path.GetTempPath(), "mcp-store-tests-" + Guid.NewGuid().ToString("N"));
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -49,7 +52,11 @@ public sealed class StoreApiFactory : WebApplicationFactory<Program>, IAsyncLife
         builder.UseSetting("RateLimiting:AuthPermitPerMinute", "100000");
         builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
         builder.UseSetting("AzureDevOps:WebhookSecret", DevOpsWebhookSecret);
-        builder.ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton<IAzureDevOpsClient>(DevOps)));
+        builder.ConfigureTestServices(services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton<IAzureDevOpsClient>(DevOps));
+            services.Replace(ServiceDescriptor.Singleton<IClientMetadataDocumentFetcher>(ClientMetadata));
+        });
     }
 
     public ValueTask InitializeAsync()

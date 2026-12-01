@@ -105,3 +105,30 @@ public enum DevOpsCredentialKind
     /// <summary>Personal access token for one organization (fallback).</summary>
     [JsonStringEnumMemberName("pat")] Pat,
 }
+
+/// <summary>How an OAuth client application became known to the store's authorization server.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<OAuthClientKind>))]
+public enum OAuthClientKind
+{
+    /// <summary>Registered by the client itself (RFC 7591 dynamic client registration).</summary>
+    [JsonStringEnumMemberName("dynamic")] Dynamic,
+
+    /// <summary>The client id is an HTTPS URL serving the client's metadata (OAuth Client ID Metadata Document).</summary>
+    [JsonStringEnumMemberName("metadata_document")] MetadataDocument,
+
+    /// <summary>Created by an administrator (optionally confidential, with a secret).</summary>
+    [JsonStringEnumMemberName("manual")] Manual,
+}
+
+/// <summary>Whether an OAuth client may sign users in.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<OAuthClientStatus>))]
+public enum OAuthClientStatus
+{
+    [JsonStringEnumMemberName("active")] Active,
+
+    /// <summary>Waiting for an administrator (redirect URI on an untrusted host, or approval required by policy).</summary>
+    [JsonStringEnumMemberName("pending")] Pending,
+
+    /// <summary>Refused: no sign-in, refresh tokens and access tokens stop working immediately.</summary>
+    [JsonStringEnumMemberName("blocked")] Blocked,
+}

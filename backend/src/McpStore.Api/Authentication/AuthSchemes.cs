@@ -16,5 +16,8 @@ public static class AuthSchemes
 
     public const string Opaque = "Opaque";
 
+    /// <summary>MCP access tokens issued by the store's own authorization server (<c>/oauth/token</c>).</summary>
+    public const string McpAccess = "McpAccess";
+
     public const string AdminPolicy = "Admin";
 }

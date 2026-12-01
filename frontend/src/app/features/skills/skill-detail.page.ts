@@ -19,6 +19,8 @@ import { MarkdownComponent } from '../../shared/components/markdown.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { FileBrowserComponent } from './file-browser.component';
 import { FileViewerComponent } from './file-viewer.component';
+import { IconUploadComponent } from '../../shared/components/icon-upload.component';
+import { SkillIconComponent } from '../../shared/components/skill-icon.component';
 
 function display(value: unknown): string {
   if (value === null || value === undefined) return '';
@@ -39,6 +41,8 @@ function display(value: unknown): string {
     FileBrowserComponent,
     FileViewerComponent,
     SharingPanelComponent,
+    IconUploadComponent,
+    SkillIconComponent,
     BytesPipe,
     CompactNumberPipe,
     ShortDatePipe,
@@ -132,6 +136,10 @@ export class SkillDetailPage {
         this.notify.error(e instanceof Error ? e.message : 'Could not update your workspace');
       },
     });
+  }
+
+  protected setIcon(iconUrl: string | null): void {
+    this.skill.update((current) => (current ? { ...current, icon_url: iconUrl } : current));
   }
 
   protected syncNow(): void {

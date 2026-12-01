@@ -332,6 +332,12 @@ kbd {
     @apply overflow-y-auto px-4 py-5 md:px-7 md:py-6;
   }
 
+  /* Below lg a split page scrolls as one column: its tab group grows with the active tab instead of being squeezed. */
+  .page-split .tabs-fill.mat-mdc-tab-group,
+  .page-split .tabs-fill > .mat-mdc-tab-body-wrapper {
+    @apply flex-none lg:flex-1;
+  }
+
   .toolbar {
     @apply flex flex-wrap items-center gap-2;
   }

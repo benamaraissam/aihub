@@ -20,6 +20,9 @@ public class ServerEntity : EntityBase
 
     public string? IconUrl { get; set; }
 
+    /// <summary>Uploaded icon (<see cref="CatalogIconEntity"/>); takes precedence over <see cref="IconUrl"/>.</summary>
+    public Guid? IconId { get; set; }
+
     public string? Homepage { get; set; }
 
     public string? RepositoryUrl { get; set; }

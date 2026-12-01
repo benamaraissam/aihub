@@ -24,7 +24,7 @@ public sealed class AuthTests(StoreApiFactory factory)
         response.Headers.WwwAuthenticate.ToString().Should().Contain("resource_metadata=\"http://127.0.0.1:5080/.well-known/oauth-protected-resource\"");
 
         var prm = await client.GetFromJsonAsync<JsonElement>("/.well-known/oauth-protected-resource", TestContext.Current.CancellationToken);
-        prm.GetProperty("authorization_servers")[0].GetString().Should().Be("http://127.0.0.1:5080/dev-idp");
+        prm.GetProperty("authorization_servers")[0].GetString().Should().Be("http://127.0.0.1:5080", "the store is the MCP clients' authorization server");
         prm.GetProperty("resource").GetString().Should().Be("http://127.0.0.1:5080/mcp");
     }
 
@@ -35,7 +35,7 @@ public sealed class AuthTests(StoreApiFactory factory)
         var doc = await client.GetFromJsonAsync<JsonElement>("/.well-known/oauth-protected-resource/gateway/demo/mcp", TestContext.Current.CancellationToken);
         doc.GetProperty("resource").GetString().Should().Be("http://127.0.0.1:5080/gateway/demo/mcp");
         var asMeta = await client.GetFromJsonAsync<JsonElement>("/.well-known/oauth-authorization-server", TestContext.Current.CancellationToken);
-        asMeta.GetProperty("registration_endpoint").GetString().Should().EndWith("/dev-idp/register");
+        asMeta.GetProperty("registration_endpoint").GetString().Should().Be("http://127.0.0.1:5080/oauth/register");
     }
 
     [Fact]

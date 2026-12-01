@@ -100,6 +100,12 @@ public static class RegistryExport
             doc["websiteUrl"] = server.Homepage;
         }
 
+        var icon = server.IconId is { } iconId ? store.IconUrl(iconId) : server.IconUrl;
+        if (!string.IsNullOrEmpty(icon))
+        {
+            doc["icons"] = new JsonArray(new JsonObject { ["src"] = icon });
+        }
+
         var gateway = new JsonArray(new JsonObject { ["type"] = "streamable-http", ["url"] = store.GatewayUrl(server.Slug) });
         if (!version.IsRemote)
         {

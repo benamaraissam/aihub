@@ -16,7 +16,8 @@ solution layout, coding conventions and visual language of the *Agentic* templat
 | Auth | Provider-generic OAuth 2.0 / OIDC (discovery → JWKS → JWT `iss`/`exp`/`aud`), claim normalisation (`roles`, `role`, Keycloak `realm_access.roles`, `scp`/`scope`), opaque-token fallback through `userinfo`, admin role mapping, user upsert keyed by `issuer`+`subject`. Personal access tokens `mcps_…` (SHA-256 at rest). `401` + `WWW-Authenticate: Bearer resource_metadata=…` (RFC 9728) and the `/.well-known/*` documents. |
 | Dev IdP | Built-in OIDC issuer at `/dev-idp`: discovery, JWKS, authorize + PKCE S256 (login page), token (code + refresh), userinfo, Dynamic Client Registration (RFC 7591), end_session. Demo users `admin`/`alice`/`bob`. |
 | Registry | Reverse-DNS server names, slug, versions (npm/pypi/oci/nuget/binary stdio packages or remote streamable-http/sse), env vars, headers, tools/resources/prompts manifest, bundled skills, moderation (`pending` → `approved`/`rejected`), featured/verified, reviews (one per user, aggregate rating), installs, `server.json` export, remote-first client config snippets. |
-| Skills | Agent Skills validation (frontmatter `name` 1–64 `a-z0-9-`, `description` 1–1024 without tags, known keys only, folder == name, only `scripts/ references/ assets/`, per-file / total limits, no traversal, dotfiles skipped), JSON or zip publish, immutable versions, file browser, raw `SKILL.md`, zip download. |
+| Skills | Agent Skills validation (frontmatter `name` 1–64 `a-z0-9-`, `description` 1–1024 without tags, known keys only, folder == name, any sub-folders (`scripts/` marked executable), per-file / total limits, no traversal, dotfiles and dot-folders skipped), JSON or zip publish, immutable versions, file browser, raw `SKILL.md`, zip download. |
+| Icons | Uploaded server / skill icons (PNG, JPEG, WebP, safe SVG ≤ 256 KB, sniffed from the bytes) in `catalog_icons`, served at `/api/icons/{random id}` (capability URL, immutable cache, `nosniff` + sandbox CSP); exposed as `icon_url` and `server.json` `icons`. |
 | MCP | `/mcp` Streamable HTTP, bearer-protected; tools `search_servers`, `get_server`, `search_skills`, `get_skill`, `read_skill_file`; MCP Skills extension `io.modelcontextprotocol/skills` (`skills/list`, `skills/get`, `resources/directory/read`, `skill://` resources with `sha256:` digests). |
 | Gateway | `/gateway/{slug}/mcp`: admin-enabled per server; stdio packages spawned by the store (npx/uvx/docker/binary) with admin-provided env; remote servers wrapped with admin-provided HTTP headers. Lazy start, status, eviction on config change. Upstream secrets never leak into configs/server.json/marketplace. |
 | Marketplace | Generated Git repo (`.claude-plugin/marketplace.json`, `plugins/<name>/{.claude-plugin/plugin.json,.mcp.json,skills/…}`), only `type: "http"` MCP entries, served over Git smart HTTP at `/marketplace.git`, fingerprint-based regeneration; `/marketplace.json` with archive sources; `/api/marketplace/info`; Registry API v0 at `/v0/servers`. |
@@ -40,12 +41,13 @@ with warnings-as-errors and central package management.
 
 ```
  Angular 21 SPA (frontend/, :4200)           MCP clients (VS Code, Claude Code, …)
-   │ PKCE via angular-auth-oidc-client          │ Streamable HTTP + OAuth (DCR on dev IdP)
+   │ PKCE via angular-auth-oidc-client          │ Streamable HTTP + OAuth (store AS, /oauth)
    ▼                                            ▼
  ┌──────────────────────────────── McpStore.Api (:5080) ───────────────────────────────┐
  │ /api/*  REST controllers         /mcp            store MCP server + skills extension │
  │ /dev-idp/*  dev OIDC issuer      /gateway/{slug}/mcp   proxy to hosted/remote server │
  │ /.well-known/*  RFC 9728/8414    /marketplace.git  git smart HTTP  /v0/*  registry   │
+ │ /oauth/*  MCP authorization server (DCR, CIMD, PKCE) → sign-in at Entra / Duende / … │
  └───────┬───────────────────────────────┬──────────────────────────────┬──────────────┘
          │ EF Core 10                    │ stdio / HTTP                  │ git http-backend
    PostgreSQL 17 (prod) / SQLite (dev)   npx · uvx · docker · remote     data/marketplace.git
@@ -80,7 +82,8 @@ tests/McpStore.Api.Tests           WebApplicationFactory integration tests (dev 
 ### Request pipeline
 
 `Serilog request logging → ProblemDetails/exception handler → CORS → rate limiter → authentication
-(policy scheme: "mcps_" → PAT, JWT → JwtBearer, opaque → userinfo) → user provisioning (claims
+(policy scheme: "mcps_" → PAT, store JWT → Session / McpAccess by `typ`, provider JWT → JwtBearer by `iss`,
+opaque → userinfo) → user provisioning (claims
 enriched with the store user id / admin flag) → authorization → endpoints`.
 
 ### Authentication (`Auth` section)
@@ -99,8 +102,17 @@ scheme, which then validates signature, issuer, audience and lifetime. Opaque to
 `POST /api/auth/{provider}/token` (`ProviderTokenValidator` checks it against the provider's JWKS / dev key), and
 `StoreSessionTokens` issues a store-signed session JWT (issuer `Store:PublicUrl`, audience `mcp-store-session`),
 validated by the `Session` scheme, which loads the user by id. `/api/auth/config` lists the providers (the SPA builds one
-`angular-auth-oidc-client` config per provider, redirect `/auth/callback/<provider>`), and RFC 9728 metadata lists
-every issuer in `authorization_servers` (the first, by `Order`, is the primary).
+`angular-auth-oidc-client` config per provider, redirect `/auth/callback/<provider>`).
+
+MCP clients use the store's **OAuth 2.1 authorization server** (`/oauth/*`, section `OAuthServer`,
+[docs/mcp-oauth.md](docs/mcp-oauth.md)): RFC 9728 metadata lists the store in `authorization_servers`. Clients
+register (RFC 7591 or a client metadata document); the user picks a provider on the consent page, and
+`IUpstreamIdentity` runs a confidential code flow at it (`ClientSecret`, `/oauth/callback`, no `resource`). The store
+then issues RFC 9068 access tokens (`typ: at+jwt`) audience-bound to the called endpoint, with rotating refresh tokens.
+`StoreSigningKey` signs both session and access tokens; the `Store` policy scheme routes a store-issued JWT by `typ`
+to `Session` or `McpAccess`, which checks the audience against the request path and the grant against the database
+(revocation and client blocking are immediate). Domain and application code live in `Application/OAuth`; the HTTP
+surface lives in `Api/OAuth`.
 
 JWKS are discovered and cached by `ConfigurationManager` (auto refresh on unknown `kid`). In `Dev` mode
 the API validates against the in-process dev IdP key, so no HTTP round trip is needed (and tests work
@@ -126,7 +138,14 @@ in `ConnectionSecretsProtected`, each user's key or OAuth tokens in `ServerCrede
 `ConnectionCredentials` resolves the headers (caching client-credentials tokens, refreshing user tokens) and the
 gateway's `ConnectionCredentialHandler` adds them to every upstream request; per-user credentials get one
 upstream session per user (`slug|userId`). `RemoteConnector` does RFC 9728 / 8414 discovery, RFC 7591
-registration, token calls and MCP probes.
+registration, token calls and MCP probes. `ServerToolsService` saves a server's live `tools/list` in its latest
+version manifest. Remote servers go through `RemoteServerProbe`, with the same credentials as the gateway.
+Packages go through `IGatewayRuntime.ListToolsAsync` and are only read once the gateway is enabled.
+
+MCP authorization server: `OAuthClientEntity` (client id `mcpc_…` or a metadata document URL, kind
+dynamic / metadata_document / manual, status active / pending / blocked, redirect URIs) → `OAuthGrantEntity`
+(user + client + resource, encrypted provider refresh token, roles, revocation) → `OAuthRefreshTokenEntity`
+(hashed, rotated); `OAuthAuthorizationCodeEntity` (hashed, single use, PKCE challenge).
 
 Azure DevOps: `DevOpsConnectionEntity` holds a user's Entra OAuth tokens or PAT (encrypted);
 `SkillEntity.Source` (JSON) records the organization / project / repository / branch / folder, last commit and
@@ -175,7 +194,7 @@ lazy feature routes. `core/` (config, auth, api services, interceptors, guards, 
 
 | Python test | .NET test |
 | --- | --- |
-| `test_auth.py` | `Api.Tests/AuthTests.cs` (dev IdP, PKCE, DCR, PATs, OIDC settings) |
+| `test_auth.py` | `Api.Tests/AuthTests.cs` (dev IdP, PKCE, DCR, PATs, OIDC settings), `Api.Tests/OAuthServerTests.cs` (store authorization server) |
 | `test_servers.py` | `Api.Tests/ServersTests.cs`, `Api.Tests/MarketplaceTests.cs` (registry v0) |
 | `test_skills.py` | `Application.Tests/SkillPackageParserTests.cs`, `Api.Tests/SkillsTests.cs` |
 | `test_mcp.py` | `Api.Tests/McpEndpointTests.cs`, `Api.Tests/SkillsExtensionConformanceTests.cs` |

@@ -115,6 +115,9 @@
   <mat-tab label="Teams">
     <ng-template matTabContent><app-teams-panel /></ng-template>
   </mat-tab>
+  <mat-tab label="Applications">
+    <ng-template matTabContent><app-oauth-clients-panel /></ng-template>
+  </mat-tab>
   <mat-tab label="Users">
     <ng-template matTabContent>
       @if (users.error()) {

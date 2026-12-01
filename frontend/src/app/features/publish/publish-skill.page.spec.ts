@@ -101,15 +101,15 @@ describe('PublishSkillPage', () => {
     expect(navigate).toHaveBeenCalledWith(['/skills', 'my-skill']);
   });
 
-  it('rejects files outside the allowed folders', async () => {
+  it('rejects hidden or parent paths', async () => {
     const input = el.querySelector<HTMLInputElement>('#new-file');
     if (!input) throw new Error('input missing');
-    input.value = 'secrets.txt';
+    input.value = '../secrets.txt';
     input.dispatchEvent(new Event('input'));
     await settle();
     input.form?.dispatchEvent(new Event('submit'));
     await settle();
-    expect(el.textContent).toContain('Files must live under scripts/, references/ or assets/.');
+    expect(el.textContent).toContain('Use a relative file path inside the skill, without hidden or parent folders.');
     await debounce();
     http.expectOne(`${API}/api/skills/validate`).flush(VALID);
   });

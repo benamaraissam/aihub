@@ -75,12 +75,13 @@ Every setting can be given in `appsettings.json` or as an environment variable (
 | --- | --- | --- |
 | `Store__PublicUrl` | `http://127.0.0.1:5080` | Public base URL of the API (MCP, gateway, marketplace and OAuth URLs are built from it) |
 | `Store__FrontendUrl` | `http://127.0.0.1:4200` | Public URL of the UI |
+| `Store__IconBaseUrl` | `Store__PublicUrl` | Base URL of icon links. VS Code only loads `https` images: in local dev the API also listens on `https://127.0.0.1:5443` (trusted dev cert) and icons use it |
 | `Store__AppName` | `MCP Store` | Display name (marketplace owner, MCP server info) |
 | `Store__MarketplaceName` | `mcp-store` | Marketplace `name` in `marketplace.json` |
 | `Store__RequireModeration` | `true` | New publications wait for admin approval |
 | `Store__DataDirectory` | `./data` | Marketplace git repository, dev IdP key, SQLite database |
 | `Store__SeedDemoData` | `true` | Seed categories, servers and skills into an empty database |
-| `Store__MaxSkillFileBytes` / `Store__MaxSkillTotalBytes` | `524288` / `5242880` | Skill upload limits |
+| `Store__MaxSkillFileBytes` / `Store__MaxSkillTotalBytes` | `524288` / `20971520` | Skill upload limits |
 | `Database__Provider` | `Sqlite` | `Sqlite` or `Postgres` |
 | `Database__MigrateOnStartup` | `true` | Apply EF Core migrations at start-up (`--migrate-only` runs them and exits) |
 | `ConnectionStrings__Store` | `Data Source={DataDirectory}/mcp-store.db` | Database connection string |
@@ -123,16 +124,23 @@ The whole SPA sits behind a full-screen login page (Agentic behaviour). Register
 | `{PublicUrl}/mcp` | The store's own MCP server: `search_servers`, `get_server`, `search_skills`, `get_skill`, `read_skill_file` tools and the Skills extension (`skills/list`, `skills/get`, `skill://` resources) |
 | `{PublicUrl}/gateway/<slug>/mcp` | A catalogue server through the store gateway |
 
-Both require a bearer token. MCP clients discover the authorization server automatically (RFC 9728
-protected-resource metadata) and, with the dev IdP, register themselves (dynamic client registration).
-Otherwise use a personal access token (`mcps_…`, *Dashboard → Access tokens*):
+Both require a bearer token. The store is the **OAuth 2.1 authorization server** of its MCP endpoints: clients
+discover it (RFC 9728), register themselves (dynamic registration or client metadata documents), and users
+sign in through the configured provider (Entra ID, Duende, …), which stays the source of truth for identities and
+roles. Administrators approve, block and sign out client applications in *Admin → Applications*, and only one app
+registration is needed at each provider (Web redirect URI `{PublicUrl}/oauth/callback` plus a client secret).
+See [docs/mcp-oauth.md](docs/mcp-oauth.md). Scripts can use a personal access token (`mcps_…`,
+*Dashboard → Access tokens*) instead:
 
 ```bash
 claude mcp add --transport http mcp-store http://127.0.0.1:5080/mcp
 ```
 
 Each server page in the UI shows ready-to-paste configurations for Claude Code, Claude Desktop, VS Code
-and Cursor.
+and Cursor. Its *Authentication* tab explains both hops (client → store sign-in, store → server connection).
+Its *Tools* tab lists the server's real tools: owners and managers read them from the running server
+(`POST /api/servers/{slug}/tools/discover`). Remote servers are called with the store's connection credentials,
+and packages through the gateway. This runs automatically the first time the list is empty.
 
 ## Gateway
 
@@ -155,7 +163,7 @@ curl -s http://127.0.0.1:5080/gateway/io-github-modelcontextprotocol-time/mcp \
 
 The gateway executes third-party code: only admins can enable hosted stdio servers, processes get a minimal
 environment, and the Docker image ships `node`/`npx`, `uv`/`uvx` and `git` only. Owners and managers can proxy
-their *remote* servers (no code runs in the store) from the *Connection* tab; the proxy only serves callers who
+their *remote* servers (no code runs in the store) from the *Authentication* tab; the proxy only serves callers who
 can see the server.
 
 ## Visibility, sharing and teams
@@ -165,10 +173,23 @@ admins only; private entries skip moderation, going public sends them back to re
 with a user or a team as **read-only** or **can manage** (edit, publish versions, share) from its *Sharing* tab;
 admins manage teams in *Administration → Teams* and always see everything.
 
+## Icons
+
+Servers and skills can carry an uploaded icon (PNG, JPEG, WebP or SVG, 256 KB max): pick it when publishing, or
+use the upload button on the icon of a server / skill page (owner, managers, admins).
+
+- `PUT /api/servers/{slug}/icon`, `PUT /api/skills/{name}/icon` (multipart `file`), `DELETE` on the same paths.
+- The format is detected from the bytes; SVG icons with scripts, event handlers or embedded documents are rejected
+  and every icon is served with `nosniff` and a sandboxing `Content-Security-Policy`.
+- Icons are stored in the database (`catalog_icons`) and served at `GET /api/icons/{id}`. The id is random and
+  changes on each upload, so the URL is only known through the (access-filtered) catalogue and is cached forever.
+- `icon_url` in server / skill responses points to the uploaded icon (servers fall back to their icon URL), and
+  `server.json` / the registry feeds expose it as `icons[].src`, which VS Code's MCP gallery displays.
+
 ## Remote server connections
 
 Owners and managers of a remote (Streamable HTTP / SSE) server configure how the store authenticates to it in
-the server's *Connection* tab:
+the server's *Authentication* tab (step 2, the store connection):
 
 | Mode | What happens |
 | --- | --- |
@@ -180,6 +201,10 @@ the server's *Connection* tab:
 With *Expose through the store proxy*, clients use `/gateway/<slug>/mcp` with their store token and the store
 adds the credential (the caller's own one for per-user modes). *Test connection* opens an MCP session with
 your credentials and lists the tools. Secrets are write-only and encrypted with Data Protection.
+
+The connection is also the source of truth for the server's declared authentication (badge, filter,
+`server.json` `_meta`): saving it sets `auth_type` to `none`, `api_key` or `oauth2` (with the resource and scopes).
+Package servers have no connection: they are `api_key` when a variable is marked secret, `none` otherwise.
 
 ## Skills from Azure DevOps
 
@@ -206,6 +231,11 @@ The store publishes its catalogue as a **plugin marketplace**:
 It contains only what works without local installs: **MCP plugins of `type: "http"`** (remote servers
 and gateway-hosted servers) and **skill plugins** (`skills/<name>/SKILL.md` + files). stdio-only servers
 appear once an admin enables the gateway for them.
+
+Both kinds are plugins, so each entry carries a kind marker: the description starts with `MCP server · ` or
+`Skill · ` (clients list name + description), the display name with `MCP · ` or `Skill · `, the first
+tag / keyword is `mcp-server` or `skill`, and `metadata.kind` holds the same value.
+Skill plugin names are prefixed `skill-` and use the `skills` category.
 
 ### Claude Code
 
@@ -244,6 +274,40 @@ git clone http://127.0.0.1:5080/marketplace.git ~/mcp-store-marketplace
 ```
 
 Behind HTTPS, use the URL directly: `"https://store.example.com/marketplace.git"`.
+
+### MCP servers in VS Code's MCP gallery
+
+Plugin marketplaces are listed as *plugins*. To have the store's servers listed as **MCP server** in VS Code's
+*Browse customizations* (source *MCP Gallery*), point the gallery at the store's remote-only feed:
+
+```jsonc
+"chat.mcp.gallery.enabled": true,
+"chat.mcp.gallery.serviceUrl": "https://127.0.0.1:5443/vscode"
+```
+
+The URL must be **https**: VS Code fetches the gallery from its window, whose CSP only allows `connect-src https:`
+(an `http://` URL fails with "Failed to fetch" before reaching the store). Locally, trust the dev certificate
+(`dotnet dev-certs https --trust`) and use the API's https endpoint (`https://127.0.0.1:5443`). The feed answers
+cross-origin `GET`s from any origin, without credentials.
+
+VS Code installs gallery servers from Node processes (agent host), which ignore the macOS keychain and only
+accept `NODE_EXTRA_CA_CERTS` roots that are real CAs — the self-signed ASP.NET dev certificate (`CA:FALSE`) is
+rejected (`UNABLE_TO_VERIFY_LEAF_SIGNATURE`). Use an [mkcert](https://github.com/FiloSottile/mkcert) certificate
+for the https endpoint instead:
+
+```bash
+mkcert -install                       # trusts the mkcert CA in the keychain (VS Code window, browsers)
+mkdir -p ~/.aspnet/https/mcp-store && cd ~/.aspnet/https/mcp-store
+mkcert -cert-file cert.pem -key-file key.pem 127.0.0.1 localhost ::1
+launchctl setenv NODE_EXTRA_CA_CERTS "$(mkcert -CAROOT)/rootCA.pem"   # VS Code's Node processes, until log-out
+```
+
+then set `Kestrel:Certificates:Default:Path` / `KeyPath` to `cert.pem` / `key.pem` in
+`appsettings.Development.json`, restart the API and quit VS Code completely (⌘Q) before reopening it.
+
+VS Code calls `GET /vscode/v0.1/servers` (registry v0.1 shape). The feed lists public servers reachable over HTTP
+(their own Streamable HTTP / SSE endpoint or the store gateway) and never includes stdio `packages`, so VS Code
+never installs or runs anything locally.
 
 ## Registry API
 

@@ -207,6 +207,9 @@ public record SkillSummaryDto
 
     public required string Description { get; init; }
 
+    /// <summary>Uploaded icon (absolute URL), if any.</summary>
+    public string? IconUrl { get; init; }
+
     public string? License { get; init; }
 
     public IReadOnlyList<string> Tags { get; init; } = [];
@@ -289,3 +292,12 @@ public sealed record GatewayConfigRequest
 
 /// <summary>Gateway state of a server (secret values are never returned).</summary>
 public sealed record GatewayConfigDto(bool Enabled, string? Url, IReadOnlyList<string> EnvKeys, bool Running, string? Error, IReadOnlyList<string> Tools, string Kind);
+
+/// <summary>Effective icon after an upload or removal (<c>null</c> when the entry has none).</summary>
+public sealed record IconDto(string? IconUrl);
+
+/// <summary>Tools read from the running server and saved in the manifest of its latest version.</summary>
+/// <param name="Version">The version whose manifest was updated.</param>
+/// <param name="Tools">The tools the server exposes now.</param>
+/// <param name="Source"><c>remote</c> (the remote URL, with the store's connection credentials) or <c>gateway</c> (the hosted process).</param>
+public sealed record ServerToolsDto(string Version, IReadOnlyList<ToolDefinition> Tools, string Source);

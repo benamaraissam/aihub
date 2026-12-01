@@ -1,11 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { ApiService } from '../../core/api/api.service';
 import { Connection, ConnectionDiscovery, ConnectionInput, ConnectionMode, ConnectionTest } from '../../core/api/models';
 import { NotifyService } from '../../core/services/notify.service';
-import { CodeBlockComponent } from '../../shared/components/code-block.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 
 interface ConnectionForm {
@@ -36,7 +35,7 @@ const MODES: { value: ConnectionMode; label: string; hint: string }[] = [
  */
 @Component({
   selector: 'app-connection-tab',
-  imports: [FormsModule, IconComponent, CodeBlockComponent],
+  imports: [FormsModule, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (connection.error(); as error) {
@@ -86,14 +85,6 @@ const MODES: { value: ConnectionMode; label: string; hint: string }[] = [
             </section>
           }
 
-          @if (c.proxy_url) {
-            <section class="space-y-2" aria-label="Store proxy">
-              <h3 class="section-title">Store proxy</h3>
-              <p class="text-ink-tertiary">Point your MCP client at this URL and sign in with your store account: the store adds the server's credentials{{ c.credential.required ? ' (yours)' : '' }}.</p>
-              <app-code-block title="Proxy URL" [code]="c.proxy_url" />
-            </section>
-          }
-
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" class="btn btn-outline btn-sm" [disabled]="busy()" (click)="test()" data-testid="test-connection">
               <app-icon name="plug" [size]="14" /> Test connection
@@ -111,7 +102,7 @@ const MODES: { value: ConnectionMode; label: string; hint: string }[] = [
           @if (c.can_configure) {
             <section class="space-y-4 border-t border-line-light pt-5" aria-label="Connection settings">
               <div>
-                <h3 class="section-title">Authentication to the server</h3>
+                <h3 class="section-title">Connection settings</h3>
                 <p class="field-hint">{{ c.remote_url }}</p>
               </div>
               <div class="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Authentication mode">
@@ -246,6 +237,8 @@ export class ConnectionTabComponent {
   private readonly notify = inject(NotifyService);
 
   readonly slug = input.required<string>();
+  /** The connection was saved: the server's declared authentication follows it. */
+  readonly saved = output<void>();
 
   protected readonly modes = MODES;
   protected readonly redirectUri = `${window.location.origin}/connections/callback`;
@@ -310,6 +303,7 @@ export class ConnectionTabComponent {
       this.connection.set(c);
       this.testResult.set(null);
       this.notify.success('Connection saved');
+      this.saved.emit();
     });
   }
 
@@ -331,6 +325,7 @@ export class ConnectionTabComponent {
       if (register) {
         this.notify.success(`Client ${d.registered_client_id} registered`);
         this.connection.reload();
+        this.saved.emit();
       }
     });
   }
@@ -351,7 +346,7 @@ export class ConnectionTabComponent {
   }
 
   protected connectAccount(): void {
-    this.run(this.api.connectionAuthorizeUrl(this.slug(), `/servers/${this.slug()}?tab=connection`), (r) => window.location.assign(r.authorization_url));
+    this.run(this.api.connectionAuthorizeUrl(this.slug(), `/servers/${this.slug()}?tab=auth`), (r) => window.location.assign(r.authorization_url));
   }
 
   private run<T>(request: Observable<T>, next: (value: T) => void): void {

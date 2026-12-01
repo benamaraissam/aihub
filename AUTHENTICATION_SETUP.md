@@ -19,7 +19,7 @@ scripts can still call the API directly with provider access tokens or personal 
 ```
 Browser ─"Microsoft"─PKCE─▶ Entra ID ─ID token─▶ SPA ─POST /api/auth/azuread/token─▶ API ─session token─▶ SPA
         ─"Duende"────PKCE─▶ Duende   ─ID token─▶ SPA ─POST /api/auth/duende/token──▶ API      (Bearer on /api)
-MCP client ──(RFC 9728 discovery → OAuth)──▶ provider ──access token──▶ API (/mcp, /gateway; scheme by iss)
+MCP client ──(RFC 9728 → store /oauth)──▶ provider sign-in ──▶ store access token ──▶ API (/mcp, /gateway)
 CLI / CI ──Personal access token (mcps_…)──────────────────────────────▶ API
 ```
 
@@ -38,7 +38,8 @@ advertised first to MCP clients.
 | `Authority` | — | Issuer URL. For `AzureAd` defaults to `https://login.microsoftonline.com/{TenantId}/v2.0` |
 | `TenantId` | — | Entra tenant (also accepts the v1 issuer `https://sts.windows.net/{TenantId}/`) |
 | `MetadataAddress` | — | Explicit discovery document URL |
-| `ClientId` | — | **Public SPA client** (no secret) |
+| `ClientId` | — | **Public SPA client** (no secret); also the store's client for MCP sign-ins |
+| `ClientSecret` | — | Secret of that registration, used only by the store's MCP authorization server (`/oauth/callback`). Never in git |
 | `Audience` | — | Expected `aud`. Empty = not validated (only for providers that issue none) |
 | `Scopes` | `openid profile email` | Scopes requested by the SPA. Include the API scope, and `offline_access` for refresh tokens |
 | `RolesClaim` | `roles` (`role` for Duende) | Claim carrying roles. Keycloak `realm_access.roles` is auto-detected |
@@ -94,9 +95,9 @@ add a provider named `oidc` and disable the dev issuer.
 ## Development identity provider (`Auth:Providers:Dev`)
 
 The **"Continue with Development account"** button (marked *local only*) uses a tiny OIDC issuer embedded in
-the API, for local work and tests. It embeds a tiny OIDC issuer for local work and tests: discovery, JWKS, authorize (login form),
-token (PKCE, refresh), userinfo, end-session and **dynamic client registration** (RFC 7591), so MCP
-clients such as VS Code and Claude Code can sign in to `/mcp` and `/gateway/<slug>/mcp` out of the box.
+the API, for local work and tests: discovery, JWKS, authorize (login form), token (PKCE, refresh), userinfo,
+end-session and dynamic client registration. It is also a provider choice on the store's MCP consent page, so
+MCP clients such as VS Code and Claude Code can sign in to `/mcp` and `/gateway/<slug>/mcp` out of the box.
 
 | User | Password | Roles |
 | --- | --- | --- |
@@ -115,7 +116,11 @@ is enabled and answers `404` on `/dev-idp` when it is not.
    (allowed member types: Users/Groups) and assign it to administrators in *Enterprise applications*.
 2. **App registration "MCP Store Web"** → *Authentication* → add platform **Single-page application** with
    the redirect URIs above. *API permissions*: add `MCP Store API / access_as_user`, grant consent.
-3. Enable the provider:
+3. MCP clients: on the same registration add a **Web** platform with the redirect URI
+   `{Store:PublicUrl}/oauth/callback` (or `OAuthServer:CallbackUrl`, e.g. `https://127.0.0.1:5443/oauth/callback`)
+   and create a client secret (*Certificates & secrets*) for `ClientSecret`. See
+   [docs/mcp-oauth.md](docs/mcp-oauth.md).
+4. Enable the provider:
 
 ```bash
 Auth__Providers__AzureAd__Enabled=true
@@ -136,8 +141,8 @@ Or in `appsettings.Production.json`:
 }
 ```
 
-Entra does not support dynamic client registration: MCP clients need a pre-registered public client
-(another SPA/native registration) or a personal access token.
+Entra supports neither dynamic client registration nor MCP resource indicators: that is why MCP clients register
+with the store, which signs users in to Entra with its own registration.
 
 ## Duende IdentityServer
 
@@ -183,7 +188,8 @@ issuer must stay exactly as TheIdServer emits it (`https://localhost:5001`), and
 must be trusted by the machine running the API.
 
 If the client uses reference tokens (`AccessTokenType = Reference`), keep `Auth:UserInfoFallback=true`.
-Duende supports dynamic client registration through its DCR package if MCP clients should self-register.
+For MCP clients, add one confidential client with redirect URI `{Store:PublicUrl}/oauth/callback` and set
+`Auth__Providers__Duende__ClientSecret` (see [docs/mcp-oauth.md](docs/mcp-oauth.md)); no DCR package is needed.
 
 ## Keycloak
 
@@ -204,8 +210,8 @@ Auth__Providers__Keycloak__Scopes="openid profile email offline_access mcp-store
 Auth__Providers__Keycloak__RequireHttpsMetadata=false   # local only
 ```
 
-Keycloak supports anonymous dynamic client registration (enable it under *Clients → Client registration*)
-for MCP clients.
+For MCP clients, turn *Client authentication* on, add the redirect URI `{Store:PublicUrl}/oauth/callback` and set
+`ClientSecret` (see [docs/mcp-oauth.md](docs/mcp-oauth.md)).
 
 ## Other providers (Auth0, Okta, Google, …)
 
@@ -217,8 +223,11 @@ Providers issuing opaque access tokens (e.g. Google) work through `UserInfoFallb
 
 `/mcp` and `/gateway/<slug>/mcp` answer `401` with
 `WWW-Authenticate: Bearer resource_metadata="{PublicUrl}/.well-known/oauth-protected-resource/<path>"`
-(RFC 9728); the metadata lists every enabled issuer in `authorization_servers` (primary first), so MCP clients
-run the standard OAuth flow against it.
+(RFC 9728); the metadata lists the store itself in `authorization_servers`. MCP clients register with the
+store (`/oauth/register` or a client metadata document URL), the user picks a provider on the store's consent
+page, and the client receives a store access token bound to that endpoint. The flow, settings, client approval
+and security model are described in [docs/mcp-oauth.md](docs/mcp-oauth.md). `OAuthServer:Enabled=false`
+restores the old behaviour (the providers listed directly).
 
 For scripts and clients without OAuth support, create a **personal access token** in the UI
 (*Dashboard → Access tokens*) or with `POST /api/auth/tokens`, and send it as
@@ -248,4 +257,6 @@ encrypted and refreshes them for background synchronisation.
 - `401` with `Token audience is not accepted` → align the provider's `Audience` with the token's `aud`.
 - `401` with `Token issuer is not trusted` → the token's `iss` matches no enabled provider: fix `Authority`,
   or add the alias to `AcceptedIssuers` (Entra v1 tokens are accepted automatically when `TenantId` is set).
+- MCP client sign-in errors (AADSTS9010010, AADSTS50011, pending application) → see the troubleshooting
+  section of [docs/mcp-oauth.md](docs/mcp-oauth.md).
 - Not an admin → check the role claim (`RolesClaim`) and its values (`Auth:AdminRoles`) in the token.

@@ -160,4 +160,55 @@ public sealed class ConnectionTests(StoreApiFactory factory)
         var state = System.Web.HttpUtility.ParseQueryString(authUrl.Query)["state"];
         (await bob.Post("/api/connections/oauth/callback", new { code = "x", state })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
+    [Fact]
+    public async Task Connection_settings_set_the_declared_auth_type()
+    {
+        using var alice = await factory.As("alice");
+        var slug = await CreatePrivateRemoteAsync(alice, "https://mcp.example.com/mcp");
+        (await alice.GetJson($"/api/servers/{slug}")).GetProperty("auth_type").GetString().Should().Be("none");
+
+        (await alice.Put($"/api/servers/{slug}/connection", new { mode = "api_key", per_user = true })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await alice.GetJson($"/api/servers/{slug}")).GetProperty("auth_type").GetString().Should().Be("api_key");
+
+        (await alice.Put($"/api/servers/{slug}/connection", new
+        {
+            mode = "oauth_user",
+            authorization_endpoint = "https://auth.example.com/authorize",
+            token_endpoint = "https://auth.example.com/token",
+            client_id = "store-client",
+            scopes = "mcp.read mcp.write",
+        })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await alice.GetJson($"/api/servers/{slug}")).GetProperty("auth_type").GetString().Should().Be("oauth2");
+        var meta = (await alice.GetJson($"/api/servers/{slug}/server.json")).GetProperty("_meta").GetProperty("io.mcp-store");
+        meta.GetProperty("authType").GetString().Should().Be("oauth2");
+        meta.GetProperty("oauth").GetProperty("resource").GetString().Should().Be("https://mcp.example.com/mcp");
+        meta.GetProperty("oauth").GetProperty("scopes_supported").EnumerateArray().Select(x => x.GetString()).Should().Equal("mcp.read", "mcp.write");
+
+        (await alice.Put($"/api/servers/{slug}/connection", new { mode = "none" })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await alice.GetJson($"/api/servers/{slug}")).GetProperty("auth_type").GetString().Should().Be("none");
+    }
+
+    [Theory]
+    [InlineData(true, "api_key")]
+    [InlineData(false, "none")]
+    public async Task Package_auth_type_comes_from_its_secret_variables(bool secret, string expected)
+    {
+        using var alice = await factory.As("alice");
+        using var created = await alice.Post("/api/servers", new JsonObject
+        {
+            ["name"] = $"io.github.alice/{Unique("pkg")}",
+            ["title"] = "Package server",
+            ["summary"] = "A stdio package server used to check the derived authentication type.",
+            ["visibility"] = "private",
+            ["initial_version"] = new JsonObject
+            {
+                ["version"] = "1.0.0",
+                ["registry_type"] = "npm",
+                ["package_identifier"] = "@acme/mcp-auth-check",
+                ["env_vars"] = new JsonArray(new JsonObject { ["name"] = "ACME_TOKEN", ["secret"] = secret }),
+            },
+        });
+        created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(HttpJson.Ct));
+        (await created.Json()).GetProperty("auth_type").GetString().Should().Be(expected);
+    }
 }

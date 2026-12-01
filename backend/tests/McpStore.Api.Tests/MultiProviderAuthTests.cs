@@ -72,7 +72,7 @@ public sealed class MultiProviderAuthTests(MultiProviderFactory factory) : IClas
 
         var metadata = await client.GetFromJsonAsync<JsonElement>("/.well-known/oauth-protected-resource/mcp", TestContext.Current.CancellationToken);
         metadata.GetProperty("authorization_servers").EnumerateArray().Select(e => e.GetString())
-            .Should().Equal(MultiProviderFactory.CorpIssuer, "http://127.0.0.1:5080/dev-idp");
+            .Should().Equal("http://127.0.0.1:5080"); // the store brokers every provider for MCP clients
     }
 
     [Fact]

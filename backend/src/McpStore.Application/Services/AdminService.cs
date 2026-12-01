@@ -35,7 +35,7 @@ internal sealed class AdminService(
         var skills = await db.SkillsWithDetails().Where(s => s.Status == status).OrderBy(s => s.CreatedAt).ToListAsync(cancellationToken);
         return new ModerationQueueDto(
             servers.Select(s => s.ToSummaryDto(storeOptions.Value)).ToList(),
-            skills.Select(s => s.ToSummaryDto()).ToList());
+            skills.Select(s => s.ToSummaryDto(storeOptions.Value)).ToList());
     }
 
     public async Task<ServerSummaryDto> ModerateServerAsync(Guid serverId, ModerationRequest request, CancellationToken cancellationToken = default)
@@ -76,7 +76,7 @@ internal sealed class AdminService(
 
         skill.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
-        return skill.ToSummaryDto();
+        return skill.ToSummaryDto(storeOptions.Value);
     }
 
     public async Task<IReadOnlyList<UserDto>> UsersAsync(CancellationToken cancellationToken = default)
@@ -94,7 +94,7 @@ internal sealed class AdminService(
         var skills = skillIds.Count == 0 ? [] : await db.SkillsWithDetails().Where(s => skillIds.Contains(s.Id)).ToListAsync(cancellationToken);
         return new MyInstallsDto(
             servers.Select(s => s.ToSummaryDto(storeOptions.Value)).ToList(),
-            skills.Select(s => s.ToSummaryDto()).ToList());
+            skills.Select(s => s.ToSummaryDto(storeOptions.Value)).ToList());
     }
 
     public async Task<GatewayConfigDto> GetGatewayAsync(Guid serverId, CancellationToken cancellationToken = default)

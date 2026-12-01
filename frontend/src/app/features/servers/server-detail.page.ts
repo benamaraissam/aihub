@@ -4,28 +4,29 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api/api.service';
-import { canManage } from '../../core/api/models';
+import { canManage, ServerTools } from '../../core/api/models';
 import { SharingPanelComponent } from '../../shared/components/sharing-panel.component';
 import { AuthService } from '../../core/auth/auth.service';
 import { NotifyService } from '../../core/services/notify.service';
 import { AppTitleStrategy } from '../../core/services/title.strategy';
-import { json } from '../../core/utils/format';
 import { CompactNumberPipe, ShortDatePipe, TimeAgoPipe } from '../../core/utils/format.pipes';
 import { AvatarComponent } from '../../shared/components/avatar.component';
 import { AuthTypeBadgeComponent, StatusBadgeComponent, TransportBadgeComponent } from '../../shared/components/catalog-badges';
-import { CodeBlockComponent } from '../../shared/components/code-block.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state.component';
 import { MarkdownComponent } from '../../shared/components/markdown.component';
+import { IconUploadComponent } from '../../shared/components/icon-upload.component';
 import { ServerIconComponent } from '../../shared/components/server-icon.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { AddVersionDialogComponent, AddVersionData } from './add-version-dialog.component';
 import { AuthTabComponent } from './auth-tab.component';
 import { BundledSkillsComponent } from './bundled-skills.component';
-import { ConnectionTabComponent } from './connection-tab.component';
 import { InstallTabComponent } from './install-tab.component';
 import { ReviewsTabComponent } from './reviews-tab.component';
+import { ToolsTabComponent } from './tools-tab.component';
 
-const TABS = ['overview', 'install', 'tools', 'auth', 'connection', 'versions', 'reviews', 'skills', 'sharing'] as const;
+const TABS = ['overview', 'install', 'tools', 'auth', 'versions', 'reviews', 'skills', 'sharing'] as const;
+/** Old deep links: the connection settings now live in the Authentication tab. */
+const TAB_ALIASES: Record<string, TabKey> = { connection: 'auth' };
 type TabKey = (typeof TABS)[number];
 
 @Component({
@@ -35,19 +36,19 @@ type TabKey = (typeof TABS)[number];
     MatTabsModule,
     IconComponent,
     ServerIconComponent,
+    IconUploadComponent,
     AuthTypeBadgeComponent,
     TransportBadgeComponent,
     StatusBadgeComponent,
     AvatarComponent,
-    CodeBlockComponent,
     MarkdownComponent,
     EmptyStateComponent,
     InstallTabComponent,
     AuthTabComponent,
     ReviewsTabComponent,
+    ToolsTabComponent,
     BundledSkillsComponent,
     SharingPanelComponent,
-    ConnectionTabComponent,
     CompactNumberPipe,
     ShortDatePipe,
     TimeAgoPipe,
@@ -66,7 +67,6 @@ export class ServerDetailPage {
   /** Optional deep link to a tab, e.g. `?tab=install`. */
   readonly tab = input<string>();
 
-  protected readonly json = json;
   protected readonly installing = signal(false);
   protected readonly selectedTab = signal(0);
 
@@ -78,14 +78,13 @@ export class ServerDetailPage {
 
   protected readonly tabs = computed<TabKey[]>(() => {
     const s = this.server.hasValue() ? this.server.value() : null;
-    const remote = !!s?.latest_version && s.latest_version.transport !== 'stdio';
     return TABS.filter(
       (t) =>
         (t !== 'skills' || !!s?.latest_version?.bundled_skills.length) &&
-        (t !== 'sharing' || canManage(s?.access)) &&
-        (t !== 'connection' || (remote && this.auth.isAuthenticated())),
+        (t !== 'sharing' || canManage(s?.access)),
     );
-  });
+    // Same keys, same list: reloading the server (e.g. after saving its connection) must not reset the selected tab.
+  }, { equal: (a, b) => a.join() === b.join() });
 
   protected readonly hosted = computed(() => {
     const s = this.server.hasValue() ? this.server.value() : null;
@@ -103,9 +102,28 @@ export class ServerDetailPage {
       }
     });
     effect(() => {
-      const index = this.tabs().indexOf((this.tab() ?? 'overview') as TabKey);
+      const requested = this.tab() ?? 'overview';
+      const index = this.tabs().indexOf(TAB_ALIASES[requested] ?? (requested as TabKey));
       this.selectedTab.set(index < 0 ? 0 : index);
     });
+  }
+
+  /** Saving the connection updates the declared authentication shown on the page. */
+  protected connectionSaved(): void {
+    this.server.reload();
+  }
+
+  /** Tools read from the running server: patch the local copy (badge count, tab content) without refetching. */
+  protected toolsDiscovered(result: ServerTools): void {
+    this.server.update((current) => {
+      if (!current?.latest_version) return current;
+      const latest = { ...current.latest_version, tools: result.tools };
+      return { ...current, latest_version: latest, versions: current.versions.map((v) => (v.id === latest.id ? latest : v)) };
+    });
+  }
+
+  protected setIcon(iconUrl: string | null): void {
+    this.server.update((current) => (current ? { ...current, icon_url: iconUrl } : current));
   }
 
   protected selectTab(key: TabKey): void {

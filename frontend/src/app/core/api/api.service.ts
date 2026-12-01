@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
 import { AppConfigService } from '../config/app-config.service';
 import { toApiError } from './api-error';
-import { ApiToken, ApiTokenCreated, AuthConfig, Category, ClientConfigs, GatewayConfig, GatewayUpdate, InstallResult, MarketplaceInfo, Me, ModerationInput, ModerationQueue, MyInstalls, Page, PublicationStatus, Review, ReviewInput, ServerCreateInput, ServerDetail, ServerListParams, ServerSummary, ServerVersion, ServerVersionInput, SessionToken, CatalogKind, ServerUpdateInput, Share, ShareInput, SkillUpdateInput, Team, TeamDetail, TeamInput, SkillDetail, SkillFileContent, SkillListParams, SkillPublishInput, SkillSummary, SkillUploadInput, SkillValidation, Stats, TagCount, User, Connection, ConnectionDiscovery, ConnectionInput, ConnectionTest, DevOpsImportInput, DevOpsProject, DevOpsRepository, DevOpsSkillCandidate, DevOpsStatus, SkillSyncResult } from './models';
+import { ApiToken, ApiTokenCreated, AuthConfig, Category, ClientConfigs, GatewayConfig, GatewayUpdate, InstallResult, MarketplaceInfo, Me, ModerationInput, ModerationQueue, MyInstalls, Page, PublicationStatus, Review, ReviewInput, ServerCreateInput, ServerDetail, ServerListParams, ServerSummary, ServerVersion, ServerVersionInput, SessionToken, CatalogKind, ServerUpdateInput, Share, ShareInput, SkillUpdateInput, Team, TeamDetail, TeamInput, SkillDetail, SkillFileContent, SkillListParams, SkillPublishInput, SkillSummary, SkillUploadInput, SkillValidation, Stats, TagCount, User, Connection, ConnectionDiscovery, ConnectionInput, ConnectionTest, ServerTools, DevOpsImportInput, DevOpsProject, DevOpsRepository, DevOpsSkillCandidate, DevOpsStatus, IconResult, SkillSyncResult, OAuthClient, OAuthClientCreated, OAuthClientCreateInput, OAuthClientStatus } from './models';
 
 type QueryValue = string | number | boolean | null | undefined;
 
@@ -22,6 +22,12 @@ export function toParams(query?: object): HttpParams {
 }
 
 const enc = encodeURIComponent;
+
+function iconForm(file: File): FormData {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  return form;
+}
 
 /** Typed client for the MCP Store REST API. Every failure is mapped to an `ApiError`. */
 @Injectable({ providedIn: 'root' })
@@ -226,6 +232,28 @@ export class ApiService {
     return this.send('PUT', `/api/skills/${enc(name)}/source`, { auto_update: autoUpdate });
   }
 
+  // ─── Icons ─────────────────────────────────────────────────────────────────
+  setServerIcon(slug: string, file: File): Observable<IconResult> {
+    return this.send('PUT', `/api/servers/${enc(slug)}/icon`, iconForm(file));
+  }
+
+  deleteServerIcon(slug: string): Observable<IconResult> {
+    return this.send('DELETE', `/api/servers/${enc(slug)}/icon`);
+  }
+
+  setSkillIcon(name: string, file: File): Observable<IconResult> {
+    return this.send('PUT', `/api/skills/${enc(name)}/icon`, iconForm(file));
+  }
+
+  deleteSkillIcon(name: string): Observable<IconResult> {
+    return this.send('DELETE', `/api/skills/${enc(name)}/icon`);
+  }
+
+  /** Reads the tools from the running server and saves them in the latest version (owner, managers, admins). */
+  discoverTools(slug: string): Observable<ServerTools> {
+    return this.send('POST', `/api/servers/${enc(slug)}/tools/discover`);
+  }
+
   // ─── Remote connections ────────────────────────────────────────────────────
   connection(slug: string): Observable<Connection> {
     return this.get(`/api/servers/${enc(slug)}/connection`);
@@ -364,5 +392,26 @@ export class ApiService {
 
   configureGateway(serverId: string, body: GatewayUpdate): Observable<GatewayConfig> {
     return this.send('PUT', `/api/admin/servers/${enc(serverId)}/gateway`, body);
+  }
+
+  // ─── Admin: OAuth client applications ────────────────────────────────────────
+  oauthClients(): Observable<OAuthClient[]> {
+    return this.get('/api/admin/oauth-clients');
+  }
+
+  createOAuthClient(body: OAuthClientCreateInput): Observable<OAuthClientCreated> {
+    return this.send('POST', '/api/admin/oauth-clients', body);
+  }
+
+  setOAuthClientStatus(id: string, status: OAuthClientStatus): Observable<OAuthClient> {
+    return this.send('PUT', `/api/admin/oauth-clients/${enc(id)}/status`, { status });
+  }
+
+  revokeOAuthClient(id: string): Observable<{ revoked: number }> {
+    return this.send('POST', `/api/admin/oauth-clients/${enc(id)}/revoke`);
+  }
+
+  deleteOAuthClient(id: string): Observable<void> {
+    return this.send('DELETE', `/api/admin/oauth-clients/${enc(id)}`);
   }
 }
