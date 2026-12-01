@@ -81,6 +81,64 @@ internal sealed partial class UpstreamIdentity(
         return new UpstreamSignIn(principal, Text(tokens, "refresh_token") ?? refreshToken);
     }
 
+    public async Task<UpstreamDelegation> OnBehalfOfAsync(string provider, string refreshToken, string scope, CancellationToken cancellationToken)
+    {
+        var p = Find(provider);
+        var assertion = await RequestTokensAsync(p, new Dictionary<string, string>
+        {
+            ["grant_type"] = "refresh_token",
+            ["refresh_token"] = refreshToken,
+            ["scope"] = AssertionScope(p),
+        }, cancellationToken);
+        var userToken = Text(assertion, "access_token") ?? throw new UpstreamException($"{p.DisplayName} returned no access token for the store API");
+        var delegated = await RequestTokensAsync(p, new Dictionary<string, string>
+        {
+            ["grant_type"] = "urn:ietf:params:oauth:grant-type:jwt-bearer",
+            ["assertion"] = userToken,
+            ["requested_token_use"] = "on_behalf_of",
+            ["scope"] = scope,
+        }, cancellationToken);
+        return new UpstreamDelegation(
+            Text(delegated, "access_token") ?? throw new UpstreamException($"{p.DisplayName} returned no On-Behalf-Of token"),
+            ExpiresIn(delegated),
+            Text(assertion, "refresh_token") ?? refreshToken);
+    }
+
+    public string? AppClientId => AppProvider()?.ClientId;
+
+    public async Task<UpstreamAppToken> AppTokenAsync(string scope, CancellationToken cancellationToken)
+    {
+        var p = AppProvider() ?? throw new UpstreamException("No sign-in provider has a ClientSecret: enter the client id and secret of a service account");
+        JsonObject tokens;
+        try
+        {
+            tokens = await RequestTokensAsync(p, new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["scope"] = scope }, cancellationToken);
+        }
+        catch (UpstreamRejectedException ex)
+        {
+            throw new UpstreamException(ex.Message);
+        }
+
+        return new UpstreamAppToken(Text(tokens, "access_token") ?? throw new UpstreamException($"{p.DisplayName} returned no access token"), ExpiresIn(tokens));
+    }
+
+    /// <summary>The store's own application: the first enabled provider (button order) with a client secret.</summary>
+    private AuthProvider? AppProvider() => registry.All.FirstOrDefault(p => !p.IsDev && auth.Value.ClientSecretFor(p.Name) is not null);
+
+    private static int? ExpiresIn(JsonObject tokens) =>
+        tokens["expires_in"] is JsonValue v && (v.TryGetValue<int>(out var n) || (v.TryGetValue<string>(out var t) && int.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, out n))) ? n : null;
+
+    /// <summary>
+    /// The store API scopes of the provider (its <c>Scopes</c> without the OpenID ones), whose access tokens are addressed
+    /// to the store's app: the On-Behalf-Of assertion. Falls back to <c>{ClientId}/.default</c>.
+    /// </summary>
+    private static string AssertionScope(AuthProvider provider)
+    {
+        string[] oidc = ["openid", "profile", "email", "offline_access", "address", "phone"];
+        var api = provider.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(s => !oidc.Contains(s, StringComparer.Ordinal)).ToList();
+        return string.Join(' ', (api.Count > 0 ? api : [$"{provider.ClientId}/.default"]).Append("offline_access"));
+    }
+
     /// <summary>The provider's scopes plus <c>openid</c> (ID token) and <c>offline_access</c> (refresh token).</summary>
     private static string Scopes(AuthProvider provider) =>
         string.Join(' ', provider.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries).Concat(["openid", "offline_access"]).Distinct(StringComparer.Ordinal));

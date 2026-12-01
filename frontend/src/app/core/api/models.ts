@@ -492,7 +492,7 @@ export function canManage(access: AccessLevel | undefined): boolean {
 }
 
 // ─── Remote connections ───────────────────────────────────────────────────────
-export type ConnectionMode = 'none' | 'api_key' | 'oauth_client_credentials' | 'oauth_user';
+export type ConnectionMode = 'none' | 'api_key' | 'oauth_client_credentials' | 'oauth_on_behalf_of';
 
 export interface UserCredential {
   required: boolean;
@@ -511,14 +511,16 @@ export interface Connection {
   authorization_endpoint: string | null;
   token_endpoint: string | null;
   registration_endpoint: string | null;
+  /** Own client of the service account; null = the store's application (`app_client_id`). */
   client_id: string | null;
+  /** Client id of the store's application (AuthProviders), used by default and for On-Behalf-Of. */
+  app_client_id: string | null;
   scopes: string | null;
   resource: string | null;
   has_api_key: boolean;
   has_client_secret: boolean;
   proxy_enabled: boolean;
   proxy_url: string | null;
-  redirect_uri: string;
   can_configure: boolean;
   credential: UserCredential;
 }
@@ -548,7 +550,8 @@ export interface ConnectionDiscovery {
   token_endpoint: string | null;
   registration_endpoint: string | null;
   scopes_supported: string[];
-  registered_client_id: string | null;
+  /** The mode that fits what the server advertises (Entra ID → On-Behalf-Of). */
+  suggested_mode: ConnectionMode;
   message: string | null;
 }
 

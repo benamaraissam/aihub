@@ -91,8 +91,11 @@ public enum ConnectionMode
     /// <summary>OAuth 2.0 client credentials: one service identity for every user.</summary>
     [JsonStringEnumMemberName("oauth_client_credentials")] OAuthClientCredentials,
 
-    /// <summary>OAuth 2.0 authorization code + PKCE: each user connects their own account.</summary>
-    [JsonStringEnumMemberName("oauth_user")] OAuthUser,
+    /// <summary>
+    /// Microsoft Entra ID On-Behalf-Of: the gateway exchanges the user's own sign-in at the store for a token of the
+    /// server's API, so the server sees each user. Nothing is stored per user or per server.
+    /// </summary>
+    [JsonStringEnumMemberName("oauth_on_behalf_of")] OAuthOnBehalfOf,
 }
 
 /// <summary>How a user is connected to Azure DevOps.</summary>

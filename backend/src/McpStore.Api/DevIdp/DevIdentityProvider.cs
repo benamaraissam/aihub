@@ -180,9 +180,54 @@ public sealed class DevIdentityProvider
                 var scope = form.GetValueOrDefault("scope");
                 return (IssueTokens(grant.Username, grant.ClientId, string.IsNullOrEmpty(scope) ? grant.Scope : scope, null), null, null);
 
+            case "urn:ietf:params:oauth:grant-type:jwt-bearer":
+                return OnBehalfOf(form);
+
             default:
                 return (null, "unsupported_grant_type", $"Unsupported grant_type '{form.GetValueOrDefault("grant_type")}'");
         }
+    }
+
+    /// <summary>
+    /// On-Behalf-Of like Entra ID: a valid access token of this provider (the assertion) is exchanged for a token whose
+    /// audience is the API of <c>scope</c> (<c>api://app/.default</c> → <c>api://app</c>), for the same user.
+    /// </summary>
+    private (JsonObject? Tokens, string? Error, string? Description) OnBehalfOf(IReadOnlyDictionary<string, string> form)
+    {
+        if (form.GetValueOrDefault("requested_token_use") != "on_behalf_of")
+        {
+            return (null, "invalid_request", "requested_token_use must be on_behalf_of");
+        }
+
+        var result = new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler().ValidateTokenAsync(form.GetValueOrDefault("assertion") ?? string.Empty, new TokenValidationParameters
+        {
+            ValidIssuer = Issuer,
+            ValidateAudience = false,
+            IssuerSigningKey = _key,
+        }).GetAwaiter().GetResult();
+        if (!result.IsValid || !result.Claims.TryGetValue("sub", out var sub) || sub?.ToString() is not { } subject || FindBySubject(subject) is not { } user)
+        {
+            return (null, "invalid_grant", "The assertion is not a valid access token of this provider");
+        }
+
+        var scope = form.GetValueOrDefault("scope") ?? string.Empty;
+        var first = scope.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
+        var slash = first.LastIndexOf('/');
+        var audience = slash > first.IndexOf("://", StringComparison.Ordinal) + 2 ? first[..slash] : first;
+        if (audience.Length == 0)
+        {
+            return (null, "invalid_scope", "A scope is required");
+        }
+
+        var clientId = form.GetValueOrDefault("client_id") ?? DefaultClientId;
+        var lifetime = TimeSpan.FromSeconds(_options.AccessTokenLifetimeSeconds);
+        return (new JsonObject
+        {
+            ["access_token"] = CreateAccessToken(user, clientId, scope, new Dictionary<string, object> { ["aud"] = audience, ["azp"] = clientId }),
+            ["token_type"] = "Bearer",
+            ["expires_in"] = (int)lifetime.TotalSeconds,
+            ["scope"] = scope,
+        }, null, null);
     }
 
     public JsonObject IssueTokens(string username, string clientId, string scope, string? nonce)

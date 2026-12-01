@@ -205,11 +205,15 @@ the server's *Authentication* tab (step 2, the store connection):
 | --- | --- |
 | Open | No credentials. |
 | API key | A header (`Authorization: Bearer …`, `X-API-Key`, …) with a key shared by the store, or entered by each user. |
-| OAuth – service account | Client credentials grant with the store's client id / secret. |
-| OAuth – each user | Each user clicks *Connect my account* (authorization code + PKCE, RFC 8707 `resource`). *Detect from the server* reads RFC 9728 / RFC 8414 metadata and can register a client (RFC 7591). Register `http(s)://<web origin>/connections/callback` as redirect URI. **Microsoft Entra ID:** register that URI under the *Web* platform of the client app, add the delegated permission on the MCP app, use the v2.0 endpoints, scopes `api://<mcp-app>/<scope> offline_access`, and leave *Resource* empty (Entra takes the audience from the scopes; the store sends no `resource` to Entra unless one is set). |
+| OAuth – service account | Client credentials grant, one identity for everyone. By default the store's own application (the `ClientId` / `ClientSecret` of the first `AuthProviders` entry that has a secret) with the scope you enter (`api://<mcp-app>/.default`); tick *Use my own client* to give another token endpoint, client id and secret. |
+| OAuth – On-Behalf-Of | Each user's own identity reaches the server, with no extra step: the gateway takes the user's Entra ID sign-in at the store (the provider refresh token of their MCP client grant), gets a token for the store's API and exchanges it (`jwt-bearer`, `requested_token_use=on_behalf_of`) for the server's scope, e.g. `api://<mcp-app>/.default`. In Azure, give the store's backend app the delegated permission on the MCP app and grant admin consent. Personal access tokens cannot be exchanged. |
+
+*Detect from the server* suggests the mode: it reads RFC 9728 / RFC 8414 metadata and, for servers that skip it,
+the `WWW-Authenticate` challenge (`authorization_uri`, `resource_id`, `scope`, as sent by Entra ID / App Service
+authentication); an Entra ID authorization server suggests On-Behalf-Of.
 
 With *Expose through the store proxy*, clients use `/gateway/<slug>/mcp` with their store token and the store
-adds the credential (the caller's own one for per-user modes). *Test connection* opens an MCP session with
+adds the credential (the caller's own key, or their On-Behalf-Of token). *Test connection* opens an MCP session with
 your credentials and lists the tools. Secrets are write-only and encrypted with Data Protection.
 
 The connection is also the source of truth for the server's declared authentication (badge, filter,

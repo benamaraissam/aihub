@@ -19,14 +19,16 @@ interface ConnectionForm {
   client_secret: string;
   scopes: string;
   resource: string;
+  /** Service account: own client id / secret instead of the store's application. */
+  own_client: boolean;
   proxy_enabled: boolean;
 }
 
 const MODES: { value: ConnectionMode; label: string; hint: string }[] = [
   { value: 'none', label: 'Open', hint: 'The server needs no credentials.' },
   { value: 'api_key', label: 'API key', hint: 'A key sent in an HTTP header: shared by the store, or entered by each user.' },
-  { value: 'oauth_client_credentials', label: 'OAuth – service account', hint: 'The store signs in with its own client id and secret (client credentials).' },
-  { value: 'oauth_user', label: 'OAuth – each user', hint: 'Every user connects their own account (authorization code + PKCE).' },
+  { value: 'oauth_client_credentials', label: 'OAuth – service account', hint: "One identity for everyone: the store's application, or a client of your own (client credentials)." },
+  { value: 'oauth_on_behalf_of', label: 'OAuth – On-Behalf-Of', hint: "Each user's identity reaches the server: the gateway exchanges their Entra ID sign-in (no extra step)." },
 ];
 
 /**
@@ -59,17 +61,6 @@ const MODES: { value: ConnectionMode; label: string; hint: string }[] = [
                   <span class="badge badge-warning">Not connected</span>
                 }
               </div>
-              @if (c.mode === 'oauth_user') {
-                <p class="text-ink-tertiary">This server uses your own account. The store keeps your tokens encrypted and renews them for you.</p>
-                <div class="flex flex-wrap gap-2">
-                  <button type="button" class="btn btn-gradient btn-sm" [disabled]="busy()" (click)="connectAccount()" data-testid="connect-account">
-                    <app-icon name="log-in" [size]="14" /> {{ c.credential.connected ? 'Reconnect' : 'Connect my account' }}
-                  </button>
-                  @if (c.credential.connected) {
-                    <button type="button" class="btn btn-outline btn-sm" [disabled]="busy()" (click)="disconnect()">Disconnect</button>
-                  }
-                </div>
-              } @else {
                 <p class="text-ink-tertiary">This server needs your personal API key ({{ c.header_name }} header). It is stored encrypted and only sent to the server.</p>
                 <div class="flex flex-col gap-2 sm:flex-row">
                   <label class="sr-only" for="personal-key">Your API key</label>
@@ -81,7 +72,6 @@ const MODES: { value: ConnectionMode; label: string; hint: string }[] = [
                     <button type="button" class="btn btn-outline btn-sm" [disabled]="busy()" (click)="disconnect()">Remove</button>
                   }
                 </div>
-              }
             </section>
           }
 
@@ -117,6 +107,15 @@ const MODES: { value: ConnectionMode; label: string; hint: string }[] = [
                 }
               </div>
 
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" class="btn btn-outline btn-sm" [disabled]="busy()" (click)="discover()" data-testid="discover">
+                  <app-icon name="search" [size]="14" /> Detect from the server
+                </button>
+                @if (discovery()?.message; as message) {
+                  <span class="text-xs text-ink-tertiary" data-testid="discover-message">{{ message }}</span>
+                }
+              </div>
+
               @switch (form().mode) {
                 @case ('api_key') {
                   <div class="grid gap-3 sm:grid-cols-2">
@@ -144,75 +143,61 @@ const MODES: { value: ConnectionMode; label: string; hint: string }[] = [
                   }
                 }
                 @case ('oauth_client_credentials') {
+                  <label class="flex items-center gap-2">
+                    <input type="checkbox" [ngModel]="form().own_client" (ngModelChange)="patch('own_client', $event)" data-testid="own-client" />
+                    Use my own client id and secret
+                  </label>
+                  @if (!form().own_client) {
+                    @if (c.app_client_id; as app) {
+                      <p class="field-hint">The store's application (client id <code class="font-mono">{{ app }}</code>) signs in with its secret from the store settings.</p>
+                    } @else {
+                      <p class="alert alert-warning text-xs">No sign-in provider has a client secret: use your own client.</p>
+                    }
+                  }
                   <div class="grid gap-3 sm:grid-cols-2">
-                    <div class="sm:col-span-2">
-                      <label class="field-label" for="token-endpoint">Token endpoint</label>
-                      <input id="token-endpoint" class="input-field" [ngModel]="form().token_endpoint" (ngModelChange)="patch('token_endpoint', $event)" placeholder="https://login.example.com/oauth2/token" />
-                    </div>
-                    <div>
-                      <label class="field-label" for="client-id">Client id</label>
-                      <input id="client-id" class="input-field" [ngModel]="form().client_id" (ngModelChange)="patch('client_id', $event)" />
-                    </div>
-                    <div>
-                      <label class="field-label" for="client-secret">Client secret</label>
-                      <input id="client-secret" type="password" class="input-field" autocomplete="off"
-                        [placeholder]="c.has_client_secret ? '•••••••• saved — leave empty to keep' : ''"
-                        [ngModel]="form().client_secret" (ngModelChange)="patch('client_secret', $event)" />
-                    </div>
-                    <div>
+                    @if (form().own_client) {
+                      <div class="sm:col-span-2">
+                        <label class="field-label" for="token-endpoint">Token endpoint</label>
+                        <input id="token-endpoint" class="input-field" [ngModel]="form().token_endpoint" (ngModelChange)="patch('token_endpoint', $event)" placeholder="https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token" />
+                      </div>
+                      <div>
+                        <label class="field-label" for="client-id">Client id</label>
+                        <input id="client-id" class="input-field" [ngModel]="form().client_id" (ngModelChange)="patch('client_id', $event)" />
+                      </div>
+                      <div>
+                        <label class="field-label" for="client-secret">Client secret</label>
+                        <input id="client-secret" type="password" class="input-field" autocomplete="off"
+                          [placeholder]="c.has_client_secret ? '•••••••• saved — leave empty to keep' : ''"
+                          [ngModel]="form().client_secret" (ngModelChange)="patch('client_secret', $event)" />
+                      </div>
+                    }
+                    <div [class.sm:col-span-2]="!form().own_client">
                       <label class="field-label" for="scopes">Scopes</label>
-                      <input id="scopes" class="input-field" [ngModel]="form().scopes" (ngModelChange)="patch('scopes', $event)" placeholder="api://my-mcp/.default" />
+                      <input id="scopes" class="input-field" [ngModel]="form().scopes" (ngModelChange)="patch('scopes', $event)" placeholder="api://<application-id>/.default" data-testid="scopes" />
                     </div>
-                    <div>
-                      <label class="field-label" for="resource">Resource (optional)</label>
-                      <input id="resource" class="input-field" [ngModel]="form().resource" (ngModelChange)="patch('resource', $event)" />
-                    </div>
+                    @if (form().own_client) {
+                      <div>
+                        <label class="field-label" for="resource">Resource (optional)</label>
+                        <input id="resource" class="input-field" [ngModel]="form().resource" (ngModelChange)="patch('resource', $event)" />
+                      </div>
+                    }
                   </div>
                 }
-                @case ('oauth_user') {
-                  <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" class="btn btn-outline btn-sm" [disabled]="busy()" (click)="discover(false)" data-testid="discover">
-                      <app-icon name="search" [size]="14" /> Detect from the server
-                    </button>
-                    @if (discovery()?.registration_endpoint) {
-                      <button type="button" class="btn btn-outline btn-sm" [disabled]="busy()" (click)="discover(true)">
-                        <app-icon name="sparkles" [size]="14" /> Register a client automatically
-                      </button>
-                    }
-                    @if (discovery()?.message; as message) {
-                      <span class="text-xs text-ink-tertiary">{{ message }}</span>
-                    }
+                @case ('oauth_on_behalf_of') {
+                  <div>
+                    <label class="field-label" for="obo-scopes">Scope of the server's API</label>
+                    <input id="obo-scopes" class="input-field" [ngModel]="form().scopes" (ngModelChange)="patch('scopes', $event)" placeholder="api://<application-id>/.default" data-testid="obo-scopes" />
                   </div>
-                  <div class="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label class="field-label" for="authorization-endpoint">Authorization endpoint</label>
-                      <input id="authorization-endpoint" class="input-field" [ngModel]="form().authorization_endpoint" (ngModelChange)="patch('authorization_endpoint', $event)" />
-                    </div>
-                    <div>
-                      <label class="field-label" for="user-token-endpoint">Token endpoint</label>
-                      <input id="user-token-endpoint" class="input-field" [ngModel]="form().token_endpoint" (ngModelChange)="patch('token_endpoint', $event)" />
-                    </div>
-                    <div>
-                      <label class="field-label" for="user-client-id">Client id</label>
-                      <input id="user-client-id" class="input-field" [ngModel]="form().client_id" (ngModelChange)="patch('client_id', $event)" />
-                    </div>
-                    <div>
-                      <label class="field-label" for="user-client-secret">Client secret (confidential clients)</label>
-                      <input id="user-client-secret" type="password" class="input-field" autocomplete="off"
-                        [placeholder]="c.has_client_secret ? '•••••••• saved — leave empty to keep' : 'Leave empty for a public client'"
-                        [ngModel]="form().client_secret" (ngModelChange)="patch('client_secret', $event)" />
-                    </div>
-                    <div class="sm:col-span-2">
-                      <label class="field-label" for="user-scopes">Scopes</label>
-                      <input id="user-scopes" class="input-field" [ngModel]="form().scopes" (ngModelChange)="patch('scopes', $event)" placeholder="api://my-mcp/access_as_user offline_access" />
-                    </div>
-                    <div class="sm:col-span-2">
-                      <label class="field-label" for="user-resource">Resource (optional)</label>
-                      <input id="user-resource" class="input-field" [ngModel]="form().resource" (ngModelChange)="patch('resource', $event)" placeholder="Defaults to the server URL" data-testid="user-resource" />
-                      <p class="field-hint">Sent as the RFC 8707 <code class="font-mono">resource</code>. Leave empty for Microsoft Entra ID: the audience comes from the scopes.</p>
-                    </div>
-                  </div>
-                  <p class="field-hint">Redirect URI to register at the authorization server: <code class="font-mono">{{ redirectUri }}</code></p>
+                  <ul class="field-hint list-disc space-y-1 pl-5">
+                    <li>
+                      The gateway exchanges each user's Entra ID sign-in for a token of this scope through the store's application
+                      @if (c.app_client_id; as app) {
+                        (<code class="font-mono">{{ app }}</code>)
+                      }: the server sees the real user.
+                    </li>
+                    <li>In Azure, give that application the delegated permission on the server's API and grant admin consent.</li>
+                    <li>Users connect from their MCP client (store sign-in). Personal access tokens cannot be exchanged.</li>
+                  </ul>
                 }
               }
 
@@ -246,7 +231,6 @@ export class ConnectionTabComponent {
   readonly saved = output<void>();
 
   protected readonly modes = MODES;
-  protected readonly redirectUri = `${window.location.origin}/connections/callback`;
   protected readonly busy = signal(false);
   protected readonly personalKey = signal('');
   protected readonly testResult = signal<ConnectionTest | null>(null);
@@ -290,18 +274,19 @@ export class ConnectionTabComponent {
 
   protected save(): void {
     const f = this.form();
+    const own = f.mode === 'oauth_client_credentials' && f.own_client;
     const body: ConnectionInput = {
       mode: f.mode,
       header_name: f.header_name,
       header_prefix: f.header_prefix,
       per_user: f.per_user,
       api_key: f.api_key || null,
-      authorization_endpoint: f.authorization_endpoint,
-      token_endpoint: f.token_endpoint,
-      client_id: f.client_id,
-      client_secret: f.client_secret || null,
+      // the store's application is used unless the service account has its own client
+      token_endpoint: own ? f.token_endpoint : '',
+      client_id: own ? f.client_id : '',
+      client_secret: own ? f.client_secret || null : '',
       scopes: f.scopes,
-      resource: f.resource,
+      resource: own ? f.resource : '',
       proxy_enabled: f.proxy_enabled,
     };
     this.run(this.api.updateConnection(this.slug(), body), (c) => {
@@ -317,21 +302,17 @@ export class ConnectionTabComponent {
     this.run(this.api.testConnection(this.slug()), (t) => this.testResult.set(t));
   }
 
-  protected discover(register: boolean): void {
-    this.run(this.api.discoverConnection(this.slug(), register), (d) => {
+  /** Applies what the server advertises: the suggested mode and its scope (and token endpoint for an own client). */
+  protected discover(): void {
+    this.run(this.api.discoverConnection(this.slug()), (d) => {
       this.discovery.set(d);
       this.form.update((f) => ({
         ...f,
-        authorization_endpoint: d.authorization_endpoint ?? f.authorization_endpoint,
-        token_endpoint: d.token_endpoint ?? f.token_endpoint,
-        scopes: f.scopes || d.scopes_supported.join(' '),
-        resource: d.resource ?? f.resource,
+        mode: d.suggested_mode,
+        token_endpoint: d.suggested_mode === 'oauth_client_credentials' ? (d.token_endpoint ?? f.token_endpoint) : f.token_endpoint,
+        own_client: d.suggested_mode === 'oauth_client_credentials' && !!d.token_endpoint ? true : f.own_client,
+        scopes: d.scopes_supported.length ? d.scopes_supported.join(' ') : f.scopes,
       }));
-      if (register) {
-        this.notify.success(`Client ${d.registered_client_id} registered`);
-        this.connection.reload();
-        this.saved.emit();
-      }
     });
   }
 
@@ -348,10 +329,6 @@ export class ConnectionTabComponent {
       this.connection.set(c);
       this.testResult.set(null);
     });
-  }
-
-  protected connectAccount(): void {
-    this.run(this.api.connectionAuthorizeUrl(this.slug(), `/servers/${this.slug()}?tab=auth`), (r) => window.location.assign(r.authorization_url));
   }
 
   private run<T>(request: Observable<T>, next: (value: T) => void): void {
@@ -382,6 +359,7 @@ function toForm(c: Connection | null): ConnectionForm {
     client_secret: '',
     scopes: c?.scopes ?? '',
     resource: c?.resource ?? '',
+    own_client: !!c?.client_id,
     proxy_enabled: c?.proxy_enabled ?? false,
   };
 }

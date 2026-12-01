@@ -17,6 +17,12 @@ public sealed record UpstreamCodeRedemption(string Code, string CodeVerifier, st
 /// </summary>
 public sealed record UpstreamSignIn(IdentityPrincipal? Principal, string? RefreshToken);
 
+/// <summary>A token of another API obtained On-Behalf-Of the user, and the user's (possibly rotated) refresh token.</summary>
+public sealed record UpstreamDelegation(string AccessToken, int? ExpiresIn, string RefreshToken);
+
+/// <summary>An app-only token of the store's own application (client credentials).</summary>
+public sealed record UpstreamAppToken(string AccessToken, int? ExpiresIn);
+
 /// <summary>
 /// The store acting as an OAuth client of the configured sign-in providers (Entra ID, Duende, OIDC, dev IdP): one
 /// confidential client registration per provider, whatever the number of MCP client apps. Implemented in the API layer.
@@ -37,6 +43,21 @@ public interface IUpstreamIdentity
     /// <exception cref="UpstreamRejectedException">The provider refused the refresh token: the user must sign in again.</exception>
     /// <exception cref="Exceptions.UpstreamException">The provider could not be reached.</exception>
     Task<UpstreamSignIn> RefreshAsync(string provider, string refreshToken, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// On-Behalf-Of (<c>urn:ietf:params:oauth:grant-type:jwt-bearer</c>, Entra ID): the refresh token gives an access
+    /// token for the store's own API (the assertion), exchanged for a token of <paramref name="scope"/>.
+    /// </summary>
+    /// <exception cref="UpstreamRejectedException">The provider refused (expired sign-in, missing consent…).</exception>
+    /// <exception cref="Exceptions.UpstreamException">The provider could not be reached or the store is misconfigured.</exception>
+    Task<UpstreamDelegation> OnBehalfOfAsync(string provider, string refreshToken, string scope, CancellationToken cancellationToken);
+
+    /// <summary>Client id of the store's own application (the first provider with a <c>ClientSecret</c>), if any.</summary>
+    string? AppClientId { get; }
+
+    /// <summary>Client credentials grant with the store's own application (its <c>ClientId</c> / <c>ClientSecret</c>).</summary>
+    /// <exception cref="Exceptions.UpstreamException">No provider has a secret, or the provider refused or failed.</exception>
+    Task<UpstreamAppToken> AppTokenAsync(string scope, CancellationToken cancellationToken);
 }
 
 /// <summary>The sign-in provider refused a code or refresh token, or returned an invalid ID token.</summary>

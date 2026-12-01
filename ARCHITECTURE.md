@@ -134,8 +134,9 @@ caller's `AccessLevel` (None < Viewer < Manager < Owner < Admin) and filters eve
 answer 404, never 403.
 
 Remote connections: `ServerEntity.Connection` (JSON) says how the store authenticates to a remote server
-(`none`, `api_key` shared or per user, `oauth_client_credentials`, `oauth_user` with PKCE); shared secrets live
-in `ConnectionSecretsProtected`, each user's key or OAuth tokens in `ServerCredentialEntity` (encrypted).
+(`none`, `api_key` shared or per user, `oauth_client_credentials` with the store's app or an own client,
+`oauth_on_behalf_of`: Entra OBO from the user's grant refresh token through `IUpstreamIdentity`); shared secrets live
+in `ConnectionSecretsProtected`, each user's API key in `ServerCredentialEntity` (encrypted).
 `ConnectionCredentials` resolves the headers (caching client-credentials tokens, refreshing user tokens) and the
 gateway's `ConnectionCredentialHandler` adds them to every upstream request; per-user credentials get one
 upstream session per user (`slug|userId`). `RemoteConnector` does RFC 9728 / 8414 discovery, RFC 7591

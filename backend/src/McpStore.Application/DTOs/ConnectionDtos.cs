@@ -23,7 +23,11 @@ public sealed record ConnectionDto
 
     public string? RegistrationEndpoint { get; init; }
 
+    /// <summary>Own client of the service account; <c>null</c> = the store's application (<see cref="AppClientId"/>).</summary>
     public string? ClientId { get; init; }
+
+    /// <summary>Client id of the store's application (AuthProviders), used by default and for On-Behalf-Of.</summary>
+    public string? AppClientId { get; init; }
 
     public string? Scopes { get; init; }
 
@@ -37,9 +41,6 @@ public sealed record ConnectionDto
     public bool ProxyEnabled { get; init; }
 
     public string? ProxyUrl { get; init; }
-
-    /// <summary>OAuth redirect URI to register at the authorization server.</summary>
-    public required string RedirectUri { get; init; }
 
     /// <summary>The caller may change these settings (manager, owner, admin).</summary>
     public bool CanConfigure { get; init; }
@@ -100,8 +101,8 @@ public sealed record ConnectionDiscoveryDto
 
     public IReadOnlyList<string> ScopesSupported { get; init; } = [];
 
-    /// <summary>A client was registered dynamically (RFC 7591) and saved.</summary>
-    public string? RegisteredClientId { get; init; }
+    /// <summary>The mode that fits what the server advertises (Entra ID → On-Behalf-Of).</summary>
+    public ConnectionMode SuggestedMode { get; init; }
 
     public string? Message { get; init; }
 }
@@ -114,14 +115,5 @@ public sealed record UserApiKeyRequest
     public string ApiKey { get; init; } = string.Empty;
 }
 
+/// <summary>URL to send the browser to for an OAuth sign-in (Azure DevOps connection).</summary>
 public sealed record AuthorizeUrlDto(string AuthorizationUrl);
-
-public sealed record OAuthCallbackRequest
-{
-    public string Code { get; init; } = string.Empty;
-
-    public string State { get; init; } = string.Empty;
-}
-
-/// <summary>Where the SPA goes back to after connecting.</summary>
-public sealed record OAuthCallbackResultDto(string ReturnPath);

@@ -30,6 +30,7 @@ public sealed partial class RemoteConnector(IHttpClientFactory httpFactory, Time
         // 1. An unauthenticated initialize tells whether auth is required and (RFC 9728) where the metadata is.
         var requiresAuth = false;
         Uri? metadataUrl = null;
+        var challenge = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             using var probe = new HttpRequestMessage(HttpMethod.Post, serverUrl)
@@ -53,12 +54,11 @@ public sealed partial class RemoteConnector(IHttpClientFactory httpFactory, Time
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
                 requiresAuth = true;
-                foreach (var header in response.Headers.WwwAuthenticate)
+                challenge = ChallengeParameters(response.Headers.TryGetValues("WWW-Authenticate", out var values) ? values : []);
+
+                if (challenge.TryGetValue("resource_metadata", out var rm) && Uri.TryCreate(serverUrl, rm, out var u))
                 {
-                    if (ResourceMetadataParam().Match(header.Parameter ?? string.Empty) is { Success: true } m && Uri.TryCreate(serverUrl, m.Groups[1].Value, out var u))
-                    {
-                        metadataUrl = u;
-                    }
+                    metadataUrl = u;
                 }
             }
         }
@@ -73,6 +73,24 @@ public sealed partial class RemoteConnector(IHttpClientFactory httpFactory, Time
         var resource = resourceDoc?["resource"]?.GetValue<string>();
         var servers = Strings(resourceDoc?["authorization_servers"]);
         var scopes = Strings(resourceDoc?["scopes_supported"]);
+
+        // Servers that skip RFC 9728 often still name their authorization server in the challenge (Entra ID / App
+        // Service authentication: authorization_uri="https://login.microsoftonline.com/<tenant>/oauth2/authorize",
+        // resource_id="<app id>").
+        if (servers.Count == 0 && IssuerFromAuthorizationUri(challenge.GetValueOrDefault("authorization_uri")) is { } issuerFromChallenge)
+        {
+            servers = [issuerFromChallenge];
+        }
+
+        if (scopes.Count == 0 && challenge.GetValueOrDefault("scope") is { Length: > 0 } challengeScope)
+        {
+            scopes = [.. challengeScope.Split(' ', StringSplitOptions.RemoveEmptyEntries)];
+        }
+
+        if (scopes.Count == 0 && (challenge.GetValueOrDefault("resource_id") ?? challenge.GetValueOrDefault("resource")) is { Length: > 0 } resourceId)
+        {
+            scopes = [resourceId.TrimEnd('/') + "/.default"];
+        }
 
         // 3. Authorization server metadata (RFC 8414 / OIDC); legacy servers host it at their own origin.
         var issuers = servers.Count > 0 ? servers.Select(s => new Uri(s)).ToList() : [new Uri(serverUrl.GetLeftPart(UriPartial.Authority))];
@@ -194,6 +212,42 @@ public sealed partial class RemoteConnector(IHttpClientFactory httpFactory, Time
         }
     }
 
+    /// <summary>Parameters of <c>WWW-Authenticate</c> challenges (first value wins), e.g. <c>resource_metadata</c>, <c>authorization_uri</c>.</summary>
+    public static Dictionary<string, string> ChallengeParameters(IEnumerable<string> headers)
+    {
+        ArgumentNullException.ThrowIfNull(headers);
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var header in headers)
+        {
+            foreach (Match m in ChallengeParam().Matches(header))
+            {
+                result.TryAdd(m.Groups[1].Value, m.Groups[2].Value);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary><c>…/{tenant}/oauth2[/v2.0]/authorize</c> → the issuer (Entra ID: <c>…/{tenant}/v2.0</c>).</summary>
+    public static string? IssuerFromAuthorizationUri(string? authorizationUri)
+    {
+        if (!Uri.TryCreate(authorizationUri, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+        {
+            return null;
+        }
+
+        var path = uri.AbsolutePath;
+        var cut = path.IndexOf("/oauth2", StringComparison.OrdinalIgnoreCase);
+        if (cut < 0)
+        {
+            cut = path.LastIndexOf('/');
+        }
+
+        var issuer = uri.GetLeftPart(UriPartial.Authority) + path[..Math.Max(cut, 0)];
+        var entra = uri.IdnHost.StartsWith("login.", StringComparison.OrdinalIgnoreCase) && uri.IdnHost.Contains("microsoftonline", StringComparison.OrdinalIgnoreCase);
+        return entra ? issuer + "/v2.0" : issuer;
+    }
+
     private static IEnumerable<Uri> WellKnown(Uri baseUrl, string name)
     {
         var origin = baseUrl.GetLeftPart(UriPartial.Authority);
@@ -266,8 +320,9 @@ public sealed partial class RemoteConnector(IHttpClientFactory httpFactory, Time
     private static string OAuthError(JsonNode? json) =>
         json?["error_description"]?.ToString() ?? json?["error"]?.ToString() ?? "unexpected response";
 
-    [GeneratedRegex("resource_metadata=\"([^\"]+)\"", RegexOptions.IgnoreCase)]
-    private static partial Regex ResourceMetadataParam();
+    /// <summary><c>name="value"</c> or <c>name=value</c> parameters of a <c>WWW-Authenticate</c> challenge.</summary>
+    [GeneratedRegex("([A-Za-z_][A-Za-z0-9_-]*)\\s*=\\s*\"?([^\",]*)\"?")]
+    private static partial Regex ChallengeParam();
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Token request to {Host} failed with {Status} ({Error})")]
     private static partial void LogTokenFailed(ILogger logger, string host, int status, string? error);

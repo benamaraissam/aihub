@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using McpStore.Api.Tests.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace McpStore.Api.Tests;
 
@@ -129,61 +130,87 @@ public sealed class ConnectionTests(StoreApiFactory factory)
     }
 
     [Fact]
-    public async Task Per_user_oauth_builds_a_pkce_authorization_url_and_rejects_forged_state()
+    public async Task On_behalf_of_exchanges_the_users_sign_in_for_a_token_of_the_server_api()
+    {
+        using var alice = await factory.As("alice");
+        var slug = await CreatePrivateRemoteAsync(alice, "https://mcp.example.com/mcp");
+        (await alice.Put($"/api/servers/{slug}/connection", new { mode = "oauth_on_behalf_of" })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, "the API scope is required");
+        using var saved = await alice.Put($"/api/servers/{slug}/connection", new
+        {
+            mode = "oauth_on_behalf_of",
+            scopes = "api://mcp-app/.default",
+            client_id = "ignored",
+            token_endpoint = "https://ignored.example.com/token",
+            proxy_enabled = true,
+        });
+        saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(HttpJson.Ct));
+        var connection = await saved.Json();
+        connection.GetProperty("client_id").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null, "the store's own application is the middle tier");
+        connection.GetProperty("credential").GetProperty("required").GetBoolean().Should().BeFalse("nothing is stored per user");
+
+        var server = await alice.GetJson($"/api/servers/{slug}");
+        var serverId = Guid.Parse(server.GetProperty("id").GetString()!);
+        var userId = Guid.Parse(await IdOf(alice));
+
+        // Without an organization sign-in (MCP client OAuth grant) there is nothing to exchange.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var credentials = scope.ServiceProvider.GetRequiredService<McpStore.Application.Abstractions.IConnectionCredentials>();
+            var missing = () => credentials.HeadersAsync(serverId, Guid.NewGuid(), HttpJson.Ct);
+            (await missing.Should().ThrowAsync<McpStore.Application.Exceptions.ConflictException>()).WithMessage("*organization sign-in*");
+        }
+
+        using var flow = new OAuthFlow(factory);
+        await flow.SignInAsync("OBO Client", "alice", server.GetProperty("gateway_url").GetString());
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var credentials = scope.ServiceProvider.GetRequiredService<McpStore.Application.Abstractions.IConnectionCredentials>();
+            var headers = await credentials.HeadersAsync(serverId, userId, HttpJson.Ct);
+            var token = new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(headers["Authorization"]["Bearer ".Length..]);
+            token.Audiences.Should().Equal("api://mcp-app");
+            token.Subject.Should().Be("10000000-0000-0000-0000-000000000002");
+            token.GetClaim("scope").Value.Should().Be("api://mcp-app/.default");
+
+            // cached until it expires: the same token again, no new exchange
+            (await credentials.HeadersAsync(serverId, userId, HttpJson.Ct))["Authorization"].Should().Be(headers["Authorization"]);
+        }
+    }
+
+    [Fact]
+    public async Task Service_account_uses_the_stores_application_unless_a_client_is_given()
+    {
+        using var alice = await factory.As("alice");
+        var slug = await CreatePrivateRemoteAsync(alice, "https://mcp.example.com/mcp");
+
+        // The test host only has the development provider, which has no client secret: no default application.
+        using var noApp = await alice.Put($"/api/servers/{slug}/connection", new { mode = "oauth_client_credentials", scopes = "api://mcp-app/.default" });
+        noApp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await noApp.Content.ReadAsStringAsync(HttpJson.Ct)).Should().Contain("ClientSecret");
+        (await alice.GetJson($"/api/servers/{slug}/connection")).GetProperty("app_client_id").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
+
+        (await alice.Put($"/api/servers/{slug}/connection", new { mode = "oauth_client_credentials", client_id = "own-client", token_endpoint = "https://auth.example.com/token" }))
+            .StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, "an own client needs its secret");
+        using var own = await alice.Put($"/api/servers/{slug}/connection", new
+        {
+            mode = "oauth_client_credentials",
+            client_id = "own-client",
+            client_secret = "own-secret",
+            token_endpoint = "https://auth.example.com/token",
+            scopes = "mcp.read",
+        });
+        own.StatusCode.Should().Be(HttpStatusCode.OK, await own.Content.ReadAsStringAsync(HttpJson.Ct));
+        var body = await own.Content.ReadAsStringAsync(HttpJson.Ct);
+        body.Should().NotContain("own-secret");
+        (await own.Json()).GetProperty("has_client_secret").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Per_user_oauth_is_no_longer_a_mode()
     {
         using var alice = await factory.As("alice");
         var slug = await CreatePrivateRemoteAsync(alice, "https://mcp.example.com/mcp");
         (await alice.Put($"/api/servers/{slug}/connection", new { mode = "oauth_user" })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
-        using var saved = await alice.Put($"/api/servers/{slug}/connection", new
-        {
-            mode = "oauth_user",
-            authorization_endpoint = "https://auth.example.com/authorize",
-            token_endpoint = "https://auth.example.com/token",
-            client_id = "store-client",
-            scopes = "mcp.read",
-        });
-        saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(HttpJson.Ct));
-        (await saved.Json()).GetProperty("credential").GetProperty("required").GetBoolean().Should().BeTrue();
-
-        var authorize = await alice.GetJson($"/api/servers/{slug}/connection/authorize?origin=http://127.0.0.1:4200");
-        var authUrl = new Uri(authorize.GetProperty("authorization_url").GetString()!);
-        authUrl.GetLeftPart(UriPartial.Path).Should().Be("https://auth.example.com/authorize");
-        var query = Uri.UnescapeDataString(authUrl.Query);
-        query.Should().Contain("client_id=store-client").And.Contain("code_challenge_method=S256").And.Contain("redirect_uri=http://127.0.0.1:4200/connections/callback")
-            .And.Contain("resource=https://mcp.example.com/mcp").And.Contain("scope=mcp.read");
-
-        (await alice.Get($"/api/servers/{slug}/connection/authorize?origin=https://evil.example.com")).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
-        (await alice.Post("/api/connections/oauth/callback", new { code = "x", state = "forged" })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
-
-        // the state is bound to the user who started the flow
-        using var bob = await factory.As("bob");
-        var state = System.Web.HttpUtility.ParseQueryString(authUrl.Query)["state"];
-        (await bob.Post("/api/connections/oauth/callback", new { code = "x", state })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-    }
-    [Theory]
-    [InlineData("", false, null)]
-    [InlineData("api://mcp-app", false, "api://mcp-app")]
-    [InlineData("", true, "https://mcp.example.com/mcp")]
-    public async Task Per_user_oauth_leaves_the_resource_to_the_scopes_for_entra(string resource, bool otherServer, string? expected)
-    {
-        using var alice = await factory.As("alice");
-        var slug = await CreatePrivateRemoteAsync(alice, "https://mcp.example.com/mcp");
-        var host = otherServer ? "https://auth.example.com" : "https://login.microsoftonline.com/tenant/oauth2/v2.0";
-        using var saved = await alice.Put($"/api/servers/{slug}/connection", new
-        {
-            mode = "oauth_user",
-            authorization_endpoint = $"{host}/authorize",
-            token_endpoint = $"{host}/token",
-            client_id = "store-client",
-            scopes = "api://mcp-app/access_as_user offline_access",
-            resource,
-        });
-        saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(HttpJson.Ct));
-
-        var authorize = await alice.GetJson($"/api/servers/{slug}/connection/authorize?origin=http://127.0.0.1:4200");
-        var query = System.Web.HttpUtility.ParseQueryString(new Uri(authorize.GetProperty("authorization_url").GetString()!).Query);
-        query["resource"].Should().Be(expected);
-        query["scope"].Should().Be("api://mcp-app/access_as_user offline_access");
+        (await alice.Get($"/api/servers/{slug}/connection/authorize?origin=http://127.0.0.1:4200")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -196,14 +223,7 @@ public sealed class ConnectionTests(StoreApiFactory factory)
         (await alice.Put($"/api/servers/{slug}/connection", new { mode = "api_key", per_user = true })).StatusCode.Should().Be(HttpStatusCode.OK);
         (await alice.GetJson($"/api/servers/{slug}")).GetProperty("auth_type").GetString().Should().Be("api_key");
 
-        (await alice.Put($"/api/servers/{slug}/connection", new
-        {
-            mode = "oauth_user",
-            authorization_endpoint = "https://auth.example.com/authorize",
-            token_endpoint = "https://auth.example.com/token",
-            client_id = "store-client",
-            scopes = "mcp.read mcp.write",
-        })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await alice.Put($"/api/servers/{slug}/connection", new { mode = "oauth_on_behalf_of", scopes = "mcp.read mcp.write" })).StatusCode.Should().Be(HttpStatusCode.OK);
         (await alice.GetJson($"/api/servers/{slug}")).GetProperty("auth_type").GetString().Should().Be("oauth2");
         var meta = (await alice.GetJson($"/api/servers/{slug}/server.json")).GetProperty("_meta").GetProperty("io.mcp-store");
         meta.GetProperty("authType").GetString().Should().Be("oauth2");

@@ -25,13 +25,13 @@ public sealed record RemoteConnectionSettings
 
     public string? ClientId { get; init; }
 
-    /// <summary>Space separated scopes.</summary>
+    /// <summary>Space separated scopes (On-Behalf-Of: the server's API scope, e.g. <c>api://&lt;app-id&gt;/.default</c>).</summary>
     public string? Scopes { get; init; }
 
-    /// <summary>RFC 8707 resource indicator (defaults to the server URL for <see cref="ConnectionMode.OAuthUser"/>).</summary>
+    /// <summary>RFC 8707 resource indicator sent with the client credentials grant.</summary>
     public string? Resource { get; init; }
 
     /// <summary>Each user needs their own credential.</summary>
     [JsonIgnore]
-    public bool RequiresUserCredential => Mode == ConnectionMode.OAuthUser || (Mode == ConnectionMode.ApiKey && PerUser);
+    public bool RequiresUserCredential => Mode == ConnectionMode.ApiKey && PerUser;
 }

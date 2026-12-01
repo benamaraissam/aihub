@@ -263,10 +263,9 @@ export class ApiService {
     return this.send('PUT', `/api/servers/${enc(slug)}/connection`, body);
   }
 
-  /** With `register`, also registers an OAuth client (RFC 7591) for this web origin and saves per-user OAuth. */
-  discoverConnection(slug: string, register = false): Observable<ConnectionDiscovery> {
-    const query = register ? `?register=true&origin=${encodeURIComponent(window.location.origin)}` : '';
-    return this.send('POST', `/api/servers/${enc(slug)}/connection/discover${query}`);
+  /** Reads what the server advertises (OAuth metadata, `WWW-Authenticate`) and suggests a mode. */
+  discoverConnection(slug: string): Observable<ConnectionDiscovery> {
+    return this.send('POST', `/api/servers/${enc(slug)}/connection/discover`);
   }
 
   testConnection(slug: string): Observable<ConnectionTest> {
@@ -279,15 +278,6 @@ export class ApiService {
 
   disconnect(slug: string): Observable<Connection> {
     return this.send('DELETE', `/api/servers/${enc(slug)}/connection/credential`);
-  }
-
-  /** URL of the provider's consent page; it comes back to `/connections/callback` on this origin. */
-  connectionAuthorizeUrl(slug: string, returnPath: string): Observable<{ authorization_url: string }> {
-    return this.get(`/api/servers/${enc(slug)}/connection/authorize`, { origin: window.location.origin, return_path: returnPath });
-  }
-
-  completeConnection(code: string, state: string): Observable<{ return_path: string }> {
-    return this.send('POST', '/api/connections/oauth/callback', { code, state });
   }
 
   shares(kind: CatalogKind, id: string): Observable<Share[]> {
