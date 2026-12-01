@@ -217,6 +217,13 @@ Skills bundled with a server (its latest version's `bundled_skills`) are served 
 extension (`skills/list`, `skills/get`, `resources/directory/read`) and `skill://<name>/…` resources next to the
 upstream's own resources, plus a note in the server instructions. One URL gives the agent the tools and the
 instructions to use them; the store's `/mcp` endpoint still serves the whole skill catalogue.
+Headers a remote server needs from each user (a PAT, an organization…) are declared by name on its version
+(`headers`). Behind the gateway, each user sets the values in their own MCP client and the gateway forwards those
+declared headers to the server, in a per-user upstream session; the store never stores them. The upstream
+`Authorization` is sent by the client as `X-Upstream-Authorization` (the store's sign-in uses `Authorization`), and
+values the store provides (admin gateway headers, the connection's key or token) win. The Install tab's
+configurations include them (VS Code prompts for each one as a password input).
+
 Owners and managers change the list in place from the server's **Skills** tab (`PUT /api/servers/{slug}/skills`),
 without publishing a new version. VS Code (1.147+) lists them as `/` commands once `chat.agentHost.mcpSkills.enabled`
 is on.

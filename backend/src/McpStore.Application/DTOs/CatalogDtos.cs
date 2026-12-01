@@ -129,6 +129,12 @@ public sealed record ServerDetailDto : ServerSummaryDto
 
     /// <summary>The caller's permission: <c>viewer</c>, <c>manager</c>, <c>owner</c> or <c>admin</c>.</summary>
     public AccessLevel Access { get; init; }
+
+    /// <summary>
+    /// Headers each user sets in their MCP client for this server behind the gateway (forwarded, never stored); the
+    /// upstream <c>Authorization</c> is sent as <c>X-Upstream-Authorization</c>.
+    /// </summary>
+    public IReadOnlyList<string> ClientHeaders { get; init; } = [];
 }
 
 public sealed record ReviewDto

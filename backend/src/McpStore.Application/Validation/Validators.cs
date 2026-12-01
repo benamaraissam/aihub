@@ -34,7 +34,8 @@ public sealed class ServerVersionRequestValidator : AbstractValidator<ServerVers
             .WithMessage("A stdio package needs a package_identifier");
         RuleFor(v => v.PackageIdentifier).MaximumLength(300);
         RuleForEach(v => v.EnvVars).ChildRules(e => e.RuleFor(x => x.Name).NotEmpty().MaximumLength(200));
-        RuleForEach(v => v.Headers).ChildRules(h => h.RuleFor(x => x.Name).NotEmpty().MaximumLength(200));
+        RuleForEach(v => v.Headers).ChildRules(h => h.RuleFor(x => x.Name).NotEmpty().MaximumLength(200)
+            .Matches("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$").WithMessage("Header names may only contain letters, digits and - _ . (no spaces or colons)"));
         RuleForEach(v => v.Tools).ChildRules(t => t.RuleFor(x => x.Name).NotEmpty().MaximumLength(200));
         RuleForEach(v => v.BundledSkills).Matches(Naming.SkillNameRegex()).WithMessage("Bundled skills must be skill names");
     }

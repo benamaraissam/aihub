@@ -14,6 +14,18 @@ internal sealed class ConnectionCredentialHandler(IServiceScopeFactory scopes, G
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        // Headers from the caller's client first; values the store provides (admin headers, connection) win.
+        if (GatewayClientHeaders.Current is { Count: > 0 } forwarded)
+        {
+            foreach (var (name, value) in forwarded)
+            {
+                if (!request.Headers.Contains(name))
+                {
+                    request.Headers.TryAddWithoutValidation(name, value);
+                }
+            }
+        }
+
         foreach (var (name, value) in await HeadersAsync(cancellationToken))
         {
             request.Headers.Remove(name);

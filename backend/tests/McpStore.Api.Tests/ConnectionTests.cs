@@ -136,6 +136,64 @@ public sealed class ConnectionTests(StoreApiFactory factory)
     }
 
     [Fact]
+    public async Task Gateway_forwards_the_headers_each_users_client_sets_without_storing_them()
+    {
+        var (process, url) = await TestUpstream.StartHttpAsync("client-pat");
+        try
+        {
+            using var alice = await factory.As("alice");
+            using var bob = await factory.As("bob");
+            using var created = await alice.Post("/api/servers", new JsonObject
+            {
+                ["name"] = $"io.github.alice/{Unique("fwd")}",
+                ["title"] = "Client headers",
+                ["summary"] = "A remote server that reads a personal header set in each user's MCP client.",
+                ["visibility"] = "private",
+                ["initial_version"] = new JsonObject
+                {
+                    ["version"] = "1.0.0",
+                    ["transport"] = "streamable-http",
+                    ["registry_type"] = "remote",
+                    ["remote_url"] = url,
+                    ["headers"] = new JsonArray(new JsonObject { ["name"] = "X-API-Key", ["secret"] = true }),
+                },
+            });
+            created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(HttpJson.Ct));
+            var slug = (await created.Json()).GetProperty("slug").GetString()!;
+            (await alice.Put($"/api/servers/{slug}/connection", new { mode = "none", proxy_enabled = true })).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await alice.Post($"/api/servers/{slug}/shares", new { user_id = await IdOf(bob), role = "viewer" })).StatusCode.Should().Be(HttpStatusCode.OK);
+
+            var detail = await alice.GetJson($"/api/servers/{slug}");
+            detail.GetProperty("client_headers").EnumerateArray().Select(h => h.GetString()).Should().Equal("X-API-Key");
+            var configs = await alice.GetJson($"/api/servers/{slug}/configs");
+            configs.GetProperty("vscode").GetProperty("servers").GetProperty(slug).GetProperty("headers").GetProperty("X-API-Key").GetString().Should().StartWith("${input:");
+            configs.GetProperty("vscode").GetProperty("inputs")[0].GetProperty("password").GetBoolean().Should().BeTrue();
+            configs.GetProperty("cli").GetString().Should().Contain("--header \"X-API-Key: <X-API-Key>\"");
+
+            var path = $"/gateway/{slug}/mcp";
+            var key = new Dictionary<string, string> { ["X-API-Key"] = "client-pat" };
+            var tools = await McpRpc.ResultAsync(await McpRpc.Post2026Async(alice, path, "tools/list", null, 1, key));
+            tools.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).Should().Equal("remote_echo");
+
+            // bob's client sends nothing: alice's session (and header) is never reused for him
+            using var without = await McpRpc.Post2026Async(bob, path, "tools/list", null, 2);
+            (await without.Content.ReadAsStringAsync(HttpJson.Ct)).Should().NotContain("remote_echo");
+
+            var bobTools = await McpRpc.ResultAsync(await McpRpc.Post2026Async(bob, path, "tools/list", null, 3, key));
+            bobTools.GetProperty("tools").EnumerateArray().Should().ContainSingle();
+
+            // the store keeps no value: the connection still has no key
+            (await alice.GetJson($"/api/servers/{slug}/connection")).GetProperty("has_api_key").GetBoolean().Should().BeFalse();
+        }
+        finally
+        {
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync(HttpJson.Ct);
+            process.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task Bundled_skills_are_edited_in_place_by_the_servers_managers()
     {
         using var alice = await factory.As("alice");

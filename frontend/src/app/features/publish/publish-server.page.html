@@ -119,7 +119,7 @@
           <div>
             <label class="field-label" for="ps-headers">Headers the endpoint requires <span class="font-normal text-ink-tertiary">(optional)</span></label>
             <input id="ps-headers" class="input-field font-mono" placeholder="X-API-Key, Authorization" [ngModel]="form().header_names" (ngModelChange)="set('header_names', $event)" />
-            <p class="field-hint">Names only, comma separated. You enter the key and choose how users authenticate (API key, OAuth…) in the server's Authentication tab after publishing.</p>
+            <p class="field-hint">Names only, comma separated (e.g. a PAT and an organization). Behind the gateway, each user sets them in their MCP client and the gateway forwards them; or you set a shared key in the Authentication tab after publishing.</p>
           </div>
         } @else {
           <div>

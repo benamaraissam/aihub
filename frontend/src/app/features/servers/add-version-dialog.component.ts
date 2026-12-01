@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { ApiService } from '../../core/api/api.service';
-import { ServerDetail, ServerVersion } from '../../core/api/models';
+import { HeaderDefinition, ServerDetail, ServerVersion } from '../../core/api/models';
 import { ErrorAlertComponent } from '../../shared/components/error-alert.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { SkillPickerComponent } from '../../shared/components/skill-picker.component';
@@ -29,6 +29,14 @@ export interface AddVersionData {
           <label class="field-label" for="nv-identifier">{{ isRemote ? 'Remote URL' : 'Package identifier' }}</label>
           <input id="nv-identifier" name="identifier" class="input-field font-mono" [ngModel]="identifier()" (ngModelChange)="identifier.set($event)" />
         </div>
+        @if (isRemote) {
+          <div>
+            <label class="field-label" for="nv-headers">Headers the endpoint requires</label>
+            <input id="nv-headers" name="headers" class="input-field font-mono" placeholder="X-PAT, X-Organization" data-testid="nv-headers"
+              [ngModel]="headerNames()" (ngModelChange)="headerNames.set($event)" />
+            <p class="field-hint">Names only, comma separated. Behind the gateway, each user sets them in their MCP client and the gateway forwards them.</p>
+          </div>
+        }
         <div>
           <label class="field-label" for="nv-skills">Bundled skills</label>
           <app-skill-picker inputId="nv-skills" data-testid="nv-skills" [(names)]="skills" />
@@ -59,6 +67,7 @@ export class AddVersionDialogComponent {
   protected readonly version = signal('');
   protected readonly changelog = signal('');
   protected readonly identifier = signal(this.base?.package_identifier ?? this.base?.remote_url ?? '');
+  protected readonly headerNames = signal((this.base?.headers ?? []).map((h) => h.name).join(', '));
   protected readonly skills = signal<string[]>([...(this.base?.bundled_skills ?? [])]);
   protected readonly saving = signal(false);
   protected readonly error = signal<unknown>(null);
@@ -83,7 +92,7 @@ export class AddVersionDialogComponent {
         runtime_hint: base.runtime_hint,
         run_args: base.run_args,
         env_vars: base.env_vars,
-        headers: base.headers,
+        headers: this.isRemote ? headersFrom(this.headerNames(), base.headers) : base.headers,
         tools: base.tools,
         resources: base.resources,
         prompts: base.prompts,
@@ -99,3 +108,8 @@ export class AddVersionDialogComponent {
   }
 }
 
+/** "X-PAT, X-Organization" → header definitions, keeping what the previous version said about names it already had. */
+export function headersFrom(text: string, previous: HeaderDefinition[]): HeaderDefinition[] {
+  const names = [...new Set(text.split(/[\s,;]+/).map((n) => n.trim()).filter((n) => n.length > 0))];
+  return names.map((name) => previous.find((h) => h.name.toLowerCase() === name.toLowerCase()) ?? { name, value: `<${name}>`, description: null, secret: true });
+}

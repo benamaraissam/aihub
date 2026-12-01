@@ -28,7 +28,8 @@ internal sealed class ServerService(
     IValidator<ServerUpdateRequest> updateValidator,
     IValidator<ServerVersionRequest> versionValidator,
     IValidator<ReviewRequest> reviewValidator,
-    IValidator<BundledSkillsRequest> skillsValidator) : IServerService
+    IValidator<BundledSkillsRequest> skillsValidator,
+    ISecretProtector secrets) : IServerService
 {
     private StoreOptions Store => storeOptions.Value;
 
@@ -270,7 +271,8 @@ internal sealed class ServerService(
     public async Task<JsonObject> ConfigsAsync(string idOrSlug, string? version, CancellationToken cancellationToken = default)
     {
         var server = await FindVisibleAsync(idOrSlug, cancellationToken);
-        return RegistryExport.ClientConfigs(server, PickVersion(server, version), Store);
+        var picked = PickVersion(server, version);
+        return RegistryExport.ClientConfigs(server, picked, Store, ClientHeadersOf(server, picked));
     }
 
     public async Task<IReadOnlyList<SkillSummaryDto>> SetBundledSkillsAsync(string idOrSlug, BundledSkillsRequest request, CancellationToken cancellationToken = default)
@@ -383,8 +385,11 @@ internal sealed class ServerService(
     {
         var installed = currentUser.UserId is { } uid && await db.Installs.AnyAsync(
             i => i.UserId == uid && i.TargetType == InstallTarget.Server && i.TargetId == server.Id, ct);
-        return server.ToDetailDto(Store, installed, access);
+        return server.ToDetailDto(Store, installed, access) with { ClientHeaders = ClientHeadersOf(server, server.LatestVersion) };
     }
+
+    private IReadOnlyList<string> ClientHeadersOf(ServerEntity server, ServerVersionEntity? version) =>
+        ClientHeaders.For(server, version, secrets.Unprotect(server.GatewaySecretsProtected).Keys);
 
     private static ServerVersionEntity PickVersion(ServerEntity server, string? version) =>
         (string.IsNullOrEmpty(version) ? server.LatestVersion : server.Versions.FirstOrDefault(v => v.Version == version))

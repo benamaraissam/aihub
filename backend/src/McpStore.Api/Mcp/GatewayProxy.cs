@@ -1,6 +1,7 @@
 using McpStore.Application.Abstractions;
 using McpStore.Application.Access;
 using McpStore.Application.Exceptions;
+using McpStore.Application.Registry;
 using McpStore.Domain.Enums;
 using McpStore.Infrastructure.Gateway;
 using Microsoft.EntityFrameworkCore;
@@ -44,11 +45,31 @@ internal static class GatewayProxy
             ?? throw new NotFoundException("Unknown server");
         var access = await db.AccessAsync(await db.ViewerAsync(user, context.RequestAborted), server, context.RequestAborted);
         access.Ensure(AccessLevel.Viewer, "Unknown server");
-        var perUser = server.Connection?.PerUserSession == true;
+        // Headers the server expects from each user's client are forwarded, never stored; a session then belongs to one user.
+        var secrets = context.RequestServices.GetRequiredService<ISecretProtector>();
+        var forwarded = ClientHeaders.For(server, server.LatestVersion, secrets.Unprotect(server.GatewaySecretsProtected).Keys);
+        GatewayClientHeaders.Current = forwarded.Count == 0 ? null : CollectClientHeaders(context.Request.Headers, forwarded);
+        var perUser = server.Connection?.PerUserSession == true || forwarded.Count > 0;
         var manager = context.RequestServices.GetRequiredService<GatewayManager>();
         context.Items[UpstreamItem] = await manager.GetAsync(server.Slug, perUser ? user.UserId : null, context.RequestAborted);
         context.Items[SkillsItem] = (IReadOnlyList<string>)(server.LatestVersion?.BundledSkills ?? []);
         await next();
+    }
+
+    /// <summary>The declared headers present on the client's request (upstream <c>Authorization</c> from <c>X-Upstream-Authorization</c>).</summary>
+    internal static IReadOnlyDictionary<string, string> CollectClientHeaders(IHeaderDictionary request, IReadOnlyList<string> names)
+    {
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in names)
+        {
+            var value = request[ClientHeaders.ClientName(name)].ToString();
+            if (value.Length > 0 && !value.Contains('\r', StringComparison.Ordinal) && !value.Contains('\n', StringComparison.Ordinal))
+            {
+                values[name] = value;
+            }
+        }
+
+        return values;
     }
 
     public static void Configure(McpServerOptions options, GatewayUpstream upstream, GatewayManager manager, IReadOnlyList<string>? skills = null)

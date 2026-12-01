@@ -30,6 +30,26 @@
         </div>
       </section>
 
+      @if (data.client_headers?.length) {
+        <section class="rounded-xl border border-line-light p-4 text-sm" aria-label="Headers from your client" data-testid="client-headers">
+          <h3 class="section-title mb-2">Headers from your client</h3>
+          <p class="mb-3 text-ink-secondary">
+            This server needs these headers with your own values. Set them in your client (the configurations below include them); the gateway
+            forwards them to the server. The store never stores them.
+          </p>
+          <ul class="flex flex-wrap gap-2">
+            @for (h of data.client_headers; track h.name) {
+              <li class="badge badge-secondary font-mono">
+                {{ h.client_name }}
+                @if (h.client_name !== h.name) {
+                  <span class="text-ink-tertiary">→ {{ h.name }}</span>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
       <section aria-label="Client configuration">
         <h3 class="section-title mb-3">Client configuration</h3>
         <app-config-tabs [data]="data" idPrefix="remote" />

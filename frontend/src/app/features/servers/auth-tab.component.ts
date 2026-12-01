@@ -58,6 +58,20 @@ const STORE_SCOPES = ['mcp', 'offline_access'];
         <section class="space-y-3 border-t border-line-light pt-5" aria-label="Server sign-in" data-testid="server-sign-in">
           <h3 class="section-title">2 · The store signs in to the server</h3>
           @if (remote()) {
+            @if (s.client_headers?.length) {
+              <div class="rounded-lg border border-line-light p-3" data-testid="auth-client-headers">
+                <p class="text-ink">
+                  <b>Headers from each user's client:</b>
+                  @for (h of s.client_headers; track h; let last = $last) {
+                    <code class="code-inline">{{ h === 'Authorization' ? 'X-Upstream-Authorization → Authorization' : h }}</code>{{ last ? '' : ', ' }}
+                  }
+                </p>
+                <p class="mt-1 text-xs text-ink-tertiary">
+                  Users set their own values in their MCP client (see the Install tab); the gateway forwards them to the server and keeps one session per
+                  user. The store never stores them. Change the list with <b>Publish new version</b>.
+                </p>
+              </div>
+            }
             @if (signedIn()) {
               <app-connection-tab [slug]="s.slug" (saved)="connectionSaved.emit()" />
             } @else {

@@ -188,7 +188,11 @@ public static class RegistryExport
     }
 
     /// <summary>Ready-to-paste configs; <c>mode</c> is <c>remote</c>, <c>gateway</c> or <c>local</c>.</summary>
-    public static JsonObject ClientConfigs(ServerEntity server, ServerVersionEntity version, StoreOptions store)
+    /// <param name="server">The server.</param>
+    /// <param name="version">The version to configure.</param>
+    /// <param name="store">Store options (gateway URL).</param>
+    /// <param name="clientHeaders">Behind the gateway: headers each user sets in their client (see <see cref="ClientHeaders"/>).</param>
+    public static JsonObject ClientConfigs(ServerEntity server, ServerVersionEntity version, StoreOptions store, IReadOnlyList<string>? clientHeaders = null)
     {
         ArgumentNullException.ThrowIfNull(server);
         ArgumentNullException.ThrowIfNull(version);
@@ -197,6 +201,7 @@ public static class RegistryExport
         var endpoint = RemoteEndpointFor(server, version, store);
         if (endpoint is not null)
         {
+            IReadOnlyList<string> forwarded = server.GatewayEnabled ? clientHeaders ?? [] : [];
             JsonObject Base()
             {
                 var b = new JsonObject { ["type"] = endpoint.Transport, ["url"] = endpoint.Url };
@@ -204,17 +209,36 @@ public static class RegistryExport
                 {
                     b["headers"] = new JsonObject(version.Headers.Select(h => new KeyValuePair<string, JsonNode?>(h.Name, h.Value ?? "<value>")));
                 }
+                else if (forwarded.Count > 0)
+                {
+                    b["headers"] = new JsonObject(forwarded.Select(n => new KeyValuePair<string, JsonNode?>(ClientHeaders.ClientName(n), $"<{n}>")));
+                }
 
                 return b;
             }
 
             result["mode"] = server.GatewayEnabled ? "gateway" : "remote";
             result["url"] = endpoint.Url;
-            result["claude_desktop"] = Wrap("mcpServers", key, new JsonObject { ["command"] = "npx", ["args"] = new JsonArray("-y", "mcp-remote", endpoint.Url) });
+            result["client_headers"] = new JsonArray(forwarded.Select(n => (JsonNode)new JsonObject { ["name"] = n, ["client_name"] = ClientHeaders.ClientName(n) }).ToArray());
+            var remoteArgs = new JsonArray("-y", "mcp-remote", endpoint.Url);
+            foreach (var n in forwarded)
+            {
+                remoteArgs.Add("--header");
+                remoteArgs.Add($"{ClientHeaders.ClientName(n)}:<{n}>");
+            }
+
+            result["claude_desktop"] = Wrap("mcpServers", key, new JsonObject { ["command"] = "npx", ["args"] = remoteArgs });
             result["claude_code_plugin"] = Wrap("mcpServers", key, Base());
-            result["cursor"] = Wrap("mcpServers", key, new JsonObject { ["url"] = endpoint.Url });
-            result["vscode"] = Wrap("servers", key, Base());
-            result["cli"] = $"claude mcp add --transport {endpoint.Transport} {key} {endpoint.Url}";
+            var cursor = new JsonObject { ["url"] = endpoint.Url };
+            if (forwarded.Count > 0)
+            {
+                cursor["headers"] = Base()["headers"]!.DeepClone();
+            }
+
+            result["cursor"] = Wrap("mcpServers", key, cursor);
+            result["vscode"] = VsCodeWithInputs(Wrap("servers", key, Base()), key, forwarded);
+            result["cli"] = $"claude mcp add --transport {endpoint.Transport} {key} {endpoint.Url}"
+                + string.Concat(forwarded.Select(n => $" --header \"{ClientHeaders.ClientName(n)}: <{n}>\""));
         }
 
         var launch = StdioLaunchFor(version);
@@ -268,6 +292,26 @@ public static class RegistryExport
 
     private static JsonObject Wrap(string container, string key, JsonObject value) =>
         new() { [container] = new JsonObject { [key] = value } };
+
+    /// <summary>VS Code prompts for each client header once (<c>inputs</c>, hidden like a password) instead of a literal in mcp.json.</summary>
+    private static JsonObject VsCodeWithInputs(JsonObject config, string key, IReadOnlyList<string> forwarded)
+    {
+        if (forwarded.Count == 0 || config["servers"]?[key]?["headers"] is not JsonObject headers)
+        {
+            return config;
+        }
+
+        var inputs = new JsonArray();
+        foreach (var name in forwarded)
+        {
+            var id = $"{key}-{name}".ToLowerInvariant();
+            headers[ClientHeaders.ClientName(name)] = $"${{input:{id}}}";
+            inputs.Add(new JsonObject { ["type"] = "promptString", ["id"] = id, ["description"] = $"{name} for {key}", ["password"] = true });
+        }
+
+        config["inputs"] = inputs;
+        return config;
+    }
 }
 
 internal static class Json

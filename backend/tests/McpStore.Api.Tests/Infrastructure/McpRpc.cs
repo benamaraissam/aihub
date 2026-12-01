@@ -38,7 +38,7 @@ public static class McpRpc
     }
 
     /// <summary>One 2026-07-28 request: envelope in <c>params._meta</c> plus the routing headers.</summary>
-    public static Task<HttpResponseMessage> Post2026Async(HttpClient client, string path, string method, JsonObject? @params = null, int id = 1)
+    public static Task<HttpResponseMessage> Post2026Async(HttpClient client, string path, string method, JsonObject? @params = null, int id = 1, IDictionary<string, string>? extraHeaders = null)
     {
         var p = @params?.DeepClone().AsObject() ?? new JsonObject();
         p["_meta"] = new JsonObject
@@ -57,6 +57,11 @@ public static class McpRpc
         if (nameKey is not null && p[nameKey] is { } value)
         {
             headers["mcp-name"] = value.GetValue<string>();
+        }
+
+        foreach (var (k, v) in extraHeaders ?? new Dictionary<string, string>())
+        {
+            headers[k] = v;
         }
 
         return PostAsync(client, path, Request(method, p, id), V2026, headers);

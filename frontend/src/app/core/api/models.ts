@@ -198,6 +198,8 @@ export interface ServerSummary {
 
 export interface ServerDetail extends ServerSummary {
   readme: string;
+  /** Behind the gateway: headers each user sets in their MCP client, forwarded to the server. */
+  client_headers?: string[];
   homepage: string | null;
   repository_url: string | null;
   license: string | null;
@@ -269,9 +271,18 @@ export interface ClientConfigSet {
   cli: string;
 }
 
+/** A header each user sets in their MCP client; the gateway forwards it to the server (never stored). */
+export interface ClientHeader {
+  /** Header the server expects. */
+  name: string;
+  /** Header the client sends (`X-Upstream-Authorization` for `Authorization`). */
+  client_name: string;
+}
+
 export interface ClientConfigs extends ClientConfigSet {
   mode: 'remote' | 'gateway' | 'local';
   url?: string;
+  client_headers?: ClientHeader[];
   claude_code_plugin?: JsonObject;
   local_stdio?: ClientConfigSet;
 }
