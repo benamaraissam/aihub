@@ -143,6 +143,11 @@ export class ApiService {
     return this.send('PATCH', `/api/servers/${enc(slug)}`, body);
   }
 
+  /** Deletes the server (owner or admin). */
+  deleteServer(slug: string): Observable<void> {
+    return this.send('DELETE', `/api/servers/${enc(slug)}`);
+  }
+
   serverJsonUrl(slug: string): string {
     return this.config.url(`/api/servers/${enc(slug)}/server.json`);
   }
@@ -189,6 +194,11 @@ export class ApiService {
 
   updateSkill(name: string, body: SkillUpdateInput): Observable<SkillDetail> {
     return this.send('PATCH', `/api/skills/${enc(name)}`, body);
+  }
+
+  /** Deletes the skill and all its versions (owner or admin). */
+  deleteSkill(name: string): Observable<void> {
+    return this.send('DELETE', `/api/skills/${enc(name)}`);
   }
 
   // ─── Sharing & teams ─────────────────────────────────────────────────────────

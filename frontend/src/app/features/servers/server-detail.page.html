@@ -132,6 +132,14 @@
                 <ng-template matTabContent><app-bundled-skills [slug]="s.slug" [gatewayUrl]="s.gateway_url" [names]="v?.bundled_skills ?? []" [canEdit]="canManage()" (saved)="skillsSaved($event)" /></ng-template>
               </mat-tab>
             }
+            @case ('settings') {
+              <mat-tab>
+                <ng-template mat-tab-label><app-icon name="sliders-horizontal" [size]="14" /> Settings</ng-template>
+                <ng-template matTabContent>
+                  <app-server-settings [server]="s" (saved)="settingsSaved($event)" (go)="openFromSettings($event)" />
+                </ng-template>
+              </mat-tab>
+            }
             @case ('sharing') {
               <mat-tab>
                 <ng-template mat-tab-label><app-icon name="users" [size]="14" /> Sharing</ng-template>
@@ -205,11 +213,27 @@
         </div>
       </div>
       @if (canManage()) {
-        <div class="rounded-lg border border-dashed border-line p-4 text-sm">
+        <div class="rounded-lg border border-dashed border-line p-4 text-sm" data-testid="manage-server">
           <p class="mb-3 font-medium text-ink">You manage this server</p>
-          <button type="button" class="btn btn-outline btn-sm w-full" (click)="openAddVersion()" [disabled]="!v">
-            <app-icon name="plus" [size]="14" /> Publish new version
-          </button>
+          <div class="flex flex-col gap-2">
+            <button type="button" class="btn btn-outline btn-sm w-full justify-start" (click)="selectTab('settings')">
+              <app-icon name="sliders-horizontal" [size]="14" /> Edit details
+            </button>
+            <button type="button" class="btn btn-outline btn-sm w-full justify-start" (click)="openAddVersion()" [disabled]="!v">
+              <app-icon name="plus" [size]="14" /> Publish new version
+            </button>
+            <button type="button" class="btn btn-outline btn-sm w-full justify-start" (click)="selectTab('skills')" [disabled]="!v">
+              <app-icon name="sparkles" [size]="14" /> Edit bundled skills
+            </button>
+            <button type="button" class="btn btn-outline btn-sm w-full justify-start" (click)="selectTab('auth')">
+              <app-icon name="shield-check" [size]="14" /> Authentication
+            </button>
+            @if (s.access === 'owner' || s.access === 'admin') {
+              <button type="button" class="btn btn-ghost btn-sm w-full justify-start text-error-600 dark:text-error-400" (click)="selectTab('settings')">
+                <app-icon name="trash-2" [size]="14" /> Delete server…
+              </button>
+            }
+          </div>
         </div>
       }
     </aside>

@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api/api.service';
 import { JsonObject, canManage } from '../../core/api/models';
 import { SharingPanelComponent } from '../../shared/components/sharing-panel.component';
+import { SkillSettingsComponent } from './skill-settings.component';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppConfigService } from '../../core/config/app-config.service';
 import { storeSnippets } from '../../core/utils/mcp-snippets';
@@ -48,6 +49,7 @@ function display(value: unknown): string {
     CompactNumberPipe,
     ShortDatePipe,
     TimeAgoPipe,
+    SkillSettingsComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './skill-detail.page.html',
@@ -69,6 +71,10 @@ export class SkillDetailPage {
     params: () => ({ name: this.name(), signedIn: this.auth.isAuthenticated() }),
     stream: ({ params }) => this.api.skill(params.name),
   });
+
+  /** Tabs: SKILL.md, Files, Use, Versions, then Sharing and Settings for managers. */
+  protected readonly selectedTab = signal(0);
+  protected readonly settingsTab = 5;
 
   protected readonly canManage = computed(() => canManage(this.skill.hasValue() ? this.skill.value().access : undefined));
 

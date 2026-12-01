@@ -59,7 +59,7 @@
     <div class="page-split page-split-side-right">
       <div class="flex min-h-0 min-w-0 flex-col">
 
-      <mat-tab-group class="tabs-fill" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
+      <mat-tab-group class="tabs-fill" [selectedIndex]="selectedTab()" (selectedIndexChange)="selectedTab.set($event)" animationDuration="0ms" mat-stretch-tabs="false" mat-align-tabs="start">
         <mat-tab>
           <ng-template mat-tab-label><app-icon name="file-text" [size]="16" /> SKILL.md</ng-template>
           <ng-template matTabContent>
@@ -176,11 +176,36 @@
               <app-sharing-panel kind="skills" [target]="s.name" [visibility]="s.visibility" (changed)="skill.reload()" />
             </ng-template>
           </mat-tab>
+          <mat-tab>
+            <ng-template mat-tab-label><app-icon name="sliders-horizontal" [size]="14" /> Settings</ng-template>
+            <ng-template matTabContent>
+              <app-skill-settings [skill]="s" (saved)="skill.set($event)" />
+            </ng-template>
+          </mat-tab>
         }
       </mat-tab-group>
       </div>
 
     <aside class="pane-side space-y-5" aria-label="Skill details">
+      @if (canManage()) {
+        <div class="rounded-lg border border-dashed border-line p-4 text-sm" data-testid="manage-skill">
+          <p class="mb-3 font-medium text-ink">You manage this skill</p>
+          <div class="flex flex-col gap-2">
+            <button type="button" class="btn btn-outline btn-sm w-full justify-start" (click)="selectedTab.set(settingsTab)">
+              <app-icon name="sliders-horizontal" [size]="14" /> Edit details
+            </button>
+            <a routerLink="/publish/skill" class="btn btn-outline btn-sm w-full justify-start"><app-icon name="upload" [size]="14" /> Publish new version</a>
+            <button type="button" class="btn btn-outline btn-sm w-full justify-start" (click)="selectedTab.set(settingsTab - 1)">
+              <app-icon name="users" [size]="14" /> Sharing
+            </button>
+            @if (s.access === 'owner' || s.access === 'admin') {
+              <button type="button" class="btn btn-ghost btn-sm w-full justify-start text-error-600 dark:text-error-400" (click)="selectedTab.set(settingsTab)">
+                <app-icon name="trash-2" [size]="14" /> Delete skill…
+              </button>
+            }
+          </div>
+        </div>
+      }
       <div>
         <dl class="space-y-2.5 text-[13px]">
           <div class="flex items-center justify-between gap-3">

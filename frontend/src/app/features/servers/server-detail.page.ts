@@ -4,7 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api/api.service';
-import { canManage, ServerTools } from '../../core/api/models';
+import { canManage, ServerDetail, ServerTools } from '../../core/api/models';
 import { SharingPanelComponent } from '../../shared/components/sharing-panel.component';
 import { AuthService } from '../../core/auth/auth.service';
 import { NotifyService } from '../../core/services/notify.service';
@@ -22,9 +22,10 @@ import { AuthTabComponent } from './auth-tab.component';
 import { BundledSkillsComponent } from './bundled-skills.component';
 import { InstallTabComponent } from './install-tab.component';
 import { ReviewsTabComponent } from './reviews-tab.component';
+import { ServerSettingsComponent } from './server-settings.component';
 import { ToolsTabComponent } from './tools-tab.component';
 
-const TABS = ['overview', 'install', 'tools', 'auth', 'versions', 'reviews', 'skills', 'sharing'] as const;
+const TABS = ['overview', 'install', 'tools', 'auth', 'versions', 'reviews', 'skills', 'sharing', 'settings'] as const;
 /** Old deep links: the connection settings now live in the Authentication tab. */
 const TAB_ALIASES: Record<string, TabKey> = { connection: 'auth' };
 type TabKey = (typeof TABS)[number];
@@ -52,6 +53,7 @@ type TabKey = (typeof TABS)[number];
     CompactNumberPipe,
     ShortDatePipe,
     TimeAgoPipe,
+    ServerSettingsComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './server-detail.page.html',
@@ -81,7 +83,8 @@ export class ServerDetailPage {
     return TABS.filter(
       (t) =>
         (t !== 'skills' || !!s?.latest_version?.bundled_skills.length || (!!s?.latest_version && canManage(s.access))) &&
-        (t !== 'sharing' || canManage(s?.access)),
+        (t !== 'sharing' || canManage(s?.access)) &&
+        (t !== 'settings' || canManage(s?.access)),
     );
     // Same keys, same list: reloading the server (e.g. after saving its connection) must not reset the selected tab.
   }, { equal: (a, b) => a.join() === b.join() });
@@ -133,6 +136,16 @@ export class ServerDetailPage {
 
   protected setIcon(iconUrl: string | null): void {
     this.server.update((current) => (current ? { ...current, icon_url: iconUrl } : current));
+  }
+
+  /** Details saved in Settings: keep the selected tab, show the new values. */
+  protected settingsSaved(server: ServerDetail): void {
+    this.server.set(server);
+  }
+
+  protected openFromSettings(target: 'version' | 'skills' | 'auth' | 'sharing'): void {
+    if (target === 'version') this.openAddVersion();
+    else this.selectTab(target);
   }
 
   protected selectTab(key: TabKey): void {

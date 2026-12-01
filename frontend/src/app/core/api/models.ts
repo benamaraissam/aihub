@@ -213,6 +213,10 @@ export interface ServerUpdateInput {
   title?: string;
   summary?: string;
   readme?: string;
+  /** Empty string clears it. */
+  homepage?: string;
+  repository_url?: string;
+  license?: string;
   tags?: string[];
   category_slug?: string | null;
   visibility?: Visibility;
