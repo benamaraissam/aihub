@@ -301,3 +301,6 @@ public sealed record IconDto(string? IconUrl);
 /// <param name="Tools">The tools the server exposes now.</param>
 /// <param name="Source"><c>remote</c> (the remote URL, with the store's connection credentials) or <c>gateway</c> (the hosted process).</param>
 public sealed record ServerToolsDto(string Version, IReadOnlyList<ToolDefinition> Tools, string Source);
+
+/// <summary>Store name and naming defaults (<c>Store:Organization</c>).</summary>
+public sealed record StoreInfoDto(string AppName, string Organization, string ServerNamespace);

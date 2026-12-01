@@ -85,6 +85,7 @@ Every setting can be given in `appsettings.json` or as an environment variable (
 | `Store__IconBaseUrl` | `Store__PublicUrl` | Base URL of icon links. VS Code only loads `https` images: in local dev the API also listens on `https://127.0.0.1:5443` (trusted dev cert) and icons use it |
 | `Store__AppName` | `MCP Store` | Display name (marketplace owner, MCP server info) |
 | `Store__MarketplaceName` | `mcp-store` | Marketplace `name` in `marketplace.json` |
+| `Store__Organization` | marketplace name | Organization in suggested server names: `io.<organization>.mcp/<slug>` |
 | `Store__RequireModeration` | `true` | New publications wait for admin approval |
 | `Store__DataDirectory` | `./data` | Marketplace git repository, dev IdP key (and the SQLite database when used) |
 | `Store__MaxSkillFileBytes` / `Store__MaxSkillTotalBytes` | `524288` / `20971520` | Skill upload limits |

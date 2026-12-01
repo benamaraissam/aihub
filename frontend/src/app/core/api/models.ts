@@ -393,6 +393,14 @@ export interface SkillValidation {
   total_bytes: number;
 }
 
+/** Store name and naming defaults (`Store:Organization`). */
+export interface StoreInfo {
+  app_name: string;
+  organization: string;
+  /** Namespace of suggested MCP server names, e.g. `io.contoso.mcp`. */
+  server_namespace: string;
+}
+
 export interface MarketplaceInfo {
   name: string;
   git_http_url: string;

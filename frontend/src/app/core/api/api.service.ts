@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
 import { AppConfigService } from '../config/app-config.service';
 import { toApiError } from './api-error';
-import { ApiToken, ApiTokenCreated, AuthConfig, Category, ClientConfigs, GatewayConfig, GatewayUpdate, InstallResult, MarketplaceInfo, Me, ModerationInput, ModerationQueue, MyInstalls, Page, PublicationStatus, Review, ReviewInput, ServerCreateInput, ServerDetail, ServerListParams, ServerSummary, ServerVersion, ServerVersionInput, SessionToken, CatalogKind, ServerUpdateInput, Share, ShareInput, SkillUpdateInput, Team, TeamDetail, TeamInput, SkillDetail, SkillFileContent, SkillListParams, SkillPublishInput, SkillSummary, SkillUploadInput, SkillValidation, Stats, TagCount, User, Connection, ConnectionDiscovery, ConnectionInput, ConnectionTest, ServerTools, DevOpsImportInput, DevOpsProject, DevOpsRepository, DevOpsSkillCandidate, DevOpsStatus, IconResult, SkillSyncResult, OAuthClient, OAuthClientCreated, OAuthClientCreateInput, OAuthClientStatus } from './models';
+import { ApiToken, ApiTokenCreated, AuthConfig, Category, ClientConfigs, GatewayConfig, GatewayUpdate, InstallResult, MarketplaceInfo, Me, StoreInfo, ModerationInput, ModerationQueue, MyInstalls, Page, PublicationStatus, Review, ReviewInput, ServerCreateInput, ServerDetail, ServerListParams, ServerSummary, ServerVersion, ServerVersionInput, SessionToken, CatalogKind, ServerUpdateInput, Share, ShareInput, SkillUpdateInput, Team, TeamDetail, TeamInput, SkillDetail, SkillFileContent, SkillListParams, SkillPublishInput, SkillSummary, SkillUploadInput, SkillValidation, Stats, TagCount, User, Connection, ConnectionDiscovery, ConnectionInput, ConnectionTest, ServerTools, DevOpsImportInput, DevOpsProject, DevOpsRepository, DevOpsSkillCandidate, DevOpsStatus, IconResult, SkillSyncResult, OAuthClient, OAuthClientCreated, OAuthClientCreateInput, OAuthClientStatus } from './models';
 
 type QueryValue = string | number | boolean | null | undefined;
 
@@ -72,6 +72,11 @@ export class ApiService {
   }
 
   // ─── Catalog ───────────────────────────────────────────────────────────────
+  /** Store name and the namespace of suggested server names (`io.<organization>.mcp`). */
+  storeInfo(): Observable<StoreInfo> {
+    return this.get('/api/store');
+  }
+
   categories(): Observable<Category[]> {
     return this.get('/api/categories');
   }

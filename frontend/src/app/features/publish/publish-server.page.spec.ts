@@ -9,10 +9,10 @@ import { AppConfigService } from '../../core/config/app-config.service';
 import { PublishServerPage, suggestServerName } from './publish-server.page';
 
 describe('suggestServerName', () => {
-  it('builds io.github.<user>/<title> from the user and the title', () => {
-    expect(suggestServerName('Ada.Admin', 'Weather Now!')).toBe('io.github.ada-admin/weather-now');
-    expect(suggestServerName(null, 'Time')).toBe('io.github.me/time');
-    expect(suggestServerName('alice', '  ')).toBe('');
+  it('builds io.<organization>.mcp/<title> from the store namespace and the title', () => {
+    expect(suggestServerName('io.contoso.mcp', 'Weather Now!')).toBe('io.contoso.mcp/weather-now');
+    expect(suggestServerName(null, 'Time')).toBe('io.my-organization.mcp/time');
+    expect(suggestServerName('io.contoso.mcp', '  ')).toBe('');
   });
 });
 
@@ -50,6 +50,7 @@ describe('PublishServerPage', () => {
     el = fixture.nativeElement as HTMLElement;
     await settle();
     http.expectOne(`${API}/api/categories`).flush([]);
+    http.expectOne(`${API}/api/store`).flush({ app_name: 'MCP Store', organization: 'contoso', server_namespace: 'io.contoso.mcp' });
     await settle();
   });
 
@@ -80,7 +81,7 @@ describe('PublishServerPage', () => {
     await settle();
 
     await type('#ps-title', 'Weather Now');
-    expect(q<HTMLInputElement>('#ps-name').value).toBe('io.github.alice/weather-now');
+    expect(q<HTMLInputElement>('#ps-name').value).toBe('io.contoso.mcp/weather-now');
 
     await type('#ps-name', 'io.github.acme/weather');
     await type('#ps-title', 'Weather');
@@ -105,11 +106,11 @@ describe('PublishServerPage', () => {
 
     const req = http.expectOne(`${API}/api/servers`);
     expect(req.request.body).toMatchObject({
-      name: 'io.github.alice/weather',
+      name: 'io.contoso.mcp/weather',
       initial_version: { registry_type: 'remote', transport: 'streamable-http', remote_url: 'https://mcp.example.com/mcp', package_identifier: null, tools: [] },
     });
     expect(req.request.body).not.toHaveProperty('auth_type');
-    req.flush({ slug: 'io-github-alice-weather', status: 'pending' });
+    req.flush({ slug: 'io-contoso-mcp-weather', status: 'pending' });
     await settle();
   });
 });

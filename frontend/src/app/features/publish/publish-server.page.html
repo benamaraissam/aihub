@@ -213,7 +213,7 @@
             <input
               id="ps-name"
               class="input-field font-mono"
-              placeholder="io.github.acme/weather"
+              [placeholder]="namespace() + '/weather'"
               [ngModel]="form().name"
               (ngModelChange)="setName($event)"
               [attr.aria-invalid]="!!fieldError('name')"

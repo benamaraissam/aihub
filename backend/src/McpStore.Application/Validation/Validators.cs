@@ -45,7 +45,7 @@ public sealed class ServerCreateRequestValidator : AbstractValidator<ServerCreat
     public ServerCreateRequestValidator()
     {
         RuleFor(s => s.Name).NotEmpty().Length(3, 200)
-            .Matches(Naming.ServerNameRegex()).WithMessage("Use a reverse-DNS namespace/name, e.g. io.github.acme/weather");
+            .Matches(Naming.ServerNameRegex()).WithMessage("Use a reverse-DNS namespace/name, e.g. io.contoso.mcp/weather");
         RuleFor(s => s.Title).NotEmpty().Length(2, 200);
         RuleFor(s => s.Summary).NotEmpty().Length(10, 500);
         RuleFor(s => s.Readme).MaximumLength(100_000);

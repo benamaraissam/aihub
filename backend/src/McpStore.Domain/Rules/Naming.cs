@@ -9,7 +9,7 @@ public static partial class Naming
 {
     public const int MaxTags = 15;
 
-    /// <summary>Reverse-DNS <c>namespace/name</c>, e.g. <c>io.github.acme/weather</c>.</summary>
+    /// <summary>Reverse-DNS <c>namespace/name</c>, e.g. <c>io.contoso.mcp/weather</c>.</summary>
     [GeneratedRegex(@"^[a-z0-9]+(\.[a-z0-9\-]+)+/[a-z0-9][a-z0-9\-_.]*$")]
     public static partial Regex ServerNameRegex();
 

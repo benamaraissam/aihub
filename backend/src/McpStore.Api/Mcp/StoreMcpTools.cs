@@ -53,7 +53,7 @@ public sealed class StoreMcpTools
         IStoreDbContext db,
         ICurrentUser user,
         IOptions<StoreOptions> store,
-        [Description("Reverse-DNS name (io.github.acme/weather) or slug.")] string name,
+        [Description("Reverse-DNS name (io.contoso.mcp/weather) or slug.")] string name,
         CancellationToken cancellationToken = default)
     {
         var viewer = await db.ViewerAsync(user, cancellationToken);

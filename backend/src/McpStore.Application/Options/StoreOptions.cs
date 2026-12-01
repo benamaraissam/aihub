@@ -32,6 +32,29 @@ public sealed class StoreOptions
     /// <summary>Where generated artefacts (marketplace git repository, dev IdP key) are stored.</summary>
     public string DataDirectory { get; set; } = "./data";
 
+    /// <summary>
+    /// Organization name used in default registry names: new MCP servers are suggested as
+    /// <c>io.&lt;organization&gt;.mcp/&lt;slug&gt;</c>. Defaults to <see cref="MarketplaceName"/>.
+    /// </summary>
+    public string? Organization { get; set; }
+
+    /// <summary>The organization as a reverse-DNS label: lowercase letters, digits, hyphens (dots kept between labels).</summary>
+    public string OrganizationLabel
+    {
+        get
+        {
+            var labels = (string.IsNullOrWhiteSpace(Organization) ? MarketplaceName : Organization)
+                .ToLowerInvariant()
+                .Split('.', StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => string.Join('-', l.Split(l.Where(c => !char.IsAsciiLetterOrDigit(c)).Distinct().ToArray(), StringSplitOptions.RemoveEmptyEntries)))
+                .Where(l => l.Length > 0)
+                .ToList();
+            return labels.Count > 0 ? string.Join('.', labels) : "store";
+        }
+    }
+
+    /// <summary>Namespace of default MCP server names, e.g. <c>io.contoso.mcp</c>.</summary>
+    public string ServerNamespace => $"io.{OrganizationLabel}.mcp";
 
     public string PublicBase => PublicUrl.TrimEnd('/');
 

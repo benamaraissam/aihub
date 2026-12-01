@@ -38,6 +38,7 @@ services:
       ConnectionStrings__Store: Host=db;Port=5432;Database=mcpstore;Username=mcpstore;Password=${POSTGRES_PASSWORD:-mcpstore-dev-only}
       Store__PublicUrl: ${STORE_PUBLIC_URL:-http://127.0.0.1:5080}
       Store__FrontendUrl: ${STORE_FRONTEND_URL:-http://127.0.0.1:4200}
+      Store__Organization: ${STORE_ORGANIZATION:-}
       Cors__AllowedOrigins__0: ${STORE_FRONTEND_URL:-http://127.0.0.1:4200}
       Auth__AdminUsers__0: ${AUTH_ADMIN_USER:-}
       # Sign-in providers, Agentic schema (AuthProviders:<name>): SpaClientId = the SPA's public app,

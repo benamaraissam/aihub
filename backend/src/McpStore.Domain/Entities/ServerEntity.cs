@@ -7,7 +7,7 @@ namespace McpStore.Domain.Entities;
 /// <summary>An MCP server listed in the registry.</summary>
 public class ServerEntity : EntityBase
 {
-    /// <summary>Reverse-DNS name as in the official MCP registry, e.g. <c>io.github.acme/weather</c>.</summary>
+    /// <summary>Reverse-DNS name as in the official MCP registry, e.g. <c>io.contoso.mcp/weather</c>.</summary>
     public required string Name { get; set; }
 
     public required string Slug { get; set; }

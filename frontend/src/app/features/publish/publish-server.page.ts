@@ -4,7 +4,6 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api/api.service';
 import { EnvVar, PackageRegistry, ServerCreateInput, ToolManifest, TransportType, Visibility } from '../../core/api/models';
-import { AuthService } from '../../core/auth/auth.service';
 import { NotifyService } from '../../core/services/notify.service';
 import { json, splitList } from '../../core/utils/format';
 import { CodeBlockComponent } from '../../shared/components/code-block.component';
@@ -48,16 +47,16 @@ export const PACKAGE_REGISTRIES: { value: Exclude<PackageRegistry, 'remote'>; la
   { value: 'binary', label: 'Binary', runner: 'download', placeholder: 'https://example.com/weather-mcp.tar.gz' },
 ];
 
-/** Suggested registry name from the signed-in user and the title: io.github.<user>/<title>. */
-export function suggestServerName(username: string | null | undefined, title: string): string {
-  const slug = (v: string) =>
-    v
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-  const user = slug(username ?? '') || 'me';
-  const server = slug(title);
-  return server ? `io.github.${user}/${server}` : '';
+/** Namespace used until the store answers (`Store:Organization`). */
+export const DEFAULT_SERVER_NAMESPACE = 'io.my-organization.mcp';
+
+/** Suggested registry name from the store's organization and the title: io.<organization>.mcp/<title>. */
+export function suggestServerName(namespace: string | null | undefined, title: string): string {
+  const server = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return server ? `${namespace || DEFAULT_SERVER_NAMESPACE}/${server}` : '';
 }
 
 /** Field-level validation, mirroring the API rules so problems are shown before submitting. */
@@ -65,9 +64,9 @@ export function validateServerForm(form: ServerForm): Partial<Record<keyof Serve
   const isRemote = form.registry_type === 'remote';
   const summary = form.summary.trim();
   const errors: Partial<Record<keyof ServerForm, string>> = {};
-  if (!form.name) errors.name = 'Required. Use a reverse-DNS namespace, e.g. io.github.<user>/<server>';
+  if (!form.name) errors.name = 'Required. Use a reverse-DNS namespace, e.g. io.<organization>.mcp/<server>';
   else if (!SERVER_NAME_RE.test(form.name))
-    errors.name = 'Must look like io.github.<user>/<server>: lowercase, a dotted namespace, then “/” and the server name';
+    errors.name = 'Must look like io.<organization>.mcp/<server>: lowercase, a dotted namespace, then “/” and the server name';
   if (form.title.trim().length < 2) errors.title = 'At least 2 characters';
   if (summary.length < 10) errors.summary = `At least 10 characters (${summary.length}/10)`;
   else if (form.summary.length > 500) errors.summary = 'At most 500 characters';
@@ -102,7 +101,6 @@ export class PublishServerPage {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly notify = inject(NotifyService);
-  private readonly auth = inject(AuthService);
 
   protected readonly steps = STEPS;
   protected readonly registries = PACKAGE_REGISTRIES;
@@ -139,6 +137,9 @@ export class PublishServerPage {
   protected readonly tools = signal<ToolManifest[]>([]);
 
   protected readonly categories = rxResource({ stream: () => this.api.categories() });
+  private readonly storeInfo = rxResource({ stream: () => this.api.storeInfo() });
+  /** `io.<organization>.mcp`: suggested names live in the organization's namespace. */
+  protected readonly namespace = computed(() => (this.storeInfo.hasValue() ? this.storeInfo.value().server_namespace : DEFAULT_SERVER_NAMESPACE));
 
   protected readonly isRemote = computed(() => this.form().registry_type === 'remote');
   protected readonly registry = computed(() => PACKAGE_REGISTRIES.find((r) => r.value === this.form().registry_type) ?? PACKAGE_REGISTRIES[0]);
@@ -167,7 +168,7 @@ export class PublishServerPage {
   protected setTitle(title: string): void {
     this.set('title', title);
     if (!this.nameTouched()) {
-      this.set('name', suggestServerName(this.auth.me()?.username, title));
+      this.set('name', suggestServerName(this.namespace(), title));
     }
   }
 
