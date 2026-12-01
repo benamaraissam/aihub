@@ -98,7 +98,8 @@ public sealed class ServersTests(StoreApiFactory factory)
         var id = created.GetProperty("id").GetString();
         (await alice.Post("/api/servers", server)).StatusCode.Should().Be(HttpStatusCode.Conflict);
 
-        (await bob.Patch($"/api/servers/{slug}", new { title = "Taken over" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        // Pending entries are invisible to other users: 404 rather than revealing them with a 403.
+        (await bob.Patch($"/api/servers/{slug}", new { title = "Taken over" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         var queue = await admin.GetJson("/api/admin/queue");
         queue.GetProperty("servers").EnumerateArray().Should().Contain(s => s.GetProperty("id").GetString() == id);

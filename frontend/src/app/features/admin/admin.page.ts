@@ -18,6 +18,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header.compone
 import { StatCardComponent } from '../../shared/components/stat-card.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { GatewayDialogComponent, GatewayDialogData } from './gateway-dialog.component';
+import { TeamsPanelComponent } from './teams-panel.component';
 
 type Kind = 'server' | 'skill';
 
@@ -30,6 +31,7 @@ function describe(body: ModerationInput): string {
 @Component({
   selector: 'app-admin-page',
   imports: [
+    TeamsPanelComponent,
     FormsModule,
     RouterLink,
     MatTabsModule,

@@ -5,7 +5,8 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { Router } from '@angular/router';
 import { switchMap, timer } from 'rxjs';
 import { ApiService } from '../../core/api/api.service';
-import { SkillDetail, SkillFileInput, SkillPublishInput } from '../../core/api/models';
+import { SkillDetail, SkillFileInput, SkillPublishInput, Visibility } from '../../core/api/models';
+import { VisibilityPickerComponent } from '../../shared/components/visibility-picker.component';
 import { NotifyService } from '../../core/services/notify.service';
 import { splitList } from '../../core/utils/format';
 import { BytesPipe } from '../../core/utils/format.pipes';
@@ -44,11 +45,12 @@ export interface SkillMeta {
   tags: string;
   category_slug: string;
   repository_url: string;
+  visibility: Visibility;
 }
 
 @Component({
   selector: 'app-publish-skill-page',
-  imports: [FormsModule, MatTabsModule, PageHeaderComponent, ErrorAlertComponent, IconComponent, BytesPipe],
+  imports: [FormsModule, MatTabsModule, PageHeaderComponent, ErrorAlertComponent, IconComponent, BytesPipe, VisibilityPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './publish-skill.page.html',
 })
@@ -64,7 +66,7 @@ export class PublishSkillPage {
   protected readonly active = signal('SKILL.md');
   protected readonly newPath = signal('');
   protected readonly newPathError = signal<string | null>(null);
-  protected readonly meta = signal<SkillMeta>({ version: '1.0.0', changelog: '', tags: '', category_slug: '', repository_url: '' });
+  protected readonly meta = signal<SkillMeta>({ version: '1.0.0', changelog: '', tags: '', category_slug: '', repository_url: '', visibility: 'public' });
   protected readonly mode = signal<'editor' | 'zip'>('editor');
   protected readonly zip = signal<File | null>(null);
   protected readonly zipError = signal<string | null>(null);
@@ -84,6 +86,7 @@ export class PublishSkillPage {
       tags: splitList(m.tags),
       category_slug: m.category_slug || null,
       repository_url: m.repository_url.trim() || null,
+      visibility: m.visibility,
     };
   });
 
@@ -170,6 +173,7 @@ export class PublishSkillPage {
             tags: m.tags,
             category_slug: m.category_slug,
             repository_url: m.repository_url,
+            visibility: m.visibility,
           })
         : this.api.publishSkill(this.body());
     request.subscribe({

@@ -1,6 +1,7 @@
 using System.Text;
 using FluentValidation;
 using McpStore.Application.Abstractions;
+using McpStore.Application.Access;
 using McpStore.Application.DTOs;
 using McpStore.Application.Exceptions;
 using McpStore.Application.Interfaces;
@@ -30,7 +31,8 @@ internal sealed class SkillService(
     {
         ArgumentNullException.ThrowIfNull(query);
         var (page, pageSize) = CatalogQueries.Paging(query.Page, query.PageSize);
-        var q = db.SkillsWithDetails().Where(s => s.Status == PublicationStatus.Approved);
+        var viewer = await db.ViewerAsync(currentUser, cancellationToken);
+        var q = db.SkillsWithDetails().VisibleTo(db, viewer);
         if (!string.IsNullOrWhiteSpace(query.Q))
         {
             var like = CatalogQueries.Like(query.Q);
@@ -65,8 +67,10 @@ internal sealed class SkillService(
 
     public async Task<IReadOnlyList<SkillSummaryDto>> FeaturedAsync(CancellationToken cancellationToken = default)
     {
+        var viewer = await db.ViewerAsync(currentUser, cancellationToken);
         var rows = await db.SkillsWithDetails()
-            .Where(s => s.Status == PublicationStatus.Approved && s.IsFeatured)
+            .VisibleTo(db, viewer)
+            .Where(s => s.IsFeatured)
             .OrderByDescending(s => s.InstallCount)
             .Take(8)
             .ToListAsync(cancellationToken);
@@ -120,16 +124,15 @@ internal sealed class SkillService(
 
     public async Task<SkillDetailDto> GetAsync(string idOrName, CancellationToken cancellationToken = default)
     {
-        var skill = await FindVisibleAsync(idOrName, cancellationToken);
-        return await DetailAsync(skill, cancellationToken);
+        var (skill, access) = await FindAsync(idOrName, AccessLevel.Viewer, cancellationToken);
+        return await DetailAsync(skill, access, cancellationToken);
     }
 
     public async Task<SkillDetailDto> UpdateAsync(string idOrName, SkillUpdateRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         currentUser.RequireUserId();
-        var skill = await db.FindSkillAsync(idOrName, cancellationToken);
-        currentUser.EnsureManage(skill.OwnerId);
+        var (skill, access) = await FindAsync(idOrName, AccessLevel.Manager, cancellationToken);
         if (request.Tags is not null)
         {
             skill.SetTags(request.Tags);
@@ -146,16 +149,21 @@ internal sealed class SkillService(
             skill.CategoryId = skill.Category?.Id;
         }
 
+        if (request.Visibility is { } visibility && visibility != skill.Visibility)
+        {
+            skill.Visibility = visibility;
+            skill.Status = Publication.StatusAfterVisibilityChange(skill.Status, visibility, currentUser.IsAdmin, Store.RequireModeration);
+        }
+
         skill.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
-        return await DetailAsync(skill, cancellationToken);
+        return await DetailAsync(skill, access, cancellationToken);
     }
 
     public async Task DeleteAsync(string idOrName, CancellationToken cancellationToken = default)
     {
         currentUser.RequireUserId();
-        var skill = await db.FindSkillAsync(idOrName, cancellationToken);
-        currentUser.EnsureManage(skill.OwnerId);
+        var (skill, _) = await FindAsync(idOrName, AccessLevel.Owner, cancellationToken);
         var installs = await db.Installs.Where(i => i.TargetType == InstallTarget.Skill && i.TargetId == skill.Id).ToListAsync(cancellationToken);
         db.Installs.RemoveRange(installs);
         db.Skills.Remove(skill);
@@ -223,8 +231,9 @@ internal sealed class SkillService(
 
     public async Task<IReadOnlyList<SkillSummaryDto>> MineAsync(CancellationToken cancellationToken = default)
     {
-        var userId = currentUser.RequireUserId();
-        var rows = await db.SkillsWithDetails().Where(s => s.OwnerId == userId).OrderByDescending(s => s.UpdatedAt).ToListAsync(cancellationToken);
+        currentUser.RequireUserId();
+        var viewer = await db.ViewerAsync(currentUser, cancellationToken);
+        var rows = await db.SkillsWithDetails().ManagedBy(db, viewer).OrderByDescending(s => s.UpdatedAt).ToListAsync(cancellationToken);
         return rows.Select(s => s.ToSummaryDto()).ToList();
     }
 
@@ -233,8 +242,10 @@ internal sealed class SkillService(
         var userId = currentUser.RequireUserId();
         var now = clock.GetUtcNow();
         var skill = await db.SkillsWithDetails().FirstOrDefaultAsync(s => s.Name == parsed.Name, ct);
+        var access = AccessLevel.Owner;
         if (skill is null)
         {
+            var visibility = request.Visibility ?? Visibility.Public;
             skill = new SkillEntity
             {
                 Name = parsed.Name,
@@ -243,7 +254,8 @@ internal sealed class SkillService(
                 Category = await db.CategoryBySlugAsync(request.CategorySlug, ct),
                 OwnerId = userId,
                 RepositoryUrl = string.IsNullOrWhiteSpace(request.RepositoryUrl) ? null : request.RepositoryUrl.Trim(),
-                Status = currentUser.IsAdmin || !Store.RequireModeration ? PublicationStatus.Approved : PublicationStatus.Pending,
+                Visibility = visibility,
+                Status = Publication.InitialStatus(visibility, currentUser.IsAdmin, Store.RequireModeration),
                 CreatedAt = now,
             };
             skill.SetTags(request.Tags);
@@ -251,7 +263,15 @@ internal sealed class SkillService(
         }
         else
         {
-            currentUser.EnsureManage(skill.OwnerId);
+            access = await db.AccessAsync(await db.ViewerAsync(currentUser, ct), skill, ct);
+            if (access == AccessLevel.None)
+            {
+                // The name is taken by a skill the caller cannot see (private or pending): do not reveal it.
+                throw new ConflictException($"The skill name '{skill.Name}' is already used");
+            }
+
+            access.Ensure(AccessLevel.Manager, "Skill not found");
+
             if (skill.Versions.Any(v => v.Version == request.Version))
             {
                 throw new ConflictException($"Version {request.Version} already exists for {skill.Name}");
@@ -284,7 +304,7 @@ internal sealed class SkillService(
 
         skill.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
-        return await DetailAsync(skill, ct);
+        return await DetailAsync(skill, access, ct);
     }
 
     internal static SkillVersionEntity BuildVersion(ParsedSkill parsed, string version, string? changelog, DateTimeOffset now)
@@ -349,18 +369,18 @@ internal sealed class SkillService(
     private static ValidationException Invalid(string message) =>
         new(message, new Dictionary<string, string[]> { ["files"] = [message] });
 
-    private async Task<SkillEntity> FindVisibleAsync(string idOrName, CancellationToken ct)
+    private async Task<SkillEntity> FindVisibleAsync(string idOrName, CancellationToken ct) =>
+        (await FindAsync(idOrName, AccessLevel.Viewer, ct)).Skill;
+
+    private async Task<(SkillEntity Skill, AccessLevel Access)> FindAsync(string idOrName, AccessLevel required, CancellationToken ct)
     {
         var skill = await db.FindSkillAsync(idOrName, ct);
-        if (skill.Status != PublicationStatus.Approved && !currentUser.CanManage(skill.OwnerId))
-        {
-            throw new NotFoundException("Skill not found");
-        }
-
-        return skill;
+        var access = await db.AccessAsync(await db.ViewerAsync(currentUser, ct), skill, ct);
+        access.Ensure(required, "Skill not found");
+        return (skill, access);
     }
 
-    private async Task<SkillDetailDto> DetailAsync(SkillEntity skill, CancellationToken ct)
+    private async Task<SkillDetailDto> DetailAsync(SkillEntity skill, AccessLevel access, CancellationToken ct)
     {
         var installed = currentUser.UserId is { } uid && await db.Installs.AnyAsync(
             i => i.UserId == uid && i.TargetType == InstallTarget.Skill && i.TargetId == skill.Id, ct);
@@ -369,7 +389,7 @@ internal sealed class SkillService(
             skill.Owner = await db.Users.FirstAsync(u => u.Id == skill.OwnerId, ct);
         }
 
-        return skill.ToDetailDto(installed);
+        return skill.ToDetailDto(installed, access);
     }
 
     private static SkillVersionEntity PickVersion(SkillEntity skill, string? version) =>

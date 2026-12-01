@@ -44,6 +44,9 @@ public class ServerEntity : EntityBase
     /// <summary>RFC 9728 metadata declared by the publisher of a remote OAuth server.</summary>
     public OAuthResourceMetadata? OAuthMetadata { get; set; }
 
+    /// <summary>Public entries are listed for everyone once approved; private ones only for the owner, shares and admins.</summary>
+    public Visibility Visibility { get; set; } = Visibility.Public;
+
     public PublicationStatus Status { get; set; } = PublicationStatus.Pending;
 
     public string? ModerationNote { get; set; }

@@ -26,5 +26,11 @@ public interface IStoreDbContext
 
     DbSet<SkillFileEntity> SkillFiles { get; }
 
+    DbSet<TeamEntity> Teams { get; }
+
+    DbSet<TeamMemberEntity> TeamMembers { get; }
+
+    DbSet<ShareEntity> Shares { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -50,3 +50,30 @@ public enum InstallTarget
     [JsonStringEnumMemberName("server")] Server,
     [JsonStringEnumMemberName("skill")] Skill,
 }
+
+/// <summary>Who can see a server or skill: everyone (after moderation) or only its owner, the people and teams it is shared with, and admins.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<Visibility>))]
+public enum Visibility
+{
+    [JsonStringEnumMemberName("public")] Public,
+    [JsonStringEnumMemberName("private")] Private,
+}
+
+/// <summary>Permission granted by a share: read-only, or management (edit, publish versions, share).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ShareRole>))]
+public enum ShareRole
+{
+    [JsonStringEnumMemberName("viewer")] Viewer,
+    [JsonStringEnumMemberName("manager")] Manager,
+}
+
+/// <summary>Effective permission of the caller on a server or skill, lowest to highest.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<AccessLevel>))]
+public enum AccessLevel
+{
+    [JsonStringEnumMemberName("none")] None,
+    [JsonStringEnumMemberName("viewer")] Viewer,
+    [JsonStringEnumMemberName("manager")] Manager,
+    [JsonStringEnumMemberName("owner")] Owner,
+    [JsonStringEnumMemberName("admin")] Admin,
+}

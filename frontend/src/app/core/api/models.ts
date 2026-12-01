@@ -8,6 +8,12 @@ export type PublicationStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 
 export type TransportType = 'stdio' | 'streamable-http' | 'sse';
 export type PackageRegistry = 'npm' | 'pypi' | 'oci' | 'nuget' | 'remote' | 'binary';
 export type JsonObject = Record<string, unknown>;
+/** `public`: listed for everyone once approved; `private`: owner, shares and admins only. */
+export type Visibility = 'public' | 'private';
+/** `viewer` = read-only, `manager` = edit, publish versions and share. */
+export type ShareRole = 'viewer' | 'manager';
+/** The caller's effective permission on a server or skill. */
+export type AccessLevel = 'none' | 'viewer' | 'manager' | 'owner' | 'admin';
 
 export type AuthProviderType = 'azuread' | 'duende' | 'keycloak' | 'oidc' | 'dev';
 
@@ -173,6 +179,7 @@ export interface ServerSummary {
   is_verified: boolean;
   gateway_enabled: boolean;
   gateway_url: string | null;
+  visibility: Visibility;
   install_count: number;
   rating_avg: number;
   rating_count: number;
@@ -192,6 +199,16 @@ export interface ServerDetail extends ServerSummary {
   created_at: string;
   versions: ServerVersion[];
   installed: boolean;
+  access: AccessLevel;
+}
+
+export interface ServerUpdateInput {
+  title?: string;
+  summary?: string;
+  readme?: string;
+  tags?: string[];
+  category_slug?: string | null;
+  visibility?: Visibility;
 }
 
 export interface ServerCreateInput {
@@ -207,6 +224,7 @@ export interface ServerCreateInput {
   category_slug?: string | null;
   auth_type: AuthType;
   oauth_metadata?: OAuthResourceMetadata | null;
+  visibility: Visibility;
   initial_version: ServerVersionInput;
 }
 
@@ -298,6 +316,7 @@ export interface SkillSummary {
   license: string | null;
   tags: string[];
   status: PublicationStatus;
+  visibility: Visibility;
   is_featured: boolean;
   install_count: number;
   updated_at: string;
@@ -313,6 +332,14 @@ export interface SkillDetail extends SkillSummary {
   body_markdown: string;
   versions: SkillVersion[];
   installed: boolean;
+  access: AccessLevel;
+}
+
+export interface SkillUpdateInput {
+  tags?: string[];
+  category_slug?: string | null;
+  repository_url?: string | null;
+  visibility?: Visibility;
 }
 
 export interface SkillFileInput {
@@ -329,6 +356,7 @@ export interface SkillPublishInput {
   tags: string[];
   category_slug?: string | null;
   repository_url?: string | null;
+  visibility?: Visibility;
 }
 
 export interface SkillUploadInput {
@@ -339,6 +367,7 @@ export interface SkillUploadInput {
   tags?: string;
   category_slug?: string;
   repository_url?: string;
+  visibility?: Visibility;
 }
 
 export interface SkillValidation {
@@ -408,4 +437,44 @@ export interface SkillListParams {
   sort?: SkillSort;
   page?: number;
   page_size?: number;
+}
+
+// ─── Teams & sharing ─────────────────────────────────────────────────────────
+export interface Team {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  member_count: number;
+  is_member: boolean;
+}
+
+export interface TeamDetail extends Team {
+  members: User[];
+}
+
+export interface TeamInput {
+  name: string;
+  description?: string | null;
+}
+
+export interface Share {
+  id: string;
+  role: ShareRole;
+  user: User | null;
+  team: Team | null;
+  created_at: string;
+}
+
+export interface ShareInput {
+  user_id?: string;
+  team_id?: string;
+  role: ShareRole;
+}
+
+export type CatalogKind = 'servers' | 'skills';
+
+/** Manage rights: edit, publish versions and share. */
+export function canManage(access: AccessLevel | undefined): boolean {
+  return access === 'manager' || access === 'owner' || access === 'admin';
 }

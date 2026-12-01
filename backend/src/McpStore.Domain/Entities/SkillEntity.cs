@@ -27,6 +27,9 @@ public class SkillEntity : EntityBase
 
     public string? RepositoryUrl { get; set; }
 
+    /// <summary>Public entries are listed for everyone once approved; private ones only for the owner, shares and admins.</summary>
+    public Visibility Visibility { get; set; } = Visibility.Public;
+
     public PublicationStatus Status { get; set; } = PublicationStatus.Pending;
 
     public string? ModerationNote { get; set; }

@@ -1,4 +1,5 @@
 using McpStore.Application.Options;
+using McpStore.Domain.Enums;
 using McpStore.Domain.Entities;
 
 namespace McpStore.Application.DTOs;
@@ -64,6 +65,7 @@ public static partial class Mapping
             IsVerified = s.IsVerified,
             GatewayEnabled = s.GatewayEnabled,
             GatewayUrl = s.GatewayEnabled ? store.GatewayUrl(s.Slug) : null,
+            Visibility = s.Visibility,
             InstallCount = s.InstallCount,
             RatingAvg = s.RatingAvg,
             RatingCount = s.RatingCount,
@@ -74,7 +76,7 @@ public static partial class Mapping
         };
     }
 
-    public static ServerDetailDto ToDetailDto(this ServerEntity s, StoreOptions store, bool installed)
+    public static ServerDetailDto ToDetailDto(this ServerEntity s, StoreOptions store, bool installed, AccessLevel access = AccessLevel.Viewer)
     {
         var summary = s.ToSummaryDto(store);
         return new ServerDetailDto
@@ -92,6 +94,7 @@ public static partial class Mapping
             IsVerified = summary.IsVerified,
             GatewayEnabled = summary.GatewayEnabled,
             GatewayUrl = summary.GatewayUrl,
+            Visibility = summary.Visibility,
             InstallCount = summary.InstallCount,
             RatingAvg = summary.RatingAvg,
             RatingCount = summary.RatingCount,
@@ -108,6 +111,7 @@ public static partial class Mapping
             CreatedAt = s.CreatedAt,
             Versions = s.Versions.OrderByDescending(v => v.CreatedAt).Select(v => v.ToDto()).ToList(),
             Installed = installed,
+            Access = access,
         };
     }
 
@@ -152,6 +156,7 @@ public static partial class Mapping
             License = s.License,
             Tags = s.Tags,
             Status = s.Status,
+            Visibility = s.Visibility,
             IsFeatured = s.IsFeatured,
             InstallCount = s.InstallCount,
             UpdatedAt = s.UpdatedAt,
@@ -161,7 +166,7 @@ public static partial class Mapping
         };
     }
 
-    public static SkillDetailDto ToDetailDto(this SkillEntity s, bool installed)
+    public static SkillDetailDto ToDetailDto(this SkillEntity s, bool installed, AccessLevel access = AccessLevel.Viewer)
     {
         var summary = s.ToSummaryDto();
         return new SkillDetailDto
@@ -172,6 +177,7 @@ public static partial class Mapping
             License = summary.License,
             Tags = summary.Tags,
             Status = summary.Status,
+            Visibility = summary.Visibility,
             IsFeatured = summary.IsFeatured,
             InstallCount = summary.InstallCount,
             UpdatedAt = summary.UpdatedAt,
@@ -184,6 +190,7 @@ public static partial class Mapping
             BodyMarkdown = s.LatestVersion?.BodyMarkdown ?? string.Empty,
             Versions = s.Versions.OrderByDescending(v => v.CreatedAt).Select(v => v.ToDto()).ToList(),
             Installed = installed,
+            Access = access,
         };
     }
 }

@@ -4,6 +4,8 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api/api.service';
+import { canManage } from '../../core/api/models';
+import { SharingPanelComponent } from '../../shared/components/sharing-panel.component';
 import { AuthService } from '../../core/auth/auth.service';
 import { NotifyService } from '../../core/services/notify.service';
 import { AppTitleStrategy } from '../../core/services/title.strategy';
@@ -22,7 +24,7 @@ import { BundledSkillsComponent } from './bundled-skills.component';
 import { InstallTabComponent } from './install-tab.component';
 import { ReviewsTabComponent } from './reviews-tab.component';
 
-const TABS = ['overview', 'install', 'tools', 'auth', 'versions', 'reviews', 'skills'] as const;
+const TABS = ['overview', 'install', 'tools', 'auth', 'versions', 'reviews', 'skills', 'sharing'] as const;
 type TabKey = (typeof TABS)[number];
 
 @Component({
@@ -43,6 +45,7 @@ type TabKey = (typeof TABS)[number];
     AuthTabComponent,
     ReviewsTabComponent,
     BundledSkillsComponent,
+    SharingPanelComponent,
     CompactNumberPipe,
     ShortDatePipe,
     TimeAgoPipe,
@@ -73,7 +76,7 @@ export class ServerDetailPage {
 
   protected readonly tabs = computed<TabKey[]>(() => {
     const s = this.server.hasValue() ? this.server.value() : null;
-    return TABS.filter((t) => t !== 'skills' || !!s?.latest_version?.bundled_skills.length);
+    return TABS.filter((t) => (t !== 'skills' || !!s?.latest_version?.bundled_skills.length) && (t !== 'sharing' || canManage(s?.access)));
   });
 
   protected readonly hosted = computed(() => {
@@ -81,11 +84,7 @@ export class ServerDetailPage {
     return !!s && s.gateway_enabled && s.latest_version?.transport === 'stdio';
   });
 
-  protected readonly canManage = computed(() => {
-    const me = this.auth.me();
-    const s = this.server.hasValue() ? this.server.value() : null;
-    return !!me && !!s && (me.is_admin || me.id === s.owner.id);
-  });
+  protected readonly canManage = computed(() => canManage(this.server.hasValue() ? this.server.value().access : undefined));
 
   protected readonly serverJsonUrl = computed(() => this.api.serverJsonUrl(this.slug()));
 

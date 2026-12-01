@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
+using McpStore.Application.Common;
 using McpStore.Application.DTOs;
 using McpStore.Application.Interfaces;
+using McpStore.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,6 +14,27 @@ namespace McpStore.Api.Controllers;
 [Tags("servers")]
 public sealed class ServersController(IServerService servers) : ControllerBase
 {
+    /// <summary>Users and teams this server is shared with (managers, owner, admins).</summary>
+    [HttpGet("{slug}/shares")]
+    [Authorize]
+    public Task<IReadOnlyList<ShareDto>> Shares(string slug, [FromServices] IShareService shares, CancellationToken cancellationToken) =>
+        shares.ListAsync(InstallTarget.Server, slug, cancellationToken);
+
+    /// <summary>Shares the server with a user or a team (<c>viewer</c> = read-only, <c>manager</c> = edit and share); updates the role if already shared.</summary>
+    [HttpPost("{slug}/shares")]
+    [Authorize]
+    public Task<ShareDto> Share(string slug, ShareRequest request, [FromServices] IShareService shares, CancellationToken cancellationToken) =>
+        shares.UpsertAsync(InstallTarget.Server, slug, request, cancellationToken);
+
+    /// <summary>Revokes a share.</summary>
+    [HttpDelete("{slug}/shares/{shareId:guid}")]
+    [Authorize]
+    public async Task<IActionResult> Unshare(string slug, Guid shareId, [FromServices] IShareService shares, CancellationToken cancellationToken)
+    {
+        await shares.RemoveAsync(InstallTarget.Server, slug, shareId, cancellationToken);
+        return NoContent();
+    }
+
     /// <summary>Searches approved servers.</summary>
     /// <param name="q">Free text over title, summary, name and tags.</param>
     /// <param name="category">Category slug.</param>

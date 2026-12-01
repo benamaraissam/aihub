@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
 import { AppConfigService } from '../config/app-config.service';
 import { toApiError } from './api-error';
-import { ApiToken, ApiTokenCreated, AuthConfig, Category, ClientConfigs, GatewayConfig, GatewayUpdate, InstallResult, MarketplaceInfo, Me, ModerationInput, ModerationQueue, MyInstalls, Page, PublicationStatus, Review, ReviewInput, ServerCreateInput, ServerDetail, ServerListParams, ServerSummary, ServerVersion, ServerVersionInput, SessionToken, SkillDetail, SkillFileContent, SkillListParams, SkillPublishInput, SkillSummary, SkillUploadInput, SkillValidation, Stats, TagCount, User } from './models';
+import { ApiToken, ApiTokenCreated, AuthConfig, Category, ClientConfigs, GatewayConfig, GatewayUpdate, InstallResult, MarketplaceInfo, Me, ModerationInput, ModerationQueue, MyInstalls, Page, PublicationStatus, Review, ReviewInput, ServerCreateInput, ServerDetail, ServerListParams, ServerSummary, ServerVersion, ServerVersionInput, SessionToken, CatalogKind, ServerUpdateInput, Share, ShareInput, SkillUpdateInput, Team, TeamDetail, TeamInput, SkillDetail, SkillFileContent, SkillListParams, SkillPublishInput, SkillSummary, SkillUploadInput, SkillValidation, Stats, TagCount, User } from './models';
 
 type QueryValue = string | number | boolean | null | undefined;
 
@@ -123,6 +123,10 @@ export class ApiService {
     return this.send('POST', `/api/servers/${enc(slug)}/reviews`, body);
   }
 
+  updateServer(slug: string, body: ServerUpdateInput): Observable<ServerDetail> {
+    return this.send('PATCH', `/api/servers/${enc(slug)}`, body);
+  }
+
   serverJsonUrl(slug: string): string {
     return this.config.url(`/api/servers/${enc(slug)}/server.json`);
   }
@@ -157,6 +161,7 @@ export class ApiService {
       ['tags', input.tags],
       ['category_slug', input.category_slug],
       ['repository_url', input.repository_url],
+      ['visibility', input.visibility],
     ];
     for (const [key, value] of optional) {
       if (value?.trim()) {
@@ -164,6 +169,55 @@ export class ApiService {
       }
     }
     return this.send('POST', '/api/skills/upload', form);
+  }
+
+  updateSkill(name: string, body: SkillUpdateInput): Observable<SkillDetail> {
+    return this.send('PATCH', `/api/skills/${enc(name)}`, body);
+  }
+
+  // ─── Sharing & teams ─────────────────────────────────────────────────────────
+  shares(kind: CatalogKind, id: string): Observable<Share[]> {
+    return this.get(`/api/${kind}/${enc(id)}/shares`);
+  }
+
+  share(kind: CatalogKind, id: string, body: ShareInput): Observable<Share> {
+    return this.send('POST', `/api/${kind}/${enc(id)}/shares`, body);
+  }
+
+  unshare(kind: CatalogKind, id: string, shareId: string): Observable<void> {
+    return this.send('DELETE', `/api/${kind}/${enc(id)}/shares/${enc(shareId)}`);
+  }
+
+  teams(): Observable<Team[]> {
+    return this.get('/api/teams');
+  }
+
+  team(id: string): Observable<TeamDetail> {
+    return this.get(`/api/teams/${enc(id)}`);
+  }
+
+  createTeam(body: TeamInput): Observable<TeamDetail> {
+    return this.send('POST', '/api/teams', body);
+  }
+
+  updateTeam(id: string, body: TeamInput): Observable<TeamDetail> {
+    return this.send('PUT', `/api/teams/${enc(id)}`, body);
+  }
+
+  deleteTeam(id: string): Observable<void> {
+    return this.send('DELETE', `/api/teams/${enc(id)}`);
+  }
+
+  addTeamMember(id: string, userId: string): Observable<TeamDetail> {
+    return this.send('POST', `/api/teams/${enc(id)}/members`, { user_id: userId });
+  }
+
+  removeTeamMember(id: string, userId: string): Observable<TeamDetail> {
+    return this.send('DELETE', `/api/teams/${enc(id)}/members/${enc(userId)}`);
+  }
+
+  searchUsers(q: string): Observable<User[]> {
+    return this.get('/api/users', { q });
   }
 
   skillFile(name: string, path: string, version?: string): Observable<SkillFileContent> {

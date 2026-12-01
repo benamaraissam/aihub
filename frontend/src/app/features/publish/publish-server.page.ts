@@ -3,12 +3,13 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api/api.service';
-import { AuthType, EnvVar, PackageRegistry, ServerCreateInput, ToolManifest, TransportType } from '../../core/api/models';
+import { AuthType, EnvVar, PackageRegistry, ServerCreateInput, ToolManifest, TransportType, Visibility } from '../../core/api/models';
 import { NotifyService } from '../../core/services/notify.service';
 import { json, splitList } from '../../core/utils/format';
 import { CodeBlockComponent } from '../../shared/components/code-block.component';
 import { ErrorAlertComponent } from '../../shared/components/error-alert.component';
 import { PageHeaderComponent } from '../../shared/components/page-header.component';
+import { VisibilityPickerComponent } from '../../shared/components/visibility-picker.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 
 export const STEPS = ['Identity', 'Distribution', 'Capabilities', 'Authentication', 'Review'] as const;
@@ -25,6 +26,7 @@ export interface ServerForm {
   license: string;
   tags: string;
   category_slug: string;
+  visibility: Visibility;
   auth_type: AuthType;
   authorization_servers: string;
   scopes_supported: string;
@@ -84,7 +86,7 @@ const STEP_FIELDS: [keyof ServerForm, string][][] = [
 
 @Component({
   selector: 'app-publish-server-page',
-  imports: [FormsModule, PageHeaderComponent, CodeBlockComponent, ErrorAlertComponent, IconComponent],
+  imports: [FormsModule, PageHeaderComponent, CodeBlockComponent, ErrorAlertComponent, IconComponent, VisibilityPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './publish-server.page.html',
 })
@@ -110,6 +112,7 @@ export class PublishServerPage {
     license: 'MIT',
     tags: '',
     category_slug: '',
+    visibility: 'public',
     auth_type: 'none',
     authorization_servers: '',
     scopes_supported: '',
@@ -210,6 +213,7 @@ export class PublishServerPage {
       license: f.license || null,
       tags: splitList(f.tags),
       category_slug: f.category_slug || null,
+      visibility: f.visibility,
       auth_type: f.auth_type,
       oauth_metadata:
         f.auth_type === 'oauth2'

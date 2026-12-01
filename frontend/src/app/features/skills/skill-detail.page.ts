@@ -3,7 +3,8 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api/api.service';
-import { JsonObject } from '../../core/api/models';
+import { JsonObject, canManage } from '../../core/api/models';
+import { SharingPanelComponent } from '../../shared/components/sharing-panel.component';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppConfigService } from '../../core/config/app-config.service';
 import { NotifyService } from '../../core/services/notify.service';
@@ -37,6 +38,7 @@ function display(value: unknown): string {
     EmptyStateComponent,
     FileBrowserComponent,
     FileViewerComponent,
+    SharingPanelComponent,
     BytesPipe,
     CompactNumberPipe,
     ShortDatePipe,
@@ -61,6 +63,8 @@ export class SkillDetailPage {
     params: () => ({ name: this.name(), signedIn: this.auth.isAuthenticated() }),
     stream: ({ params }) => this.api.skill(params.name),
   });
+
+  protected readonly canManage = computed(() => canManage(this.skill.hasValue() ? this.skill.value().access : undefined));
 
   protected readonly version = computed(() => {
     if (!this.skill.hasValue()) return null;

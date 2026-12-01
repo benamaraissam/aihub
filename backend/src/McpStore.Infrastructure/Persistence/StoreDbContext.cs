@@ -28,6 +28,12 @@ public abstract class StoreDbContext(DbContextOptions options) : DbContext(optio
 
     public DbSet<SkillFileEntity> SkillFiles => Set<SkillFileEntity>();
 
+    public DbSet<TeamEntity> Teams => Set<TeamEntity>();
+
+    public DbSet<TeamMemberEntity> TeamMembers => Set<TeamMemberEntity>();
+
+    public DbSet<ShareEntity> Shares => Set<ShareEntity>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

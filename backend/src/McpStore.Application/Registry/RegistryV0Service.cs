@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using McpStore.Application.Abstractions;
+using McpStore.Application.Access;
 using McpStore.Application.Exceptions;
 using McpStore.Application.Options;
 using McpStore.Domain.Entities;
@@ -23,14 +24,15 @@ public interface IRegistryV0Service
     Task<JsonObject> VersionAsync(string serverName, string version, CancellationToken cancellationToken = default);
 }
 
-internal sealed class RegistryV0Service(IStoreDbContext db, IOptions<StoreOptions> storeOptions) : IRegistryV0Service
+internal sealed class RegistryV0Service(IStoreDbContext db, ICurrentUser currentUser, IOptions<StoreOptions> storeOptions) : IRegistryV0Service
 {
     public const string OfficialMeta = "io.modelcontextprotocol.registry/official";
 
     public async Task<JsonObject> ListAsync(string? search, int limit, string? cursor, string? version, CancellationToken cancellationToken = default)
     {
         limit = Math.Clamp(limit, 1, 100);
-        var q = db.Servers.AsNoTracking().Include(s => s.Versions).Where(s => s.Status == PublicationStatus.Approved);
+        var viewer = await db.ViewerAsync(currentUser, cancellationToken);
+        var q = db.Servers.AsNoTracking().Include(s => s.Versions).VisibleTo(db, viewer);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var like = $"%{search.Trim().ToLowerInvariant()}%";
@@ -86,8 +88,9 @@ internal sealed class RegistryV0Service(IStoreDbContext db, IOptions<StoreOption
 
     private async Task<ServerEntity> ByNameAsync(string name, CancellationToken ct)
     {
-        var server = await db.Servers.AsNoTracking().Include(s => s.Versions)
-            .FirstOrDefaultAsync(s => s.Name == name && s.Status == PublicationStatus.Approved, ct);
+        var viewer = await db.ViewerAsync(currentUser, ct);
+        var server = await db.Servers.AsNoTracking().Include(s => s.Versions).VisibleTo(db, viewer)
+            .FirstOrDefaultAsync(s => s.Name == name, ct);
         return server is { Versions.Count: > 0 } ? server : throw new NotFoundException("Server not found");
     }
 

@@ -18,7 +18,7 @@ import { IconComponent } from '../icon/icon.component';
           <app-icon name="sparkles" [size]="15" />
         </span>
         <div class="min-w-0 flex-1 sm:w-56 sm:flex-none">
-          <span class="block truncate font-mono text-sm font-semibold text-ink group-hover:text-primary-600 dark:group-hover:text-primary-400">{{ s.name }}</span>
+          <span class="flex items-center gap-1"><span class="truncate font-mono text-sm font-semibold text-ink group-hover:text-primary-600 dark:group-hover:text-primary-400">{{ s.name }}</span>@if (s.visibility === 'private') {<app-icon name="lock" [size]="12" svgClass="text-ink-tertiary" label="Private" />}</span>
           <p class="truncate text-[11px] text-ink-tertiary">{{ s.owner.display_name || s.owner.username }} · {{ s.updated_at | timeAgo }}</p>
         </div>
         <p class="hidden min-w-0 flex-1 truncate text-sm text-ink-secondary xl:block">{{ s.description }}</p>
@@ -43,7 +43,7 @@ import { IconComponent } from '../icon/icon.component';
             <app-icon name="sparkles" [size]="18" />
           </span>
           <div class="min-w-0 flex-1">
-            <h3 class="truncate font-mono text-[14px] font-semibold leading-5 text-ink group-hover:text-primary-600 dark:group-hover:text-primary-400">{{ s.name }}</h3>
+            <div class="flex items-center gap-1"><h3 class="truncate font-mono text-[14px] font-semibold leading-5 text-ink group-hover:text-primary-600 dark:group-hover:text-primary-400">{{ s.name }}</h3>@if (s.visibility === 'private') {<app-icon name="lock" [size]="13" svgClass="text-ink-tertiary" label="Private" />}</div>
             <p class="mt-0.5 truncate text-[11px] leading-4 text-ink-tertiary">{{ s.owner.display_name || s.owner.username }} · {{ s.updated_at | timeAgo }}</p>
           </div>
           @if (s.latest_version; as v) {

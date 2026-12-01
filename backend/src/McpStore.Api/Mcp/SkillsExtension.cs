@@ -3,6 +3,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using McpStore.Application.Abstractions;
+using McpStore.Application.Access;
 using McpStore.Domain.Entities;
 using McpStore.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -63,8 +64,7 @@ internal static class SkillsExtension
             throw new McpProtocolException("Invalid cursor", McpErrorCode.InvalidParams);
         }
 
-        var db = Db(context);
-        var query = Approved(db).OrderBy(s => s.Name);
+        var query = (await VisibleAsync(context, ct)).OrderBy(s => s.Name);
         var total = await query.CountAsync(ct);
         var page = await query.Skip(offset).Take(PageSize).ToListAsync(ct);
         var result = Envelope();
@@ -86,7 +86,7 @@ internal static class SkillsExtension
             throw new McpProtocolException($"'{uri}' is not a skill root or SKILL.md URI", McpErrorCode.InvalidParams);
         }
 
-        var skill = await FindAsync(Db(context), name, ct);
+        var skill = await FindAsync(context, name, ct);
         var result = Envelope();
         result["skill"] = Entry(skill, SkillUris.Latest(skill));
         return result;
@@ -96,7 +96,7 @@ internal static class SkillsExtension
     {
         var uri = context.Params?["uri"]?.GetValue<string>();
         var (name, directory) = SkillUris.Parse(uri);
-        var skill = await FindAsync(Db(context), name, ct);
+        var skill = await FindAsync(context, name, ct);
         var version = SkillUris.Latest(skill);
         var prefix = directory.Length == 0 ? string.Empty : directory + "/";
         if (directory.Length > 0 && !version.Files.Any(f => f.Path.StartsWith(prefix, StringComparison.Ordinal)))
@@ -149,7 +149,7 @@ internal static class SkillsExtension
 
     private static async ValueTask<ListResourcesResult> ListResourcesAsync(RequestContext<ListResourcesRequestParams> context, CancellationToken ct)
     {
-        var skills = await Approved(Db(context)).OrderBy(s => s.Name).Take(500).ToListAsync(ct);
+        var skills = await (await VisibleAsync(context, ct)).OrderBy(s => s.Name).Take(500).ToListAsync(ct);
         return new ListResourcesResult
         {
             Resources = skills.Select(s => new Resource
@@ -167,7 +167,7 @@ internal static class SkillsExtension
     {
         var uri = context.Params?.Uri;
         var (name, path) = SkillUris.Parse(uri);
-        var skill = await FindAsync(Db(context), name, ct);
+        var skill = await FindAsync(context, name, ct);
         var file = SkillUris.Latest(skill).Files.FirstOrDefault(f => f.Path == path)
             ?? throw new McpProtocolException($"File '{path}' not found in skill '{name}'", McpErrorCode.ResourceNotFound);
         var canonical = SkillUris.For(name, file.Path);
@@ -217,14 +217,20 @@ internal static class SkillsExtension
         ["cacheScope"] = CacheScopeValue,
     };
 
-    private static IStoreDbContext Db(MessageContext context) =>
-        (context.Services ?? throw new InvalidOperationException("No request services")).GetRequiredService<IStoreDbContext>();
+    private static IServiceProvider Services(MessageContext context) =>
+        context.Services ?? throw new InvalidOperationException("No request services");
 
-    private static IQueryable<SkillEntity> Approved(IStoreDbContext db) =>
-        db.Skills.AsNoTracking().Include(s => s.Versions).ThenInclude(v => v.Files).Where(s => s.Status == PublicationStatus.Approved);
+    /// <summary>Skills the caller may see (public approved, owned, shared, or all for admins).</summary>
+    private static async Task<IQueryable<SkillEntity>> VisibleAsync(MessageContext context, CancellationToken ct)
+    {
+        var services = Services(context);
+        var db = services.GetRequiredService<IStoreDbContext>();
+        var viewer = await db.ViewerAsync(services.GetRequiredService<ICurrentUser>(), ct);
+        return db.Skills.AsNoTracking().Include(s => s.Versions).ThenInclude(v => v.Files).VisibleTo(db, viewer);
+    }
 
-    private static async Task<SkillEntity> FindAsync(IStoreDbContext db, string name, CancellationToken ct) =>
-        await Approved(db).FirstOrDefaultAsync(s => s.Name == name, ct)
+    private static async Task<SkillEntity> FindAsync(MessageContext context, string name, CancellationToken ct) =>
+        await (await VisibleAsync(context, ct)).FirstOrDefaultAsync(s => s.Name == name, ct)
         ?? throw new McpProtocolException($"Unknown skill '{name}'", McpErrorCode.InvalidParams);
 
     internal static string Serialize(JsonNode node) => node.ToJsonString(new JsonSerializerOptions { WriteIndented = false });

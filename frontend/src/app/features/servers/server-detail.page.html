@@ -21,6 +21,9 @@
             @if (s.status !== 'approved') {
               <app-status-badge [status]="s.status" />
             }
+            @if (s.visibility === 'private') {
+              <span class="badge badge-outline" data-testid="private-badge"><app-icon name="lock" [size]="12" /> Private</span>
+            }
           </div>
           <p class="truncate font-mono text-xs text-ink-tertiary">{{ s.name }}</p>
           <p class="mt-1.5 line-clamp-2 max-w-3xl text-sm text-ink-secondary">{{ s.summary }}</p>
@@ -141,6 +144,14 @@
             @case ('skills') {
               <mat-tab label="Skills">
                 <ng-template matTabContent><app-bundled-skills [slug]="s.slug" /></ng-template>
+              </mat-tab>
+            }
+            @case ('sharing') {
+              <mat-tab>
+                <ng-template mat-tab-label><app-icon name="users" [size]="14" /> Sharing</ng-template>
+                <ng-template matTabContent>
+                  <app-sharing-panel kind="servers" [target]="s.slug" [visibility]="s.visibility" (changed)="server.reload()" />
+                </ng-template>
               </mat-tab>
             }
           }

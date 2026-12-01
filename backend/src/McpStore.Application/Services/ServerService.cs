@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using FluentValidation;
 using ValidationException = McpStore.Application.Exceptions.ValidationException;
 using McpStore.Application.Abstractions;
+using McpStore.Application.Access;
 using McpStore.Application.Common;
 using McpStore.Application.DTOs;
 using McpStore.Application.Exceptions;
@@ -37,7 +38,8 @@ internal sealed class ServerService(
         var auth = EnumWire.ParseOptional<AuthType>(query.Auth, "auth");
         var transport = EnumWire.ParseOptional<TransportType>(query.Transport, "transport");
 
-        var q = db.ServersWithDetails().Where(s => s.Status == PublicationStatus.Approved);
+        var viewer = await db.ViewerAsync(currentUser, cancellationToken);
+        var q = db.ServersWithDetails().VisibleTo(db, viewer);
         if (!string.IsNullOrWhiteSpace(query.Q))
         {
             var like = CatalogQueries.Like(query.Q);
@@ -84,8 +86,10 @@ internal sealed class ServerService(
 
     public async Task<IReadOnlyList<ServerSummaryDto>> FeaturedAsync(CancellationToken cancellationToken = default)
     {
+        var viewer = await db.ViewerAsync(currentUser, cancellationToken);
         var rows = await db.ServersWithDetails()
-            .Where(s => s.Status == PublicationStatus.Approved && s.IsFeatured)
+            .VisibleTo(db, viewer)
+            .Where(s => s.IsFeatured)
             .OrderByDescending(s => s.InstallCount)
             .Take(8)
             .ToListAsync(cancellationToken);
@@ -94,8 +98,8 @@ internal sealed class ServerService(
 
     public async Task<ServerDetailDto> GetAsync(string idOrSlug, CancellationToken cancellationToken = default)
     {
-        var server = await FindVisibleAsync(idOrSlug, cancellationToken);
-        return await DetailAsync(server, cancellationToken);
+        var (server, access) = await FindAsync(idOrSlug, AccessLevel.Viewer, cancellationToken);
+        return await DetailAsync(server, access, cancellationToken);
     }
 
     public async Task<ServerDetailDto> CreateAsync(ServerCreateRequest request, CancellationToken cancellationToken = default)
@@ -130,7 +134,8 @@ internal sealed class ServerService(
             OwnerId = userId,
             AuthType = request.AuthType,
             OAuthMetadata = request.OauthMetadata,
-            Status = currentUser.IsAdmin || !Store.RequireModeration ? PublicationStatus.Approved : PublicationStatus.Pending,
+            Visibility = request.Visibility,
+            Status = Publication.InitialStatus(request.Visibility, currentUser.IsAdmin, Store.RequireModeration),
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -145,8 +150,7 @@ internal sealed class ServerService(
     {
         ArgumentNullException.ThrowIfNull(request);
         currentUser.RequireUserId();
-        var server = await db.FindServerAsync(idOrSlug, cancellationToken);
-        currentUser.EnsureManage(server.OwnerId);
+        var (server, access) = await FindAsync(idOrSlug, AccessLevel.Manager, cancellationToken);
         await updateValidator.EnsureValidAsync(request, cancellationToken);
 
         if (request.Title is not null)
@@ -210,16 +214,21 @@ internal sealed class ServerService(
             server.Status = PublicationStatus.Pending;
         }
 
+        if (request.Visibility is { } visibility && visibility != server.Visibility)
+        {
+            server.Visibility = visibility;
+            server.Status = Publication.StatusAfterVisibilityChange(server.Status, visibility, currentUser.IsAdmin, Store.RequireModeration);
+        }
+
         server.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
-        return await DetailAsync(server, cancellationToken);
+        return await DetailAsync(server, access, cancellationToken);
     }
 
     public async Task DeleteAsync(string idOrSlug, CancellationToken cancellationToken = default)
     {
         currentUser.RequireUserId();
-        var server = await db.FindServerAsync(idOrSlug, cancellationToken);
-        currentUser.EnsureManage(server.OwnerId);
+        var (server, _) = await FindAsync(idOrSlug, AccessLevel.Owner, cancellationToken);
         var installs = await db.Installs.Where(i => i.TargetType == InstallTarget.Server && i.TargetId == server.Id).ToListAsync(cancellationToken);
         db.Installs.RemoveRange(installs);
         db.Servers.Remove(server);
@@ -230,8 +239,7 @@ internal sealed class ServerService(
     {
         ArgumentNullException.ThrowIfNull(request);
         currentUser.RequireUserId();
-        var server = await db.FindServerAsync(idOrSlug, cancellationToken);
-        currentUser.EnsureManage(server.OwnerId);
+        var (server, _) = await FindAsync(idOrSlug, AccessLevel.Manager, cancellationToken);
         await versionValidator.EnsureValidAsync(request, cancellationToken);
         if (server.Versions.Any(v => v.Version == request.Version))
         {
@@ -267,8 +275,10 @@ internal sealed class ServerService(
             return [];
         }
 
+        var viewer = await db.ViewerAsync(currentUser, cancellationToken);
         var skills = await db.SkillsWithDetails()
-            .Where(s => names.Contains(s.Name) && s.Status == PublicationStatus.Approved)
+            .VisibleTo(db, viewer)
+            .Where(s => names.Contains(s.Name))
             .ToListAsync(cancellationToken);
         return skills.OrderBy(s => names.IndexOf(s.Name)).Select(s => s.ToSummaryDto()).ToList();
     }
@@ -332,27 +342,28 @@ internal sealed class ServerService(
 
     public async Task<IReadOnlyList<ServerSummaryDto>> MineAsync(CancellationToken cancellationToken = default)
     {
-        var userId = currentUser.RequireUserId();
-        var rows = await db.ServersWithDetails().Where(s => s.OwnerId == userId).OrderByDescending(s => s.UpdatedAt).ToListAsync(cancellationToken);
+        currentUser.RequireUserId();
+        var viewer = await db.ViewerAsync(currentUser, cancellationToken);
+        var rows = await db.ServersWithDetails().ManagedBy(db, viewer).OrderByDescending(s => s.UpdatedAt).ToListAsync(cancellationToken);
         return rows.Select(s => s.ToSummaryDto(Store)).ToList();
     }
 
-    private async Task<ServerEntity> FindVisibleAsync(string idOrSlug, CancellationToken ct)
+    private async Task<ServerEntity> FindVisibleAsync(string idOrSlug, CancellationToken ct) =>
+        (await FindAsync(idOrSlug, AccessLevel.Viewer, ct)).Server;
+
+    private async Task<(ServerEntity Server, AccessLevel Access)> FindAsync(string idOrSlug, AccessLevel required, CancellationToken ct)
     {
         var server = await db.FindServerAsync(idOrSlug, ct);
-        if (server.Status != PublicationStatus.Approved && !currentUser.CanManage(server.OwnerId))
-        {
-            throw new NotFoundException("Server not found");
-        }
-
-        return server;
+        var access = await db.AccessAsync(await db.ViewerAsync(currentUser, ct), server, ct);
+        access.Ensure(required, "Server not found");
+        return (server, access);
     }
 
-    private async Task<ServerDetailDto> DetailAsync(ServerEntity server, CancellationToken ct)
+    private async Task<ServerDetailDto> DetailAsync(ServerEntity server, AccessLevel access, CancellationToken ct)
     {
         var installed = currentUser.UserId is { } uid && await db.Installs.AnyAsync(
             i => i.UserId == uid && i.TargetType == InstallTarget.Server && i.TargetId == server.Id, ct);
-        return server.ToDetailDto(Store, installed);
+        return server.ToDetailDto(Store, installed, access);
     }
 
     private static ServerVersionEntity PickVersion(ServerEntity server, string? version) =>

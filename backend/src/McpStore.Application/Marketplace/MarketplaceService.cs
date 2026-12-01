@@ -43,7 +43,7 @@ internal sealed class MarketplaceService(IStoreDbContext db, IGitMarketplace git
     public async Task<FileDownload> ServerArchiveAsync(string slug, CancellationToken cancellationToken = default)
     {
         var server = await db.Servers.AsNoTracking().Include(s => s.Versions).Include(s => s.Owner)
-            .FirstOrDefaultAsync(s => s.Slug == slug && s.Status == PublicationStatus.Approved, cancellationToken);
+            .FirstOrDefaultAsync(s => s.Slug == slug && s.Status == PublicationStatus.Approved && s.Visibility == Visibility.Public, cancellationToken);
         if (server?.LatestVersion is not { } version)
         {
             throw new NotFoundException("Server not found");
@@ -55,7 +55,7 @@ internal sealed class MarketplaceService(IStoreDbContext db, IGitMarketplace git
     public async Task<FileDownload> SkillArchiveAsync(string name, CancellationToken cancellationToken = default)
     {
         var skill = await db.Skills.AsNoTracking().Include(s => s.Versions).ThenInclude(v => v.Files).Include(s => s.Owner)
-            .FirstOrDefaultAsync(s => s.Name == name && s.Status == PublicationStatus.Approved, cancellationToken);
+            .FirstOrDefaultAsync(s => s.Name == name && s.Status == PublicationStatus.Approved && s.Visibility == Visibility.Public, cancellationToken);
         if (skill?.LatestVersion is not { } version)
         {
             throw new NotFoundException("Skill not found");
@@ -99,9 +99,9 @@ internal sealed class MarketplaceService(IStoreDbContext db, IGitMarketplace git
     private async Task<(List<(ServerEntity, ServerVersionEntity)> Servers, List<(SkillEntity, SkillVersionEntity)> Skills)> CatalogueAsync(CancellationToken ct)
     {
         var servers = await db.Servers.AsNoTracking().Include(s => s.Versions).Include(s => s.Owner).Include(s => s.Category)
-            .Where(s => s.Status == PublicationStatus.Approved).OrderBy(s => s.Name).ToListAsync(ct);
+            .Where(s => s.Status == PublicationStatus.Approved && s.Visibility == Visibility.Public).OrderBy(s => s.Name).ToListAsync(ct);
         var skills = await db.Skills.AsNoTracking().Include(s => s.Versions).ThenInclude(v => v.Files).Include(s => s.Owner)
-            .Where(s => s.Status == PublicationStatus.Approved).OrderBy(s => s.Name).ToListAsync(ct);
+            .Where(s => s.Status == PublicationStatus.Approved && s.Visibility == Visibility.Public).OrderBy(s => s.Name).ToListAsync(ct);
         return (
             servers.Where(s => s.LatestVersion is not null).Select(s => (s, s.LatestVersion!)).ToList(),
             skills.Where(s => s.LatestVersion is not null).Select(s => (s, s.LatestVersion!)).ToList());

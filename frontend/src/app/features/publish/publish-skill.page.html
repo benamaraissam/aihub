@@ -126,6 +126,11 @@
 
     <section class="space-y-4">
       <div>
+        <span class="field-label">Visibility</span>
+        <app-visibility-picker [stacked]="true" [value]="meta().visibility" (valueChange)="setMeta('visibility', $event)" />
+        <p class="field-hint mt-1">Applies to a new skill; new versions keep the existing visibility.</p>
+      </div>
+      <div>
         <label class="field-label" for="sk-version">Version <span class="text-error-500">*</span></label>
         <input id="sk-version" class="input-field font-mono" [ngModel]="meta().version" (ngModelChange)="setMeta('version', $event)" />
       </div>

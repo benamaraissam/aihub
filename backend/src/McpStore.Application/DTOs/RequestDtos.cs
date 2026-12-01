@@ -61,6 +61,9 @@ public sealed record ServerCreateRequest
 
     public OAuthResourceMetadata? OauthMetadata { get; init; }
 
+    /// <summary><c>public</c> (listed for everyone after moderation) or <c>private</c> (owner, shares, admins).</summary>
+    public Visibility Visibility { get; init; } = Visibility.Public;
+
     public ServerVersionRequest? InitialVersion { get; init; }
 }
 
@@ -88,6 +91,8 @@ public sealed record ServerUpdateRequest
     public AuthType? AuthType { get; init; }
 
     public OAuthResourceMetadata? OauthMetadata { get; init; }
+
+    public Visibility? Visibility { get; init; }
 }
 
 public sealed record ReviewRequest
@@ -123,6 +128,9 @@ public sealed record SkillPublishRequest
     public string? CategorySlug { get; init; }
 
     public string? RepositoryUrl { get; init; }
+
+    /// <summary>Visibility of a new skill (ignored for new versions of an existing one; default public).</summary>
+    public Visibility? Visibility { get; init; }
 }
 
 public sealed record SkillUpdateRequest
@@ -132,6 +140,8 @@ public sealed record SkillUpdateRequest
     public string? CategorySlug { get; init; }
 
     public string? RepositoryUrl { get; init; }
+
+    public Visibility? Visibility { get; init; }
 }
 
 public sealed record ModerationRequest

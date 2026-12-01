@@ -1,5 +1,7 @@
+using McpStore.Application.Common;
 using McpStore.Application.DTOs;
 using McpStore.Application.Interfaces;
+using McpStore.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -11,6 +13,27 @@ namespace McpStore.Api.Controllers;
 [Tags("skills")]
 public sealed class SkillsController(ISkillService skills) : ControllerBase
 {
+    /// <summary>Users and teams this skill is shared with (managers, owner, admins).</summary>
+    [HttpGet("{name}/shares")]
+    [Authorize]
+    public Task<IReadOnlyList<ShareDto>> Shares(string name, [FromServices] IShareService shares, CancellationToken cancellationToken) =>
+        shares.ListAsync(InstallTarget.Skill, name, cancellationToken);
+
+    /// <summary>Shares the skill with a user or a team (<c>viewer</c> = read-only, <c>manager</c> = edit and share); updates the role if already shared.</summary>
+    [HttpPost("{name}/shares")]
+    [Authorize]
+    public Task<ShareDto> Share(string name, ShareRequest request, [FromServices] IShareService shares, CancellationToken cancellationToken) =>
+        shares.UpsertAsync(InstallTarget.Skill, name, request, cancellationToken);
+
+    /// <summary>Revokes a share.</summary>
+    [HttpDelete("{name}/shares/{shareId:guid}")]
+    [Authorize]
+    public async Task<IActionResult> Unshare(string name, Guid shareId, [FromServices] IShareService shares, CancellationToken cancellationToken)
+    {
+        await shares.RemoveAsync(InstallTarget.Skill, name, shareId, cancellationToken);
+        return NoContent();
+    }
+
     /// <summary>Searches approved skills.</summary>
     /// <param name="q">Free text over name, description and tags.</param>
     /// <param name="category">Category slug.</param>
@@ -63,6 +86,7 @@ public sealed class SkillsController(ISkillService skills) : ControllerBase
             Tags = (form.Tags ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             CategorySlug = form.CategorySlug,
             RepositoryUrl = form.RepositoryUrl,
+            Visibility = EnumWire.ParseOptional<Visibility>(form.Visibility, "visibility"),
         };
         return StatusCode(StatusCodes.Status201Created, await skills.PublishZipAsync(stream, metadata, cancellationToken));
     }
@@ -150,4 +174,7 @@ public sealed class SkillUploadForm
     /// <summary>Repository URL.</summary>
     [FromForm(Name = "repository_url")]
     public string? RepositoryUrl { get; init; }
+
+    /// <summary><c>public</c> (default) or <c>private</c>, for a new skill.</summary>
+    public string? Visibility { get; init; }
 }

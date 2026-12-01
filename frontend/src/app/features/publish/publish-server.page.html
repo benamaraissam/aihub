@@ -40,6 +40,10 @@
       @case (0) {
         <div class="grid gap-5">
           <div>
+            <span class="field-label">Visibility</span>
+            <app-visibility-picker [value]="form().visibility" (valueChange)="set('visibility', $event)" />
+          </div>
+          <div>
             <label class="field-label" for="ps-name">Registry name <span class="text-error-500">*</span></label>
             <input
               id="ps-name"

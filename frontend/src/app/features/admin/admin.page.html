@@ -112,6 +112,9 @@
       <div class="skeleton h-48" aria-busy="true"></div>
     }
   </mat-tab>
+  <mat-tab label="Teams">
+    <ng-template matTabContent><app-teams-panel /></ng-template>
+  </mat-tab>
   <mat-tab label="Users">
     <ng-template matTabContent>
       @if (users.error()) {

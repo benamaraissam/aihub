@@ -27,6 +27,7 @@ export function server(overrides: Partial<ServerSummary> = {}): ServerSummary {
     is_verified: true,
     gateway_enabled: true,
     gateway_url: `${API}/gateway/io-github-modelcontextprotocol-time/mcp`,
+    visibility: 'public',
     install_count: 12,
     rating_avg: 4.5,
     rating_count: 2,

@@ -23,6 +23,9 @@ import { ServerIconComponent } from './server-icon.component';
             @if (s.is_verified) {
               <app-icon name="badge-check" [size]="14" svgClass="text-info-500" label="Verified publisher" />
             }
+            @if (s.visibility === 'private') {
+              <app-icon name="lock" [size]="12" svgClass="text-ink-tertiary" label="Private" />
+            }
           </div>
           <p class="truncate font-mono text-[11px] text-ink-tertiary">{{ s.name }}</p>
         </div>
@@ -49,6 +52,9 @@ import { ServerIconComponent } from './server-icon.component';
               @if (s.is_verified) {
                 <app-icon name="badge-check" [size]="15" svgClass="text-info-500" label="Verified publisher" />
               }
+            @if (s.visibility === 'private') {
+              <app-icon name="lock" [size]="13" svgClass="text-ink-tertiary" label="Private" />
+            }
             </div>
             <p class="mt-0.5 truncate font-mono text-[11px] leading-4 text-ink-tertiary">{{ s.name }}</p>
           </div>

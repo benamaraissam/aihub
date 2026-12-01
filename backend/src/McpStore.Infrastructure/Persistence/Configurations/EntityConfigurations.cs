@@ -68,6 +68,7 @@ internal sealed class ServerConfiguration : IEntityTypeConfiguration<ServerEntit
         b.Property(s => s.OAuthMetadata).HasNullableJsonConversion();
         b.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
         b.Property(s => s.AuthType).HasConversion<string>().HasMaxLength(20);
+        b.Property(s => s.Visibility).HasConversion<string>().HasMaxLength(20).HasDefaultValue(Domain.Enums.Visibility.Public).HasSentinel(Domain.Enums.Visibility.Public);
         b.Ignore(s => s.LatestVersion);
         b.HasOne(s => s.Category).WithMany().HasForeignKey(s => s.CategoryId).OnDelete(DeleteBehavior.SetNull);
         b.HasOne(s => s.Owner).WithMany().HasForeignKey(s => s.OwnerId).OnDelete(DeleteBehavior.Restrict);
@@ -138,6 +139,7 @@ internal sealed class SkillConfiguration : IEntityTypeConfiguration<SkillEntity>
         b.Property(s => s.Tags).HasJsonConversion();
         b.Property(s => s.TagIndex).HasMaxLength(2000);
         b.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
+        b.Property(s => s.Visibility).HasConversion<string>().HasMaxLength(20).HasDefaultValue(Domain.Enums.Visibility.Public).HasSentinel(Domain.Enums.Visibility.Public);
         b.Ignore(s => s.LatestVersion);
         b.HasOne(s => s.Category).WithMany().HasForeignKey(s => s.CategoryId).OnDelete(DeleteBehavior.SetNull);
         b.HasOne(s => s.Owner).WithMany().HasForeignKey(s => s.OwnerId).OnDelete(DeleteBehavior.Restrict);
@@ -169,3 +171,50 @@ internal sealed class SkillFileConfiguration : IEntityTypeConfiguration<SkillFil
     }
 }
 
+
+internal sealed class TeamConfiguration : IEntityTypeConfiguration<TeamEntity>
+{
+    public void Configure(EntityTypeBuilder<TeamEntity> b)
+    {
+        b.ToTable("teams");
+        b.HasIndex(t => t.Slug).IsUnique();
+        b.HasIndex(t => t.Name).IsUnique();
+        b.Property(t => t.Name).HasMaxLength(100);
+        b.Property(t => t.Slug).HasMaxLength(100);
+        b.Property(t => t.Description).HasMaxLength(500);
+        b.HasMany(t => t.Members).WithOne(m => m.Team).HasForeignKey(m => m.TeamId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class TeamMemberConfiguration : IEntityTypeConfiguration<TeamMemberEntity>
+{
+    public void Configure(EntityTypeBuilder<TeamMemberEntity> b)
+    {
+        b.ToTable("team_members");
+        b.HasIndex(m => new { m.TeamId, m.UserId }).IsUnique();
+        b.HasIndex(m => m.UserId);
+        b.HasOne(m => m.User).WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class ShareConfiguration : IEntityTypeConfiguration<ShareEntity>
+{
+    public void Configure(EntityTypeBuilder<ShareEntity> b)
+    {
+        b.ToTable("shares", t =>
+        {
+            t.HasCheckConstraint("ck_shares_target", "(\"ServerId\" IS NULL) <> (\"SkillId\" IS NULL)");
+            t.HasCheckConstraint("ck_shares_principal", "(\"UserId\" IS NULL) <> (\"TeamId\" IS NULL)");
+        });
+        b.HasIndex(s => new { s.ServerId, s.UserId, s.TeamId }).IsUnique();
+        b.HasIndex(s => new { s.SkillId, s.UserId, s.TeamId }).IsUnique();
+        b.HasIndex(s => s.UserId);
+        b.HasIndex(s => s.TeamId);
+        b.Property(s => s.Role).HasConversion<string>().HasMaxLength(20);
+        b.HasOne(s => s.Server).WithMany().HasForeignKey(s => s.ServerId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(s => s.Skill).WithMany().HasForeignKey(s => s.SkillId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(s => s.Team).WithMany().HasForeignKey(s => s.TeamId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<UserEntity>().WithMany().HasForeignKey(s => s.CreatedById).OnDelete(DeleteBehavior.SetNull);
+    }
+}

@@ -84,7 +84,8 @@ public sealed class SkillsTests(StoreApiFactory factory)
         created.GetProperty("status").GetString().Should().Be("pending");
         (await anonymous.Get("/api/skills/code-formatter")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await alice.Post("/api/skills", payload)).StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await bob.Post("/api/skills", payload)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        // Bob cannot see the pending skill: its name is reported as taken, without revealing it.
+        (await bob.Post("/api/skills", payload)).StatusCode.Should().Be(HttpStatusCode.Conflict);
 
         using var moderate = await admin.Post($"/api/admin/skills/{created.GetProperty("id").GetString()}/moderate", new { status = "approved" });
         moderate.StatusCode.Should().Be(HttpStatusCode.OK);

@@ -90,6 +90,8 @@ public record ServerSummaryDto
 
     public string? GatewayUrl { get; init; }
 
+    public Visibility Visibility { get; init; }
+
     public int InstallCount { get; init; }
 
     public double RatingAvg { get; init; }
@@ -124,6 +126,9 @@ public sealed record ServerDetailDto : ServerSummaryDto
     public IReadOnlyList<ServerVersionDto> Versions { get; init; } = [];
 
     public bool Installed { get; init; }
+
+    /// <summary>The caller's permission: <c>viewer</c>, <c>manager</c>, <c>owner</c> or <c>admin</c>.</summary>
+    public AccessLevel Access { get; init; }
 }
 
 public sealed record ReviewDto
@@ -208,6 +213,8 @@ public record SkillSummaryDto
 
     public PublicationStatus Status { get; init; }
 
+    public Visibility Visibility { get; init; }
+
     public bool IsFeatured { get; init; }
 
     public int InstallCount { get; init; }
@@ -234,6 +241,9 @@ public sealed record SkillDetailDto : SkillSummaryDto
     public IReadOnlyList<SkillVersionDto> Versions { get; init; } = [];
 
     public bool Installed { get; init; }
+
+    /// <summary>The caller's permission: <c>viewer</c>, <c>manager</c>, <c>owner</c> or <c>admin</c>.</summary>
+    public AccessLevel Access { get; init; }
 }
 
 /// <summary>Dry-run result of a skill validation (publish wizard).</summary>

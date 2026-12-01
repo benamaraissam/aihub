@@ -20,7 +20,6 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
             modelBuilder.Entity("McpStore.Domain.Entities.ApiTokenEntity", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
                     b.Property<long>("CreatedAt")
@@ -67,7 +66,6 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
             modelBuilder.Entity("McpStore.Domain.Entities.CategoryEntity", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
                     b.Property<long>("CreatedAt")
@@ -102,7 +100,6 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
             modelBuilder.Entity("McpStore.Domain.Entities.InstallEntity", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
                     b.Property<long>("CreatedAt")
@@ -132,7 +129,6 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
             modelBuilder.Entity("McpStore.Domain.Entities.ReviewEntity", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Body")
@@ -168,7 +164,6 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
             modelBuilder.Entity("McpStore.Domain.Entities.ServerEntity", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("AuthType")
@@ -270,6 +265,13 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
                     b.Property<long>("UpdatedAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Visibility")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Public");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
@@ -290,7 +292,6 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
             modelBuilder.Entity("McpStore.Domain.Entities.ServerVersionEntity", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("BundledSkills")
@@ -368,10 +369,59 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
                     b.ToTable("server_versions", (string)null);
                 });
 
+            modelBuilder.Entity("McpStore.Domain.Entities.ShareEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ServerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("SkillId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("TeamId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("TeamId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ServerId", "UserId", "TeamId")
+                        .IsUnique();
+
+                    b.HasIndex("SkillId", "UserId", "TeamId")
+                        .IsUnique();
+
+                    b.ToTable("shares", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_shares_principal", "(\"UserId\" IS NULL) <> (\"TeamId\" IS NULL)");
+
+                            t.HasCheckConstraint("ck_shares_target", "(\"ServerId\" IS NULL) <> (\"SkillId\" IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("McpStore.Domain.Entities.SkillEntity", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("CategoryId")
@@ -428,6 +478,13 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
                     b.Property<long>("UpdatedAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Visibility")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Public");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
@@ -445,7 +502,6 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
             modelBuilder.Entity("McpStore.Domain.Entities.SkillFileEntity", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Content")
@@ -483,7 +539,6 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
             modelBuilder.Entity("McpStore.Domain.Entities.SkillVersionEntity", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("AllowedTools")
@@ -530,10 +585,66 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
                     b.ToTable("skill_versions", (string)null);
                 });
 
+            modelBuilder.Entity("McpStore.Domain.Entities.TeamEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("teams", (string)null);
+                });
+
+            modelBuilder.Entity("McpStore.Domain.Entities.TeamMemberEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("TeamId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("team_members", (string)null);
+                });
+
             modelBuilder.Entity("McpStore.Domain.Entities.UserEntity", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("AvatarUrl")
@@ -665,6 +776,42 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
                     b.Navigation("Server");
                 });
 
+            modelBuilder.Entity("McpStore.Domain.Entities.ShareEntity", b =>
+                {
+                    b.HasOne("McpStore.Domain.Entities.UserEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("McpStore.Domain.Entities.ServerEntity", "Server")
+                        .WithMany()
+                        .HasForeignKey("ServerId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("McpStore.Domain.Entities.SkillEntity", "Skill")
+                        .WithMany()
+                        .HasForeignKey("SkillId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("McpStore.Domain.Entities.TeamEntity", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("McpStore.Domain.Entities.UserEntity", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Server");
+
+                    b.Navigation("Skill");
+
+                    b.Navigation("Team");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("McpStore.Domain.Entities.SkillEntity", b =>
                 {
                     b.HasOne("McpStore.Domain.Entities.CategoryEntity", "Category")
@@ -705,6 +852,25 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
                     b.Navigation("Skill");
                 });
 
+            modelBuilder.Entity("McpStore.Domain.Entities.TeamMemberEntity", b =>
+                {
+                    b.HasOne("McpStore.Domain.Entities.TeamEntity", "Team")
+                        .WithMany("Members")
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("McpStore.Domain.Entities.UserEntity", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Team");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("McpStore.Domain.Entities.ServerEntity", b =>
                 {
                     b.Navigation("Reviews");
@@ -720,6 +886,11 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
             modelBuilder.Entity("McpStore.Domain.Entities.SkillVersionEntity", b =>
                 {
                     b.Navigation("Files");
+                });
+
+            modelBuilder.Entity("McpStore.Domain.Entities.TeamEntity", b =>
+                {
+                    b.Navigation("Members");
                 });
 
             modelBuilder.Entity("McpStore.Domain.Entities.UserEntity", b =>

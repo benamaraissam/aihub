@@ -45,17 +45,6 @@ internal static class CatalogQueries
                 new Dictionary<string, string[]> { ["category_slug"] = [$"Unknown category '{slug}'"] });
     }
 
-    public static bool CanManage(this ICurrentUser user, Guid ownerId) =>
-        user.IsAuthenticated && (user.IsAdmin || user.UserId == ownerId);
-
-    public static void EnsureManage(this ICurrentUser user, Guid ownerId)
-    {
-        if (!user.CanManage(ownerId))
-        {
-            throw new ForbiddenException("You do not own this publication");
-        }
-    }
-
     public static string Like(string q) => $"%{q.Trim().ToLowerInvariant().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal)}%";
 
     public static (int Page, int PageSize) Paging(int page, int pageSize) =>
