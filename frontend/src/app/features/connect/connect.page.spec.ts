@@ -76,4 +76,11 @@ describe('ConnectPage', () => {
     expect(el.textContent).toContain(`"url": "${API}/mcp/saved"`);
     expect(el.querySelector('[data-testid="skills-scope-hint"]')?.textContent).toContain('you saved');
   });
+
+  it('explains what the VS Code gallery lists and that it needs https', async () => {
+    await flush();
+    expect(el.textContent).toContain('"chat.mcp.gallery.enabled": true');
+    expect(el.querySelector('[data-testid="gallery-scope"]')?.textContent).toContain('public, approved MCP servers');
+    expect(el.querySelector('[data-testid="gallery-https"]')?.textContent).toContain('https://127.0.0.1:5443/vscode');
+  });
 });

@@ -127,7 +127,27 @@
     <h2 id="registry-title" class="flex items-center gap-2 text-base font-semibold text-ink">
       <span class="step-dot">4</span> MCP Registry API <span class="text-xs font-normal text-ink-tertiary">(optional)</span>
     </h2>
-    <p class="text-sm text-ink-secondary">The catalogue implements the MCP Registry API (v0). Point VS Code's MCP gallery at the store to browse servers from the Extensions view.</p>
+    <p class="text-sm text-ink-secondary">
+      The catalogue implements the MCP Registry API (v0). Point VS Code's MCP gallery at the store to browse its MCP servers: in the Extensions view type
+      <code class="code-inline">&#64;mcp</code>, or open <b>Chat: Browse Customizations</b> → <b>MCP Gallery</b>. Each server shows under its title.
+    </p>
+    <p class="text-sm text-ink-secondary" data-testid="gallery-scope">
+      The gallery is anonymous, so it lists only <b>public, approved MCP servers</b> with an HTTP endpoint (their own or the gateway). Skills, private or shared
+      servers and servers waiting for approval never appear there: use the store endpoint (step 1) and the gateway URLs (step 2) for those.
+    </p>
+    @if (registry().galleryNeedsHttps) {
+      <div class="alert alert-warning text-sm" data-testid="gallery-https">
+        <app-icon name="triangle-alert" [size]="18" class="mt-0.5" />
+        <span>
+          VS Code only loads a gallery over <b>https</b>: with an <code class="code-inline">http://</code> URL it shows nothing ("Failed to fetch").
+          @if (registry().local) {
+            Locally, use the API's https endpoint, <code class="code-inline">https://127.0.0.1:5443/vscode</code>, with a trusted certificate (README → <i>MCP servers in VS Code's MCP gallery</i>).
+          } @else {
+            Use the store's https address.
+          }
+        </span>
+      </div>
+    }
     <div class="grid gap-4 md:grid-cols-2">
       <app-code-block title="VS Code · settings.json" [code]="registry().gallery" />
       <app-code-block title="terminal" [code]="registry().curl" />

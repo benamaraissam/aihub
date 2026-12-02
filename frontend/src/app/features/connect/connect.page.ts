@@ -61,7 +61,10 @@ export class ConnectPage {
     };
   });
   protected readonly registry = computed(() => ({
-    gallery: json({ 'chat.mcp.gallery.serviceUrl': `${this.apiOrigin}/vscode` }),
+    gallery: json({ 'chat.mcp.gallery.enabled': true, 'chat.mcp.gallery.serviceUrl': `${this.apiOrigin}/vscode` }),
+    /** VS Code fetches the gallery from its window, whose CSP only allows https. */
+    galleryNeedsHttps: this.apiOrigin.startsWith('http:'),
+    local: /^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(this.apiOrigin),
     curl: `curl "${this.apiOrigin}/v0/servers?search=postgres"`,
   }));
 }
