@@ -170,7 +170,7 @@ public sealed partial class RemoteConnector(IHttpClientFactory httpFactory, Time
         if (!response.IsSuccessStatusCode || json?["access_token"]?.GetValue<string>() is not { Length: > 0 } accessToken)
         {
             LogTokenFailed(_logger, tokenEndpoint.Host, (int)response.StatusCode, json?["error"]?.ToString());
-            throw new UpstreamException($"The authorization server refused the token request ({(int)response.StatusCode}): {OAuthError(json)}");
+            throw new UpstreamException($"The authorization server refused the token request ({(int)response.StatusCode}): {OAuthError(json)}", rejected: (int)response.StatusCode is 400 or 401);
         }
 
         DateTimeOffset? expiresAt = json["expires_in"] is JsonValue v && (v.TryGetValue<long>(out var seconds) || long.TryParse(v.ToString(), out seconds))

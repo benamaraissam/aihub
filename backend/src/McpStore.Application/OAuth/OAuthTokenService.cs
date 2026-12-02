@@ -36,6 +36,7 @@ internal sealed partial class OAuthTokenService(
     IUpstreamIdentity upstream,
     IUserProvisioningService provisioning,
     IMcpAccessTokenIssuer accessTokens,
+    IUserConnectionFlow userConnections,
     ISecretProtector secrets,
     IOptions<OAuthServerOptions> oauthOptions,
     IOptions<StoreOptions> storeOptions,
@@ -204,6 +205,14 @@ internal sealed partial class OAuthTokenService(
         }
 
         var user = await RefreshUpstreamAsync(grant, cancellationToken);
+
+        // A gateway server the user must still authorize at: no silent refresh, the client signs in again and the
+        // store chains the server's authorization into that sign-in.
+        if (await userConnections.NeedsConnectionAsync(user, grant.Resource, cancellationToken))
+        {
+            await RevokeGrantAsync(grant.Id, "account not connected to the server", cancellationToken);
+            throw OAuthException.InvalidGrant("Connect your account to this server: sign in again");
+        }
 
         // Rotate atomically: of two concurrent refreshes with the same token, the second is treated as a reuse.
         var rotated = await db.OAuthRefreshTokens

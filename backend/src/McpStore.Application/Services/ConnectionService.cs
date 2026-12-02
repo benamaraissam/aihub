@@ -692,15 +692,15 @@ internal sealed class ConnectionCredentials(
         var page = $"{storeOptions.Value.FrontendBase}/servers/{server.Slug}";
         if (userId is not { } uid)
         {
-            throw new ConflictException($"Connect your account to {server.Title} first: {page}");
+            throw new AccountNotConnectedException($"Connect your account to {server.Title} first: {page}");
         }
 
         var credential = await db.ServerCredentials.AsNoTracking().FirstOrDefaultAsync(c => c.ServerId == server.Id && c.UserId == uid, ct)
-            ?? throw new ConflictException($"Connect your account to {server.Title} first: sign in again from your MCP client, or open {page}");
+            ?? throw new AccountNotConnectedException($"Connect your account to {server.Title} first: sign in again from your MCP client, or open {page}");
         var values = secrets.Unprotect(credential.SecretsProtected);
         if (credential.ExpiresAt is null || credential.ExpiresAt > clock.GetUtcNow().AddSeconds(60))
         {
-            return values.GetValueOrDefault(UserTokens.AccessToken) ?? throw new ConflictException($"Connect your account to {server.Title} again: {page}");
+            return values.GetValueOrDefault(UserTokens.AccessToken) ?? throw new AccountNotConnectedException($"Connect your account to {server.Title} again: {page}");
         }
 
         var gate = UserTokens.Lock(server.Id, uid);
@@ -709,7 +709,7 @@ internal sealed class ConnectionCredentials(
         {
             // Another request may have refreshed it meanwhile.
             credential = await db.ServerCredentials.AsNoTracking().FirstOrDefaultAsync(c => c.ServerId == server.Id && c.UserId == uid, ct)
-                ?? throw new ConflictException($"Connect your account to {server.Title} first: {page}");
+                ?? throw new AccountNotConnectedException($"Connect your account to {server.Title} first: {page}");
             values = secrets.Unprotect(credential.SecretsProtected);
             if (credential.ExpiresAt is null || credential.ExpiresAt > clock.GetUtcNow().AddSeconds(60))
             {
@@ -718,7 +718,8 @@ internal sealed class ConnectionCredentials(
 
             if (values.GetValueOrDefault(UserTokens.RefreshToken) is not { } refresh || settings.TokenEndpoint is null)
             {
-                throw new ConflictException($"Your connection to {server.Title} expired: connect your account again at {page}");
+                await db.ServerCredentials.Where(c => c.ServerId == server.Id && c.UserId == uid).ExecuteDeleteAsync(ct);
+                throw new AccountNotConnectedException($"Your connection to {server.Title} expired: connect your account again at {page}");
             }
 
             var form = new Dictionary<string, string> { ["grant_type"] = "refresh_token", ["refresh_token"] = refresh };
@@ -732,9 +733,16 @@ internal sealed class ConnectionCredentials(
             {
                 tokens = await connector.RequestTokenAsync(new Uri(settings.TokenEndpoint), form, settings.ClientId, shared.GetValueOrDefault("client_secret"), ct);
             }
-            catch (UpstreamException)
+            catch (UpstreamException ex)
             {
-                throw new ConflictException($"Your connection to {server.Title} could not be renewed: connect your account again at {page}");
+                if (ex.Rejected)
+                {
+                    // Revoked or expired at the server's authorization server: forget it, the next sign-in asks again.
+                    await db.ServerCredentials.Where(c => c.ServerId == server.Id && c.UserId == uid).ExecuteDeleteAsync(ct);
+                    throw new AccountNotConnectedException($"Your connection to {server.Title} could not be renewed: connect your account again at {page}");
+                }
+
+                throw new ConflictException($"Your connection to {server.Title} could not be renewed right now: {ex.Message}");
             }
 
             await UserTokens.SaveAsync(db, secrets, clock, server.Id, uid, tokens, refresh, ct);

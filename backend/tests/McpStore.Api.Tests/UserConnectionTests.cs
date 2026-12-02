@@ -195,7 +195,7 @@ public sealed class UserConnectionTests(StoreApiFactory factory)
         // alice has not connected: her own requests are refused, bob's token is never used for her.
         var aliceId = await IdOf(alice);
         var aliceMissing = () => HeadersAsync(serverId, aliceId);
-        (await aliceMissing.Should().ThrowAsync<ConflictException>()).WithMessage("*Connect your account*");
+        (await aliceMissing.Should().ThrowAsync<AccountNotConnectedException>()).WithMessage("*Connect your account*");
 
         // Signing in again does not ask again.
         using var again = new OAuthFlow(factory);
@@ -207,7 +207,70 @@ public sealed class UserConnectionTests(StoreApiFactory factory)
         (await bob.Delete($"/api/servers/{slug}/connection/credential")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await bob.GetJson($"/api/servers/{slug}/connection")).GetProperty("credential").GetProperty("connected").GetBoolean().Should().BeFalse();
         var gone = () => HeadersAsync(serverId, bobId);
-        await gone.Should().ThrowAsync<ConflictException>();
+        await gone.Should().ThrowAsync<AccountNotConnectedException>();
+    }
+
+    [Fact]
+    public async Task A_client_signed_in_before_is_challenged_to_sign_in_again_and_the_authorization_is_chained()
+    {
+        await using var fake = await FakeOAuthServer.StartAsync();
+        using var alice = await factory.As("alice");
+        var (slug, _, gatewayUrl) = await CreateRemoteAsync(alice, fake.McpUrl);
+        (await alice.Put($"/api/servers/{slug}/connection", new { mode = "none", proxy_enabled = true })).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // alice's MCP client signed in to the gateway server while it was open...
+        using var flow = new OAuthFlow(factory);
+        var client = await flow.SignInAsync("Early Client", "alice", gatewayUrl);
+
+        // ...then the server starts asking each user to authorize at its own authorization server.
+        await SaveAuthorizationAsync(alice, slug, fake);
+        using (var challenged = await flow.CallMcpAsync(client.AccessToken, $"/gateway/{slug}/mcp"))
+        {
+            challenged.StatusCode.Should().Be(HttpStatusCode.Unauthorized, "a challenge makes the client sign in again");
+            var header = challenged.Headers.WwwAuthenticate.ToString();
+            header.Should().Contain("error=\"invalid_token\"").And.Contain($"/.well-known/oauth-protected-resource/gateway/{slug}/mcp");
+        }
+
+        // No silent refresh: the client has to sign in again.
+        using (var refresh = await flow.RefreshAsync(client.ClientId, client.RefreshToken))
+        {
+            refresh.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await refresh.Content.ReadAsStringAsync(HttpJson.Ct)).Should().Contain("invalid_grant").And.Contain("Connect your account");
+        }
+
+        // The new sign-in continues at the server's authorization server.
+        var (_, fields) = await flow.ConsentAsync(OAuthFlow.AuthorizeQuery(client.ClientId, OAuthFlow.Redirect(), Pkce.Create().Challenge, gatewayUrl));
+        using var callback = await flow.CallbackAsync(await flow.SignInUpstreamAsync(await flow.ChooseProviderAsync(fields), "alice"));
+        callback.Headers.Location!.GetLeftPart(UriPartial.Path).Should().Be(fake.Base + "/authorize");
+
+        // A personal access token cannot sign in again: it keeps the 409 with the link to the server page.
+        using (var pat = await McpRpc.Post2026Async(alice, $"/gateway/{slug}/mcp", "tools/list", null, 1))
+        {
+            pat.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        }
+    }
+
+    [Fact]
+    public async Task A_token_revoked_at_the_server_is_forgotten_so_the_next_sign_in_asks_again()
+    {
+        await using var fake = await FakeOAuthServer.StartAsync();
+        using var alice = await factory.As("alice");
+        var (slug, serverId, _) = await CreateRemoteAsync(alice, fake.McpUrl);
+        await SaveAuthorizationAsync(alice, slug, fake);
+
+        using var start = await alice.Post($"/api/servers/{slug}/connection/authorize", new { return_path = $"/servers/{slug}" });
+        fake.ExpiresIn = 30;
+        using var upstreamBrowser = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
+        using var approved = await upstreamBrowser.GetAsync(new Uri((await start.Json()).GetProperty("authorization_url").GetString()!), HttpJson.Ct);
+        using var anonymous = factory.Anonymous();
+        var page = (await anonymous.Get(approved.Headers.Location!.PathAndQuery)).Headers.Location!;
+        (await alice.Post("/api/connections/callback", new { code = OAuthFlow.Query(page, "code"), state = OAuthFlow.Query(page, "state") })).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        fake.RejectRefresh = true;
+        var aliceId = await IdOf(alice);
+        var renew = () => HeadersAsync(serverId, aliceId);
+        (await renew.Should().ThrowAsync<AccountNotConnectedException>()).WithMessage("*connect your account again*");
+        (await alice.GetJson($"/api/servers/{slug}/connection")).GetProperty("credential").GetProperty("connected").GetBoolean().Should().BeFalse();
     }
 
     [Fact]

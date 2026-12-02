@@ -41,6 +41,12 @@ public interface IUserConnectionFlow
     /// </summary>
     Task<Uri?> ChainAsync(UserEntity user, string resource, string browserBindingHash, Uri clientRedirect, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The user still has to connect their account to the gateway server of <paramref name="resource"/>: the store then
+    /// refuses to refresh that resource's tokens, so the client signs in again and the authorization is chained.
+    /// </summary>
+    Task<bool> NeedsConnectionAsync(UserEntity user, string resource, CancellationToken cancellationToken);
+
     /// <summary>The server's redirect to <c>/oauth/upstream/callback</c>: where to send the browser next.</summary>
     Task<Uri> CallbackAsync(UpstreamCallback callback, string? browserBinding, CancellationToken cancellationToken);
 

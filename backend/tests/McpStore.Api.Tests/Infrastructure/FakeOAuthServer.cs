@@ -43,6 +43,9 @@ public sealed class FakeOAuthServer : IAsyncDisposable
 
     public bool AdvertiseTokenExchange { get; set; }
 
+    /// <summary>Refuse every refresh token (the user revoked the store's access at this server).</summary>
+    public bool RejectRefresh { get; set; }
+
     public int RefreshCount { get; private set; }
 
     public int ExchangeCount { get; private set; }
@@ -124,7 +127,7 @@ public sealed class FakeOAuthServer : IAsyncDisposable
                     LastResource = form["resource"];
                     return Issue(issued.User);
                 case "refresh_token":
-                    if (!_refreshTokens.TryRemove(form["refresh_token"].ToString(), out var user))
+                    if (!_refreshTokens.TryRemove(form["refresh_token"].ToString(), out var user) || RejectRefresh)
                     {
                         return Error("invalid_grant");
                     }

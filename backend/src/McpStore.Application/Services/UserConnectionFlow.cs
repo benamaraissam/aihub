@@ -60,26 +60,7 @@ internal sealed partial class UserConnectionFlow(
     {
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(clientRedirect);
-        var prefix = Store.PublicBase + "/gateway/";
-        if (!resource.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !resource.EndsWith("/mcp", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        var slug = resource[prefix.Length..^"/mcp".Length];
-        var server = await db.Servers.Include(s => s.Versions).FirstOrDefaultAsync(s => s.Slug == slug, cancellationToken);
-        if (server?.Connection is not { Method: UserTokenMethod.Authorization } settings || !server.GatewayEnabled)
-        {
-            return null;
-        }
-
-        var teams = await db.TeamMembers.Where(m => m.UserId == user.Id).Select(m => m.TeamId).ToListAsync(cancellationToken);
-        if (await db.AccessAsync(new Viewer(user.Id, user.IsAdmin, teams), server, cancellationToken) < AccessLevel.Viewer)
-        {
-            return null;
-        }
-
-        if (await HasUsableCredentialAsync(server.Id, user.Id, cancellationToken))
+        if (await ServerToConnectAsync(user, resource, cancellationToken) is not { } server || server.Connection is not { } settings)
         {
             return null;
         }
@@ -96,6 +77,38 @@ internal sealed partial class UserConnectionFlow(
         });
         LogChained(logger, server.Slug, user.Id);
         return AuthorizeUrl(server, settings, state, verifier);
+    }
+
+    public async Task<bool> NeedsConnectionAsync(UserEntity user, string resource, CancellationToken cancellationToken) =>
+        await ServerToConnectAsync(user, resource, cancellationToken) is not null;
+
+    /// <summary>
+    /// The gateway server of <paramref name="resource"/> when it acts as each user by authorization, the user can see it
+    /// and has no usable token for it yet.
+    /// </summary>
+    private async Task<ServerEntity?> ServerToConnectAsync(UserEntity user, string resource, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        var prefix = Store.PublicBase + "/gateway/";
+        if (!resource.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !resource.EndsWith("/mcp", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var slug = resource[prefix.Length..^"/mcp".Length];
+        var server = await db.Servers.Include(s => s.Versions).FirstOrDefaultAsync(s => s.Slug == slug, ct);
+        if (server?.Connection is not { Method: UserTokenMethod.Authorization } || !server.GatewayEnabled)
+        {
+            return null;
+        }
+
+        var teams = await db.TeamMembers.Where(m => m.UserId == user.Id).Select(m => m.TeamId).ToListAsync(ct);
+        if (await db.AccessAsync(new Viewer(user.Id, user.IsAdmin, teams), server, ct) < AccessLevel.Viewer)
+        {
+            return null;
+        }
+
+        return await HasUsableCredentialAsync(server.Id, user.Id, ct) ? null : server;
     }
 
     public async Task<Uri> CallbackAsync(UpstreamCallback callback, string? browserBinding, CancellationToken cancellationToken)

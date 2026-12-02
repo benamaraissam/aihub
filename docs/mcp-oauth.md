@@ -65,8 +65,11 @@ that server's own authorization server (the store is its client: PKCE, `resource
 `{PublicUrl}/oauth/upstream/callback`). The store code for the MCP client is created at once but stays unknown until
 the user is back; it lives 10 minutes more. `/oauth/upstream/callback` checks the same browser binding cookie, stores
 the user's tokens encrypted (`ServerCredentialEntity`) and finally redirects to the client. If the user refuses
-there, the store sign-in still completes, and the gateway answers 409 with a link to the server page, where
-**Connect my account** runs the same authorization. That path relays the code to the web app (`/connections/callback`),
+there, the store sign-in still completes. Until the user is connected, the gateway answers store OAuth tokens with a
+`401` (`error="invalid_token"`, `resource_metadata` of the gateway server) and `/oauth/token` refuses to refresh that
+gateway resource (`invalid_grant`, the grant is revoked), so the client signs in again and the authorization is
+chained; personal access tokens get a `409` with a link to the server page, where **Connect my account** runs the
+same authorization. That path relays the code to the web app (`/connections/callback`),
 which completes it with the signed-in user's token, so no one can attach their account to someone else's.
 
 ```

@@ -227,7 +227,11 @@ For the per-user authorization, register the store at the server's authorization
 client id the store registers itself through the server's registration endpoint (RFC 7591). The flow uses PKCE and
 the RFC 8707 `resource` (never sent to Entra ID). Each user's tokens are stored encrypted, refreshed shortly before
 they expire, never returned by the API or logged; the server page shows *Connected as …* and **Disconnect**. A user
-who has not connected gets a 409 from the gateway with a link to the server page. On-Behalf-Of and token exchange need
+who has not connected yet (for example, their MCP client signed in before the server needed it) gets a `401`
+challenge from the gateway, and the store refuses to refresh that client's token, so the client signs in again and the
+server's authorization is chained into that sign-in. A token the server's authorization server revokes is forgotten
+the same way. Callers with a personal access token cannot sign in again: they get a `409` with a link to the server
+page and use **Connect my account**. On-Behalf-Of and token exchange need
 the organization sign-in of an MCP client: personal access tokens cannot be exchanged. Connections saved with the
 former `oauth_on_behalf_of` mode keep working as acting as each user with On-Behalf-Of.
 

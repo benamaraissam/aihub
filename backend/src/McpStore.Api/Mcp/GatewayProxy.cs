@@ -1,5 +1,6 @@
 using McpStore.Application.Abstractions;
 using McpStore.Application.Access;
+using McpStore.Application.Auth;
 using McpStore.Application.Exceptions;
 using McpStore.Application.Registry;
 using McpStore.Domain.Enums;
@@ -51,7 +52,17 @@ internal static class GatewayProxy
         GatewayClientHeaders.Current = forwarded.Count == 0 ? null : CollectClientHeaders(context.Request.Headers, forwarded);
         var perUser = server.Connection?.PerUserSession == true || forwarded.Count > 0;
         var manager = context.RequestServices.GetRequiredService<GatewayManager>();
-        context.Items[UpstreamItem] = await manager.GetAsync(server.Slug, perUser ? user.UserId : null, context.RequestAborted);
+        try
+        {
+            context.Items[UpstreamItem] = await manager.GetAsync(server.Slug, perUser ? user.UserId : null, context.RequestAborted);
+        }
+        catch (AccountNotConnectedException ex) when (user.TokenKind == TokenKinds.OAuth)
+        {
+            // A 401 challenge makes the MCP client sign in again (its refresh is refused too): the store chains the
+            // server's authorization into that sign-in. Personal access tokens keep the 409 with the link.
+            throw new UnauthorizedException(ex.Message);
+        }
+
         context.Items[SkillsItem] = (IReadOnlyList<string>)(server.LatestVersion?.BundledSkills ?? []);
         await next();
     }
