@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { SkillFile } from '../../core/api/models';
+import { NotifyService } from '../../core/services/notify.service';
 import { BytesPipe } from '../../core/utils/format.pipes';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { FileViewerComponent } from './file-viewer.component';
@@ -42,7 +43,7 @@ interface FileGroup {
         }
       </nav>
       @if (selected()) {
-        <app-file-viewer [name]="name()" [path]="selected()" [version]="version()" />
+        <app-file-viewer [name]="name()" [path]="selected()" [version]="version()" (navigate)="go($event)" />
       }
     </div>
   `,
@@ -51,8 +52,23 @@ export class FileBrowserComponent {
   readonly name = input.required<string>();
   readonly files = input.required<SkillFile[]>();
   readonly version = input<string | undefined>(undefined);
+  /** File to show (a new object each time, so the same file can be opened again after browsing elsewhere). */
+  readonly open = input<{ path: string } | undefined>(undefined);
 
-  protected readonly selected = linkedSignal(() => this.files().find((f) => f.path === 'SKILL.md')?.path ?? this.files()[0]?.path ?? '');
+  private readonly notify = inject(NotifyService);
+
+  protected readonly selected = linkedSignal(
+    () => this.open()?.path ?? this.files().find((f) => f.path === 'SKILL.md')?.path ?? this.files()[0]?.path ?? '',
+  );
+
+  /** Follows a link between skill files. */
+  protected go(link: { href: string; path: string | null }): void {
+    if (link.path && this.files().some((f) => f.path === link.path)) {
+      this.selected.set(link.path);
+    } else {
+      this.notify.error(`${link.href} is not a file of this skill`);
+    }
+  }
 
   protected readonly groups = computed<FileGroup[]>(() => {
     const map = new Map<string, SkillFile[]>();

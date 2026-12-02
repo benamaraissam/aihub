@@ -14,6 +14,7 @@ import { AvatarComponent } from '../../shared/components/avatar.component';
 import { AuthTypeBadgeComponent, StatusBadgeComponent, TransportBadgeComponent } from '../../shared/components/catalog-badges';
 import { EmptyStateComponent } from '../../shared/components/empty-state.component';
 import { MarkdownComponent } from '../../shared/components/markdown.component';
+import { repositoryFileUrl } from '../../core/utils/repository-links';
 import { IconUploadComponent } from '../../shared/components/icon-upload.component';
 import { ServerIconComponent } from '../../shared/components/server-icon.component';
 import { IconComponent } from '../../shared/icon/icon.component';
@@ -157,6 +158,16 @@ export class ServerDetailPage {
   protected selectTab(key: TabKey): void {
     const index = this.tabs().indexOf(key);
     if (index >= 0) this.selectedTab.set(index);
+  }
+
+  /** A relative link in the README: opens the file in the server's repository when it is on GitHub or GitLab. */
+  protected openReadmeLink(href: string): void {
+    const url = repositoryFileUrl(this.server.hasValue() ? this.server.value().repository_url : null, href);
+    if (url) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } else {
+      this.notify.error(`${href} is a file of the server's repository; open the repository to read it`);
+    }
   }
 
   protected toggleInstall(): void {

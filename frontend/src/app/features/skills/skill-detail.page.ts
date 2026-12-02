@@ -23,6 +23,7 @@ import { FileBrowserComponent } from './file-browser.component';
 import { FileViewerComponent } from './file-viewer.component';
 import { IconUploadComponent } from '../../shared/components/icon-upload.component';
 import { SkillIconComponent } from '../../shared/components/skill-icon.component';
+import { resolveSkillPath } from './skill-paths';
 
 function display(value: unknown): string {
   if (value === null || value === undefined) return '';
@@ -80,6 +81,21 @@ export class SkillDetailPage {
   protected openDelete(): void {
     this.selectedTab.set(this.settingsTab);
     setTimeout(() => document.getElementById('skill-danger-title')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+  }
+
+  /** File the Files tab opens (set by links in SKILL.md). */
+  protected readonly openFile = signal<{ path: string } | undefined>(undefined);
+  protected readonly filesTab = 1;
+
+  /** A relative link in SKILL.md (e.g. `reference/guide.md`): opens that file in the Files tab. */
+  protected openSkillLink(href: string): void {
+    const path = resolveSkillPath('SKILL.md', href);
+    if (!path || !this.version()?.files.some((f) => f.path === path)) {
+      this.notify.error(`${href} is not a file of this skill`);
+      return;
+    }
+    this.openFile.set({ path });
+    this.selectedTab.set(this.filesTab);
   }
 
   protected readonly canManage = computed(() => canManage(this.skill.hasValue() ? this.skill.value().access : undefined));

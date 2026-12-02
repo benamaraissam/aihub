@@ -83,9 +83,9 @@
               }
             </div>
             @if (isLatest()) {
-              <app-markdown class="mt-6" [content]="s.body_markdown" />
+              <app-markdown class="mt-6" [content]="s.body_markdown" (linkClick)="openSkillLink($event)" />
             } @else if (v) {
-              <div class="mt-6"><app-file-viewer [name]="s.name" path="SKILL.md" [version]="v.version" /></div>
+              <div class="mt-6"><app-file-viewer [name]="s.name" path="SKILL.md" [version]="v.version" (navigate)="openSkillLink($event.href)" /></div>
             }
           </ng-template>
         </mat-tab>
@@ -93,7 +93,7 @@
           <ng-template mat-tab-label><app-icon name="folder" [size]="16" /> Files <span class="badge badge-secondary">{{ v?.files?.length ?? 0 }}</span></ng-template>
           <ng-template matTabContent>
             @if (v) {
-              <app-file-browser [name]="s.name" [files]="v.files" [version]="v.version" />
+              <app-file-browser [name]="s.name" [files]="v.files" [version]="v.version" [open]="openFile()" />
             }
           </ng-template>
         </mat-tab>

@@ -72,7 +72,7 @@
               <mat-tab label="Overview">
                 <ng-template matTabContent>
                   @if (s.readme) {
-                    <app-markdown [content]="s.readme" />
+                    <app-markdown [content]="s.readme" (linkClick)="openReadmeLink($event)" />
                   } @else {
                     <p class="text-sm text-ink-tertiary">No README provided.</p>
                   }
