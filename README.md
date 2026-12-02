@@ -211,11 +211,31 @@ the server's *Authentication* tab (step 2, the store connection):
 | Open | No credentials. |
 | API key | A header (`Authorization: Bearer …`, `X-API-Key`, …) with a key shared by the store, or entered by each user. |
 | OAuth – service account | Client credentials grant, one identity for everyone. By default the store's own application (the `ClientId` / `ClientSecret` of the first `AuthProviders` entry that has a secret) with the scope you enter (`api://<mcp-app>/.default`); tick *Use my own client* to give another token endpoint, client id and secret. |
-| OAuth – On-Behalf-Of | Each user's own identity reaches the server, with no extra step: the gateway takes the user's Entra ID sign-in at the store (the provider refresh token of their MCP client grant), gets a token for the store's API and exchanges it (`jwt-bearer`, `requested_token_use=on_behalf_of`) for the server's scope, e.g. `api://<mcp-app>/.default`. In Azure, give the store's backend app the delegated permission on the MCP app and grant admin consent. Personal access tokens cannot be exchanged. |
+| OAuth – act as each user | Each user's own identity reaches the server. The store picks how it gets each user's token (the tab shows it, e.g. *Users: On-Behalf-Of, no extra step* or *Users: authorization once*): see below. |
+
+Acting as each user uses one of three methods. *Automatic* picks On-Behalf-Of for Entra ID endpoints (or none) and a
+per-user authorization otherwise; *Detect from the server* can also suggest token exchange.
+
+| Method | When | What users do |
+| --- | --- | --- |
+| On-Behalf-Of | Microsoft Entra ID in the store's own tenant. | Nothing. The gateway takes the user's Entra ID sign-in at the store (the provider refresh token of their MCP client grant), gets a token for the store's API and exchanges it (`jwt-bearer`, `requested_token_use=on_behalf_of`) for the server's scope, e.g. `api://<mcp-app>/.default`. In Azure, give the store's backend app the delegated permission on the MCP app and grant admin consent. |
+| Token exchange | An authorization server that supports RFC 8693 and trusts the store's sign-in provider. | Nothing. The user's current token at the store's provider is exchanged at the server's token endpoint, with the client id / secret that authorization server gave the store. |
+| Authorization once | Any other OAuth authorization server (its own client id and secret, not the store's). | Authorize once per server: during the store sign-in from their MCP client (the store chains the server's authorization right after the user signs in, then goes back to the client), or with **Connect my account** on the server page. |
+
+For the per-user authorization, register the store at the server's authorization server with the redirect URI
+`{PublicUrl}/oauth/upstream/callback` (shown in the tab) and enter the client id (and secret, if any); without a
+client id the store registers itself through the server's registration endpoint (RFC 7591). The flow uses PKCE and
+the RFC 8707 `resource` (never sent to Entra ID). Each user's tokens are stored encrypted, refreshed shortly before
+they expire, never returned by the API or logged; the server page shows *Connected as …* and **Disconnect**. A user
+who has not connected gets a 409 from the gateway with a link to the server page. On-Behalf-Of and token exchange need
+the organization sign-in of an MCP client: personal access tokens cannot be exchanged. Connections saved with the
+former `oauth_on_behalf_of` mode keep working as acting as each user with On-Behalf-Of.
 
 *Detect from the server* suggests the mode: it reads RFC 9728 / RFC 8414 metadata and, for servers that skip it,
 the `WWW-Authenticate` challenge (`authorization_uri`, `resource_id`, `scope`, as sent by Entra ID / App Service
-authentication); an Entra ID authorization server suggests On-Behalf-Of.
+authentication). Entra ID of the store's tenant suggests On-Behalf-Of; `grant_types_supported` with token exchange
+and an issuer the store trusts suggests token exchange; any other authorization server suggests the per-user
+authorization; a service account is suggested only when the server offers nothing else for users.
 
 Skills bundled with a server (its latest version's `bundled_skills`) are served on its gateway URL too: the Skills
 extension (`skills/list`, `skills/get`, `resources/directory/read`) and `skill://<name>/…` resources next to the
@@ -240,7 +260,7 @@ reach every skill the user can see. Skill results are marked `cacheScope: "priva
 `/mcp/saved` results stay fresh for one minute, `/mcp` for five.
 
 With *Expose through the store proxy*, clients use `/gateway/<slug>/mcp` with their store token and the store
-adds the credential (the caller's own key, or their On-Behalf-Of token). *Test connection* opens an MCP session with
+adds the credential (the caller's own key, or their own token when the store acts as each user). *Test connection* opens an MCP session with
 your credentials and lists the tools. Secrets are write-only and encrypted with Data Protection.
 
 The connection is also the source of truth for the server's declared authentication (badge, filter,

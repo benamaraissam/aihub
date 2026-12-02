@@ -48,6 +48,7 @@ Endpoints (all under `{Store:PublicUrl}`):
 | `GET /oauth/authorize` | OAuth 2.1 | consent page; `response_type=code`, PKCE S256 required, `resource` (RFC 8707) |
 | `POST /oauth/authorize` | — | consent form (antiforgery), redirects to the chosen provider |
 | `GET /oauth/callback` | — | provider redirect URI (`OAuthServer:CallbackUrl`) |
+| `GET /oauth/upstream/callback` | — | redirect URI of the store at the authorization servers of gateway servers whose users authorize once (see below) |
 | `POST /oauth/token` | OAuth 2.1 | `authorization_code` and `refresh_token` grants |
 | `POST /oauth/revoke` | RFC 7009 | refresh tokens (revokes the grant) |
 | `GET /oauth/jwks` | RFC 7517 | the store signing key |
@@ -55,6 +56,23 @@ Endpoints (all under `{Store:PublicUrl}`):
 Authorization responses carry `iss` (RFC 9207). Access tokens are RFC 9068 JWTs (`typ: at+jwt`) bound to one
 resource: `{PublicUrl}/mcp`, `{PublicUrl}/mcp/saved` or `{PublicUrl}/gateway/<slug>/mcp`. When the client sends no `resource`, it is
 `{PublicUrl}/mcp`.
+
+### Chained authorization of a gateway server
+
+When the `resource` is a gateway server that acts as each user with the *authorization* method, and the user who just
+signed in has no usable token for it, `/oauth/callback` does not go back to the client yet. It sends the browser to
+that server's own authorization server (the store is its client: PKCE, `resource`, redirect URI
+`{PublicUrl}/oauth/upstream/callback`). The store code for the MCP client is created at once but stays unknown until
+the user is back; it lives 10 minutes more. `/oauth/upstream/callback` checks the same browser binding cookie, stores
+the user's tokens encrypted (`ServerCredentialEntity`) and finally redirects to the client. If the user refuses
+there, the store sign-in still completes, and the gateway answers 409 with a link to the server page, where
+**Connect my account** runs the same authorization. That path relays the code to the web app (`/connections/callback`),
+which completes it with the signed-in user's token, so no one can attach their account to someone else's.
+
+```
+browser   /oauth/callback ── user signed in, store code issued (kept) ─▶ server AS /authorize (store's client, PKCE)
+          /oauth/upstream/callback ◀── code ── tokens stored for the user ─▶ client redirect_uri?code&state&iss
+```
 
 ## Configuration
 
@@ -154,6 +172,9 @@ The REST API is `GET/POST /api/admin/oauth-clients`, `PUT /api/admin/oauth-clien
 - **Browser binding**: `POST /oauth/authorize` sets an `HttpOnly` cookie whose hash is sealed (Data Protection) in
   the `state` sent to the provider. `/oauth/callback` refuses a sign-in finished in another browser (login CSRF /
   code injection). This is why the callback host must equal the `Store:PublicUrl` host.
+- **Chained authorization** of a gateway server is bound to the same browser cookie as the store sign-in, and
+  "Connect my account" completes only for the signed-in user who started it. Each user's server tokens are encrypted,
+  refreshed one at a time per user and server (refresh tokens rotate), and never returned or logged.
 - **Upstream ID token** is validated like the SPA's (signature, issuer, audience, lifetime) plus the `nonce`.
 - **Refresh tokens rotate** on every use. Presenting a used refresh token again (theft) revokes the whole grant,
   and replaying an authorization code revokes the grant it produced.
@@ -175,11 +196,11 @@ The REST API is `GET/POST /api/admin/oauth-clients`, `PUT /api/admin/oauth-clien
 | Layer | Files |
 | --- | --- |
 | Domain | `Entities/OAuthClientEntity.cs`, `OAuthGrantEntity.cs`, `OAuthAuthorizationCodeEntity.cs`, `OAuthRefreshTokenEntity.cs` |
-| Application (`OAuth/`) | `OAuthClientRegistry` (DCR, CIMD, client authentication), `OAuthAuthorizationService` (authorize, consent, callback), `OAuthTokenService` (code, refresh, revoke, grant checks), `OAuthClientAdminService`, `RedirectUriPolicy`, `OAuthPrimitives` (PKCE, tokens, scopes, resources) |
+| Application (`OAuth/`) | `OAuthClientRegistry` (DCR, CIMD, client authentication), `OAuthAuthorizationService` (authorize, consent, callback, chaining via `Services/UserConnectionFlow`), `OAuthTokenService` (code, refresh, revoke, grant checks), `OAuthClientAdminService`, `RedirectUriPolicy`, `OAuthPrimitives` (PKCE, tokens, scopes, resources) |
 | Abstractions | `IUpstreamIdentity` (provider sign-in), `IMcpAccessTokenIssuer`, `IClientMetadataDocumentFetcher` |
 | Infrastructure | `OAuth/ClientMetadataDocumentFetcher.cs` (SSRF-guarded HTTP client), `Persistence/Configurations/OAuthConfigurations.cs` |
 | Api | `OAuth/OAuthController.cs`, `OAuthPages.cs`, `OAuthErrorFilters.cs`, `UpstreamIdentity.cs`, `AuthorizationServerMetadata.cs`; `Authentication/McpAccessTokens.cs` (`McpAccess` scheme), `StoreSigningKey.cs` |
-| Tests | `Api.Tests/OAuthServerTests.cs` (end to end through `OAuthFlow`), `Application.Tests/OAuthRulesTests.cs` |
+| Tests | `Api.Tests/OAuthServerTests.cs` (end to end through `OAuthFlow`), `Api.Tests/UserConnectionTests.cs` (against `FakeOAuthServer`), `Application.Tests/OAuthRulesTests.cs` |
 
 ## Troubleshooting
 

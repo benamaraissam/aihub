@@ -31,11 +31,30 @@ public sealed record RemoteConnectionSettings
     /// <summary>RFC 8707 resource indicator sent with the client credentials grant.</summary>
     public string? Resource { get; init; }
 
-    /// <summary>Each user needs their own credential.</summary>
-    [JsonIgnore]
-    public bool RequiresUserCredential => Mode == ConnectionMode.ApiKey && PerUser;
+    /// <summary>Act as each user: how the store gets each user's token (<c>null</c> with the legacy On-Behalf-Of mode).</summary>
+    public UserTokenMethod? UserMethod { get; init; }
 
-    /// <summary>The gateway keeps one upstream session per user: personal keys, or each user's own On-Behalf-Of token.</summary>
+    /// <summary>The client id was obtained by dynamic client registration (RFC 7591) when the connection was saved.</summary>
+    public bool ClientRegistered { get; init; }
+
+    /// <summary>The store acts as each user (also the legacy <see cref="ConnectionMode.OAuthOnBehalfOf"/> mode).</summary>
     [JsonIgnore]
-    public bool PerUserSession => RequiresUserCredential || Mode == ConnectionMode.OAuthOnBehalfOf;
+    public bool ActsAsUser => Mode is ConnectionMode.OAuthUser or ConnectionMode.OAuthOnBehalfOf;
+
+    /// <summary>The user token method in effect (<c>null</c> when the store does not act as each user).</summary>
+    [JsonIgnore]
+    public UserTokenMethod? Method => Mode switch
+    {
+        ConnectionMode.OAuthOnBehalfOf => UserTokenMethod.OnBehalfOf,
+        ConnectionMode.OAuthUser => UserMethod ?? UserTokenMethod.OnBehalfOf,
+        _ => null,
+    };
+
+    /// <summary>Each user needs their own credential: a personal API key, or a one-time authorization.</summary>
+    [JsonIgnore]
+    public bool RequiresUserCredential => (Mode == ConnectionMode.ApiKey && PerUser) || Method == UserTokenMethod.Authorization;
+
+    /// <summary>The gateway keeps one upstream session per user: personal keys, or each user's own token.</summary>
+    [JsonIgnore]
+    public bool PerUserSession => RequiresUserCredential || ActsAsUser;
 }

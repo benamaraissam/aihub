@@ -5,6 +5,9 @@ namespace McpStore.Application.Abstractions;
 /// <summary>A sign-in provider the authorization server can send users to.</summary>
 public sealed record UpstreamProvider(string Name, string DisplayName);
 
+/// <summary>The user's current tokens at their sign-in provider (the subject of an RFC 8693 token exchange).</summary>
+public sealed record UpstreamSubjectToken(string AccessToken, string? IdToken, string RefreshToken);
+
 /// <summary>Parameters of the authorization request the store sends to a provider (the store is its client).</summary>
 public sealed record UpstreamAuthorizeParameters(string RedirectUri, string State, string CodeChallenge, string Nonce);
 
@@ -51,6 +54,14 @@ public interface IUpstreamIdentity
     /// <exception cref="UpstreamRejectedException">The provider refused (expired sign-in, missing consent…).</exception>
     /// <exception cref="Exceptions.UpstreamException">The provider could not be reached or the store is misconfigured.</exception>
     Task<UpstreamDelegation> OnBehalfOfAsync(string provider, string refreshToken, string scope, CancellationToken cancellationToken);
+
+    /// <summary>The user's fresh access token (and ID token) at the provider, from their refresh token.</summary>
+    /// <exception cref="UpstreamRejectedException">The provider refused the refresh token: the user must sign in again.</exception>
+    /// <exception cref="Exceptions.UpstreamException">The provider could not be reached.</exception>
+    Task<UpstreamSubjectToken> SubjectTokenAsync(string provider, string refreshToken, CancellationToken cancellationToken);
+
+    /// <summary>The enabled provider whose tokens <paramref name="issuer"/> issues, if any.</summary>
+    bool IsProviderIssuer(string? issuer);
 
     /// <summary>Client id of the store's own application (the first provider with a <c>ClientSecret</c>), if any.</summary>
     string? AppClientId { get; }

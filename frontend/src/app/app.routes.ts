@@ -48,6 +48,12 @@ export const routes: Routes = [
           import('./features/servers/server-detail.page').then((m) => m.ServerDetailPage),
       },
       {
+        path: 'connections/callback',
+        title: 'Connecting your account',
+        loadComponent: () =>
+          import('./features/servers/connection-callback.page').then((m) => m.ConnectionCallbackPage),
+      },
+      {
         path: 'skills',
         title: 'Skills',
         loadComponent: () => import('./features/skills/skills.page').then((m) => m.SkillsPage),

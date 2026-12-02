@@ -96,6 +96,26 @@ public enum ConnectionMode
     /// server's API, so the server sees each user. Nothing is stored per user or per server.
     /// </summary>
     [JsonStringEnumMemberName("oauth_on_behalf_of")] OAuthOnBehalfOf,
+
+    /// <summary>
+    /// Act as each user: the store gets a token of the server for every user by the <see cref="UserTokenMethod"/> that fits
+    /// the server's authorization server (On-Behalf-Of, token exchange, or a one-time authorization per user).
+    /// </summary>
+    [JsonStringEnumMemberName("oauth_user")] OAuthUser,
+}
+
+/// <summary>How the store gets each user's token in <see cref="ConnectionMode.OAuthUser"/>.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<UserTokenMethod>))]
+public enum UserTokenMethod
+{
+    /// <summary>Microsoft Entra ID On-Behalf-Of with the store's own application: no step for the user.</summary>
+    [JsonStringEnumMemberName("on_behalf_of")] OnBehalfOf,
+
+    /// <summary>RFC 8693 token exchange of the user's store sign-in at an authorization server that trusts it: no step for the user.</summary>
+    [JsonStringEnumMemberName("token_exchange")] TokenExchange,
+
+    /// <summary>Authorization code + PKCE at the server's authorization server, once per user (tokens stored encrypted, refreshed).</summary>
+    [JsonStringEnumMemberName("authorization")] Authorization,
 }
 
 /// <summary>How a user is connected to Azure DevOps.</summary>

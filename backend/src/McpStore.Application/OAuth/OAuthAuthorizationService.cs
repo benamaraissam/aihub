@@ -34,15 +34,23 @@ public interface IOAuthAuthorizationService
     /// <returns>The provider's authorization URL.</returns>
     Task<Uri> StartAsync(AuthorizeRequest request, string provider, string browserBinding, CancellationToken cancellationToken = default);
 
-    /// <returns>The client's redirect URI with <c>code</c> (or <c>error</c>), <c>state</c> and <c>iss</c>.</returns>
-    Task<Uri> CompleteAsync(UpstreamCallback callback, string? browserBinding, CancellationToken cancellationToken = default);
+    /// <returns>
+    /// The client's redirect URI with <c>code</c> (or <c>error</c>), <c>state</c> and <c>iss</c>; or, when the user still has
+    /// to connect their account to the gateway server they signed in for, that server's authorization URL (the browser
+    /// binding must then be kept for <see cref="IUserConnectionFlow.CallbackAsync"/>).
+    /// </returns>
+    Task<AuthorizationStep> CompleteAsync(UpstreamCallback callback, string? browserBinding, CancellationToken cancellationToken = default);
 }
+
+/// <summary>Where the browser goes after the provider callback; <see cref="KeepsBrowserBinding"/> when the sign-in continues.</summary>
+public sealed record AuthorizationStep(Uri Target, bool KeepsBrowserBinding);
 
 internal sealed partial class OAuthAuthorizationService(
     IStoreDbContext db,
     IOAuthClientRegistry clients,
     IUpstreamIdentity upstream,
     IUserProvisioningService provisioning,
+    IUserConnectionFlow userConnections,
     ISecretProtector secrets,
     IOptions<OAuthServerOptions> oauthOptions,
     IOptions<StoreOptions> storeOptions,
@@ -106,7 +114,7 @@ internal sealed partial class OAuthAuthorizationService(
             cancellationToken);
     }
 
-    public async Task<Uri> CompleteAsync(UpstreamCallback callback, string? browserBinding, CancellationToken cancellationToken = default)
+    public async Task<AuthorizationStep> CompleteAsync(UpstreamCallback callback, string? browserBinding, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(callback);
         var state = ReadState(callback.State);
@@ -166,6 +174,17 @@ internal sealed partial class OAuthAuthorizationService(
         var user = await provisioning.UpsertAsync(signIn.Principal, cancellationToken);
         var code = SecureTokens.Create();
         var now = clock.GetUtcNow();
+        var clientRedirect = AuthorizationResponse.Build(state.RedirectUri, new Dictionary<string, string?>
+        {
+            ["code"] = code,
+            ["state"] = state.ClientState,
+            ["iss"] = Issuer,
+        });
+
+        // A gateway server whose users connect their own account: chained right here, once per user and server. The
+        // code then waits (unknown to anyone) until the user is back from the server's authorization server.
+        var chained = await userConnections.ChainAsync(user, state.Resource, state.Binding, clientRedirect, cancellationToken);
+        var codeLifetime = TimeSpan.FromSeconds(Options.AuthorizationCodeLifetimeSeconds) + (chained is null ? TimeSpan.Zero : UserConnectionFlowLifetime);
         db.OAuthAuthorizationCodes.Add(new OAuthAuthorizationCodeEntity
         {
             CodeHash = SecureTokens.Hash(code),
@@ -178,20 +197,17 @@ internal sealed partial class OAuthAuthorizationService(
             Provider = state.Provider,
             UpstreamRefreshTokenProtected = signIn.RefreshToken is { Length: > 0 } refresh ? secrets.Protect(new Dictionary<string, string> { ["refresh_token"] = refresh }) : null,
             Roles = signIn.Principal.Roles.ToList(),
-            ExpiresAt = now.AddSeconds(Options.AuthorizationCodeLifetimeSeconds),
+            ExpiresAt = now.Add(codeLifetime),
             CreatedAt = now,
         });
         await db.SaveChangesAsync(cancellationToken);
         await db.OAuthAuthorizationCodes.Where(c => c.ExpiresAt < now.AddHours(-1)).ExecuteDeleteAsync(cancellationToken);
 
         LogCodeIssued(logger, client.ClientId, user.Id, state.Provider);
-        return AuthorizationResponse.Build(state.RedirectUri, new Dictionary<string, string?>
-        {
-            ["code"] = code,
-            ["state"] = state.ClientState,
-            ["iss"] = Issuer,
-        });
+        return chained is null ? new AuthorizationStep(clientRedirect, false) : new AuthorizationStep(chained, true);
     }
+
+    private static TimeSpan UserConnectionFlowLifetime => Services.UserConnectionFlow.Lifetime;
 
     private async Task<ValidRequest> ValidateAsync(AuthorizeRequest request, CancellationToken cancellationToken)
     {

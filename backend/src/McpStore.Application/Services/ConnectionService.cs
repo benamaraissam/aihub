@@ -29,6 +29,14 @@ internal sealed class ConnectionService(
 {
     private const string ApiKeySecret = "api_key";
     private const string ClientSecret = "client_secret";
+    private const string TokenExchangeGrant = "urn:ietf:params:oauth:grant-type:token-exchange";
+
+    /// <summary>No method given: Entra ID (or no endpoints at all) → On-Behalf-Of with the store's app, else a per-user authorization.</summary>
+    private static UserTokenMethod AutoMethod(RemoteConnectionSettings settings) =>
+        (settings.AuthorizationEndpoint is null && settings.TokenEndpoint is null)
+        || ConnectionResource.IsEntra(settings.TokenEndpoint) || ConnectionResource.IsEntra(settings.AuthorizationEndpoint)
+            ? UserTokenMethod.OnBehalfOf
+            : UserTokenMethod.Authorization;
 
     public async Task<ConnectionDto> GetAsync(string slug, CancellationToken cancellationToken = default)
     {
@@ -57,9 +65,10 @@ internal sealed class ConnectionService(
         Merge(stored, ClientSecret, request.ClientSecret);
 
         var previous = server.Connection ?? new RemoteConnectionSettings();
+        var mode = request.Mode == ConnectionMode.OAuthOnBehalfOf ? ConnectionMode.OAuthUser : request.Mode;
         var settings = new RemoteConnectionSettings
         {
-            Mode = request.Mode,
+            Mode = mode,
             HeaderName = string.IsNullOrWhiteSpace(request.HeaderName) ? "Authorization" : request.HeaderName.Trim(),
             HeaderPrefix = request.HeaderPrefix ?? (string.IsNullOrWhiteSpace(request.HeaderName) || request.HeaderName.Trim().Equals("Authorization", StringComparison.OrdinalIgnoreCase) ? "Bearer " : string.Empty),
             PerUser = request.Mode == ConnectionMode.ApiKey && request.PerUser,
@@ -70,10 +79,19 @@ internal sealed class ConnectionService(
             Scopes = Clean(request.Scopes),
             Resource = Clean(request.Resource),
         };
-        if (settings.Mode == ConnectionMode.OAuthOnBehalfOf)
+        if (settings.Mode == ConnectionMode.OAuthUser)
         {
-            // The middle tier is the store's own sign-in app (AuthProviders:*): only the downstream scope is needed.
-            settings = settings with { AuthorizationEndpoint = null, TokenEndpoint = null, RegistrationEndpoint = null, ClientId = null, Resource = null };
+            var method = request.Mode == ConnectionMode.OAuthOnBehalfOf ? UserTokenMethod.OnBehalfOf : request.UserMethod ?? AutoMethod(settings);
+            settings = settings with { UserMethod = method };
+            if (method == UserTokenMethod.OnBehalfOf)
+            {
+                // The middle tier is the store's own sign-in app (AuthProviders:*): only the downstream scope is needed.
+                settings = settings with { AuthorizationEndpoint = null, TokenEndpoint = null, RegistrationEndpoint = null, ClientId = null, Resource = null };
+            }
+            else if (settings.ClientId is not null && settings.ClientId == previous.ClientId && previous.ClientRegistered && settings.RegistrationEndpoint == previous.RegistrationEndpoint)
+            {
+                settings = settings with { ClientRegistered = true };
+            }
         }
 
         switch (settings.Mode)
@@ -111,10 +129,27 @@ internal sealed class ConnectionService(
                 }
 
                 break;
-            case ConnectionMode.OAuthOnBehalfOf:
+            case ConnectionMode.OAuthUser when settings.UserMethod == UserTokenMethod.OnBehalfOf:
                 if (settings.Scopes is null)
                 {
                     errors["scopes"] = ["Enter the scope of the server's API, e.g. api://<application-id>/.default"];
+                }
+
+                break;
+            case ConnectionMode.OAuthUser when settings.UserMethod == UserTokenMethod.TokenExchange:
+                RequireUrl(errors, "token_endpoint", settings.TokenEndpoint);
+                if (settings.ClientId is null && settings.RegistrationEndpoint is null)
+                {
+                    errors["client_id"] = ["Enter the client id the authorization server gave the store for token exchange"];
+                }
+
+                break;
+            case ConnectionMode.OAuthUser:
+                RequireUrl(errors, "authorization_endpoint", settings.AuthorizationEndpoint);
+                RequireUrl(errors, "token_endpoint", settings.TokenEndpoint);
+                if (settings.ClientId is null && settings.RegistrationEndpoint is null)
+                {
+                    errors["client_id"] = [$"Enter the client id registered for the store at the server's authorization server (redirect URI {UserConnectionFlow.CallbackUrl(storeOptions.Value)}), or its registration endpoint"];
                 }
 
                 break;
@@ -136,13 +171,36 @@ internal sealed class ConnectionService(
             stored.Remove(ApiKeySecret);
         }
 
-        if (settings.Mode != ConnectionMode.OAuthClientCredentials || settings.ClientId is null)
+        var ownClient = settings.Mode == ConnectionMode.OAuthClientCredentials
+            || (settings.Mode == ConnectionMode.OAuthUser && settings.UserMethod != UserTokenMethod.OnBehalfOf);
+        if (!ownClient || settings.ClientId is null)
         {
             stored.Remove(ClientSecret);
         }
 
-        // Users' credentials belong to one mode / client: drop them when that changes.
-        if (previous.Mode != settings.Mode || previous.PerUser != settings.PerUser)
+        // No client id but a registration endpoint: the store registers itself (RFC 7591), once.
+        if (ownClient && settings.Mode == ConnectionMode.OAuthUser && settings.ClientId is null && settings.RegistrationEndpoint is { } registration)
+        {
+            OAuthClientRegistration registered;
+            try
+            {
+                registered = await connector.RegisterClientAsync(new Uri(registration), UserConnectionFlow.CallbackUrl(storeOptions.Value), $"{storeOptions.Value.AppName} ({server.Title})", cancellationToken);
+            }
+            catch (UpstreamException ex)
+            {
+                throw new ValidationException($"Automatic client registration failed: {ex.Message}", new Dictionary<string, string[]> { ["client_id"] = [$"Automatic registration failed ({ex.Message}): enter a client id"] });
+            }
+
+            settings = settings with { ClientId = registered.ClientId, ClientRegistered = true };
+            if (registered.ClientSecret is { Length: > 0 } registeredSecret)
+            {
+                stored[ClientSecret] = registeredSecret;
+            }
+        }
+
+        // Users' credentials belong to one mode / method / client: drop them when that changes.
+        if (previous.Mode != settings.Mode || previous.PerUser != settings.PerUser || previous.Method != settings.Method
+            || previous.ClientId != settings.ClientId || previous.TokenEndpoint != settings.TokenEndpoint)
         {
             var obsolete = await db.ServerCredentials.Where(c => c.ServerId == server.Id).ToListAsync(cancellationToken);
             db.ServerCredentials.RemoveRange(obsolete);
@@ -173,8 +231,17 @@ internal sealed class ConnectionService(
         var (server, _) = await FindAsync(slug, AccessLevel.Manager, cancellationToken);
         var found = await connector.DiscoverAsync(RemoteUrl(server), cancellationToken);
         var entra = found.AuthorizationServers.Append(found.AuthorizationEndpoint).Append(found.TokenEndpoint).Any(ConnectionResource.IsEntra);
-        var mode = entra ? ConnectionMode.OAuthOnBehalfOf
-            : found.TokenEndpoint is not null ? ConnectionMode.OAuthClientCredentials
+        var grants = found.GrantTypesSupported;
+
+        // RFC 8414: no grant_types_supported means authorization_code (and implicit).
+        bool Supports(string grant) => grants.Count == 0 ? grant == "authorization_code" : grants.Contains(grant, StringComparer.Ordinal);
+        var trusted = upstream.IsProviderIssuer(found.Issuer) || found.AuthorizationServers.Any(upstream.IsProviderIssuer);
+        UserTokenMethod? method = entra && (trusted || found.Issuer is null) ? UserTokenMethod.OnBehalfOf
+            : found.TokenEndpoint is not null && trusted && Supports(TokenExchangeGrant) ? UserTokenMethod.TokenExchange
+            : found is { AuthorizationEndpoint: not null, TokenEndpoint: not null } && Supports("authorization_code") ? UserTokenMethod.Authorization
+            : null;
+        var mode = method is not null ? ConnectionMode.OAuthUser
+            : found.TokenEndpoint is not null && (grants.Count == 0 || Supports("client_credentials")) ? ConnectionMode.OAuthClientCredentials
             : found.RequiresAuth ? ConnectionMode.ApiKey
             : ConnectionMode.None;
         return new ConnectionDiscoveryDto
@@ -186,14 +253,20 @@ internal sealed class ConnectionService(
             TokenEndpoint = found.TokenEndpoint,
             RegistrationEndpoint = found.RegistrationEndpoint,
             ScopesSupported = found.ScopesSupported,
+            GrantTypesSupported = grants,
             SuggestedMode = mode,
-            Message = mode switch
+            SuggestedUserMethod = method,
+            Message = (mode, method) switch
             {
-                ConnectionMode.OAuthOnBehalfOf => found.ScopesSupported.Count > 0
-                    ? "Protected by Microsoft Entra ID: On-Behalf-Of forwards each user's identity."
-                    : "Protected by Microsoft Entra ID: choose On-Behalf-Of and enter the scope of its API (api://<application-id>/.default).",
-                ConnectionMode.OAuthClientCredentials => "OAuth authorization server found: use a service account, or On-Behalf-Of if it is your Entra ID tenant.",
-                ConnectionMode.ApiKey => "The server requires authentication but does not say how. If it is protected by Microsoft Entra ID, choose On-Behalf-Of and enter the scope of its API (api://<application-id>/.default); otherwise use an API key or a service account.",
+                (_, UserTokenMethod.OnBehalfOf) => found.ScopesSupported.Count > 0
+                    ? "Protected by your Microsoft Entra ID: the store acts as each user with On-Behalf-Of, no extra step for users."
+                    : "Protected by your Microsoft Entra ID: act as each user (On-Behalf-Of) and enter the scope of its API (api://<application-id>/.default).",
+                (_, UserTokenMethod.TokenExchange) => "Its authorization server trusts the store's sign-in: the store acts as each user by token exchange, no extra step for users. Enter the client id it gave the store.",
+                (_, UserTokenMethod.Authorization) => found.RegistrationEndpoint is not null
+                    ? "OAuth authorization server found: the store acts as each user; each user authorizes once (during the sign-in from their MCP client). The store registers itself automatically, or enter a client id."
+                    : $"OAuth authorization server found: the store acts as each user; each user authorizes once. Register the store there with the redirect URI {UserConnectionFlow.CallbackUrl(storeOptions.Value)} and enter its client id.",
+                (ConnectionMode.OAuthClientCredentials, _) => "OAuth authorization server for service accounts only (client credentials): every user shares one identity.",
+                (ConnectionMode.ApiKey, _) => "The server requires authentication but does not say how. If it is protected by Microsoft Entra ID, act as each user (On-Behalf-Of) and enter the scope of its API (api://<application-id>/.default); otherwise use an API key or a service account.",
                 _ => "The server answered without authentication: it is probably open.",
             },
         };
@@ -276,18 +349,24 @@ internal sealed class ConnectionService(
             ? await db.ServerCredentials.AsNoTracking().FirstOrDefaultAsync(c => c.ServerId == server.Id && c.UserId == uid, ct)
             : null;
         var connected = credential is not null;
+        var account = credential is not null && settings.Method == UserTokenMethod.Authorization
+            ? secrets.Unprotect(credential.SecretsProtected).GetValueOrDefault(UserTokens.Account)
+            : null;
         var manage = access >= AccessLevel.Manager;
         return new ConnectionDto
         {
-            Mode = settings.Mode,
+            Mode = settings.ActsAsUser ? ConnectionMode.OAuthUser : settings.Mode,
             IsRemote = version is { IsRemote: true },
             RemoteUrl = version?.RemoteUrl,
             HeaderName = settings.HeaderName,
             HeaderPrefix = settings.HeaderPrefix,
             PerUser = settings.PerUser,
+            UserMethod = settings.Method,
             AuthorizationEndpoint = manage ? settings.AuthorizationEndpoint : null,
             TokenEndpoint = manage ? settings.TokenEndpoint : null,
             RegistrationEndpoint = manage ? settings.RegistrationEndpoint : null,
+            RedirectUri = manage ? UserConnectionFlow.CallbackUrl(storeOptions.Value) : null,
+            ClientRegistered = manage && settings.ClientRegistered,
             ClientId = manage ? settings.ClientId : null,
             AppClientId = manage ? upstream.AppClientId : null,
             Scopes = settings.Scopes,
@@ -297,7 +376,7 @@ internal sealed class ConnectionService(
             ProxyEnabled = server.GatewayEnabled,
             ProxyUrl = server.GatewayEnabled ? storeOptions.Value.GatewayUrl(server.Slug) : null,
             CanConfigure = manage,
-            Credential = new UserCredentialDto(settings.RequiresUserCredential, connected, credential?.ExpiresAt),
+            Credential = new UserCredentialDto(settings.RequiresUserCredential, connected, credential?.ExpiresAt, account),
         };
     }
 
@@ -489,7 +568,13 @@ internal sealed class ConnectionCredentials(
             }
 
             case ConnectionMode.OAuthOnBehalfOf:
-                return Bearer(await OnBehalfOfAsync(server, settings, userId, cancellationToken));
+            case ConnectionMode.OAuthUser:
+                return Bearer(settings.Method switch
+                {
+                    UserTokenMethod.TokenExchange => await TokenExchangeAsync(server, settings, shared, userId, cancellationToken),
+                    UserTokenMethod.Authorization => await AuthorizedTokenAsync(server, settings, shared, userId, cancellationToken),
+                    _ => await OnBehalfOfAsync(server, settings, userId, cancellationToken),
+                });
 
             default:
                 return new Dictionary<string, string>();
@@ -514,17 +599,7 @@ internal sealed class ConnectionCredentials(
             return cached;
         }
 
-        // Prefer the sign-in of the client that uses this server, then the user's most recent one.
-        var resource = storeOptions.Value.GatewayUrl(server.Slug);
-        var grant = await db.OAuthGrants
-            .Where(g => g.UserId == uid && g.RevokedAt == null && g.ExpiresAt > now && g.UpstreamRefreshTokenProtected != null)
-            .OrderByDescending(g => g.Resource == resource)
-            .ThenByDescending(g => g.LastRefreshedAt ?? g.CreatedAt)
-            .FirstOrDefaultAsync(ct)
-            ?? throw new ConflictException("On-Behalf-Of needs your organization sign-in: connect to this server from your MCP client (it signs you in to the store). Personal access tokens cannot be exchanged.");
-        var refreshToken = secrets.Unprotect(grant.UpstreamRefreshTokenProtected).GetValueOrDefault(UpstreamRefreshKey)
-            ?? throw new ConflictException("Sign in again from your MCP client");
-
+        var (grant, refreshToken) = await ProviderSignInAsync(server, uid, "On-Behalf-Of", ct);
         UpstreamDelegation delegation;
         try
         {
@@ -539,14 +614,161 @@ internal sealed class ConnectionCredentials(
             throw new ConflictException($"On-Behalf-Of failed: {ex.Message}");
         }
 
-        if (delegation.RefreshToken != refreshToken)
-        {
-            grant.UpstreamRefreshTokenProtected = secrets.Protect(new Dictionary<string, string> { [UpstreamRefreshKey] = delegation.RefreshToken });
-            await db.SaveChangesAsync(ct);
-        }
-
+        await KeepRefreshTokenAsync(grant, refreshToken, delegation.RefreshToken, ct);
         OnBehalfOfCache.Set(server.Id, uid, delegation.AccessToken, now.AddSeconds(delegation.ExpiresIn ?? 300));
         return delegation.AccessToken;
+    }
+
+    /// <summary>
+    /// RFC 8693 token exchange: the user's current token at their store sign-in provider (from the provider refresh token
+    /// of their MCP client grant) is exchanged at the server's authorization server, which trusts that provider.
+    /// </summary>
+    private async Task<string> TokenExchangeAsync(ServerEntity server, RemoteConnectionSettings settings, IReadOnlyDictionary<string, string> shared, Guid? userId, CancellationToken ct)
+    {
+        if (userId is not { } uid)
+        {
+            throw new ConflictException("Token exchange needs a signed-in user");
+        }
+
+        var now = clock.GetUtcNow();
+        if (OnBehalfOfCache.Get(server.Id, uid, now) is { } cached)
+        {
+            return cached;
+        }
+
+        var (grant, refreshToken) = await ProviderSignInAsync(server, uid, "Token exchange", ct);
+        UpstreamSubjectToken subject;
+        try
+        {
+            subject = await upstream.SubjectTokenAsync(grant.Provider, refreshToken, ct);
+        }
+        catch (UpstreamRejectedException)
+        {
+            throw new ConflictException("Your sign-in to the store expired: sign in again from your MCP client");
+        }
+        catch (UpstreamException ex)
+        {
+            throw new ConflictException($"Token exchange failed: {ex.Message}");
+        }
+
+        await KeepRefreshTokenAsync(grant, refreshToken, subject.RefreshToken, ct);
+        var form = new Dictionary<string, string>
+        {
+            ["grant_type"] = "urn:ietf:params:oauth:grant-type:token-exchange",
+            ["subject_token"] = subject.AccessToken,
+            ["subject_token_type"] = "urn:ietf:params:oauth:token-type:access_token",
+            ["requested_token_type"] = "urn:ietf:params:oauth:token-type:access_token",
+        };
+        if (settings.Scopes is { } scopes)
+        {
+            form["scope"] = scopes;
+        }
+
+        if (UserTokens.Resource(server, settings) is { } resource)
+        {
+            form["resource"] = resource;
+        }
+
+        OAuthTokens tokens;
+        try
+        {
+            tokens = await connector.RequestTokenAsync(new Uri(settings.TokenEndpoint!), form, settings.ClientId, shared.GetValueOrDefault("client_secret"), ct);
+        }
+        catch (UpstreamException ex)
+        {
+            throw new ConflictException($"Token exchange was refused: {ex.Message}");
+        }
+
+        OnBehalfOfCache.Set(server.Id, uid, tokens.AccessToken, tokens.ExpiresAt ?? now.AddSeconds(300));
+        return tokens.AccessToken;
+    }
+
+    /// <summary>
+    /// Per-user authorization: the user's stored token, refreshed (one refresh at a time, refresh tokens rotate) shortly
+    /// before it expires. Not connected (or no longer renewable): a 409 that says where to connect.
+    /// </summary>
+    private async Task<string> AuthorizedTokenAsync(ServerEntity server, RemoteConnectionSettings settings, IReadOnlyDictionary<string, string> shared, Guid? userId, CancellationToken ct)
+    {
+        var page = $"{storeOptions.Value.FrontendBase}/servers/{server.Slug}";
+        if (userId is not { } uid)
+        {
+            throw new ConflictException($"Connect your account to {server.Title} first: {page}");
+        }
+
+        var credential = await db.ServerCredentials.AsNoTracking().FirstOrDefaultAsync(c => c.ServerId == server.Id && c.UserId == uid, ct)
+            ?? throw new ConflictException($"Connect your account to {server.Title} first: sign in again from your MCP client, or open {page}");
+        var values = secrets.Unprotect(credential.SecretsProtected);
+        if (credential.ExpiresAt is null || credential.ExpiresAt > clock.GetUtcNow().AddSeconds(60))
+        {
+            return values.GetValueOrDefault(UserTokens.AccessToken) ?? throw new ConflictException($"Connect your account to {server.Title} again: {page}");
+        }
+
+        var gate = UserTokens.Lock(server.Id, uid);
+        await gate.WaitAsync(ct);
+        try
+        {
+            // Another request may have refreshed it meanwhile.
+            credential = await db.ServerCredentials.AsNoTracking().FirstOrDefaultAsync(c => c.ServerId == server.Id && c.UserId == uid, ct)
+                ?? throw new ConflictException($"Connect your account to {server.Title} first: {page}");
+            values = secrets.Unprotect(credential.SecretsProtected);
+            if (credential.ExpiresAt is null || credential.ExpiresAt > clock.GetUtcNow().AddSeconds(60))
+            {
+                return values[UserTokens.AccessToken];
+            }
+
+            if (values.GetValueOrDefault(UserTokens.RefreshToken) is not { } refresh || settings.TokenEndpoint is null)
+            {
+                throw new ConflictException($"Your connection to {server.Title} expired: connect your account again at {page}");
+            }
+
+            var form = new Dictionary<string, string> { ["grant_type"] = "refresh_token", ["refresh_token"] = refresh };
+            if (UserTokens.Resource(server, settings) is { } resource)
+            {
+                form["resource"] = resource;
+            }
+
+            OAuthTokens tokens;
+            try
+            {
+                tokens = await connector.RequestTokenAsync(new Uri(settings.TokenEndpoint), form, settings.ClientId, shared.GetValueOrDefault("client_secret"), ct);
+            }
+            catch (UpstreamException)
+            {
+                throw new ConflictException($"Your connection to {server.Title} could not be renewed: connect your account again at {page}");
+            }
+
+            await UserTokens.SaveAsync(db, secrets, clock, server.Id, uid, tokens, refresh, ct);
+            return tokens.AccessToken;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>The user's sign-in at the store: prefers the grant of the client that uses this server, then the most recent.</summary>
+    private async Task<(OAuthGrantEntity Grant, string RefreshToken)> ProviderSignInAsync(ServerEntity server, Guid uid, string method, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var resource = storeOptions.Value.GatewayUrl(server.Slug);
+        var grant = await db.OAuthGrants
+            .Where(g => g.UserId == uid && g.RevokedAt == null && g.ExpiresAt > now && g.UpstreamRefreshTokenProtected != null)
+            .OrderByDescending(g => g.Resource == resource)
+            .ThenByDescending(g => g.LastRefreshedAt ?? g.CreatedAt)
+            .FirstOrDefaultAsync(ct)
+            ?? throw new ConflictException($"{method} needs your organization sign-in: connect to this server from your MCP client (it signs you in to the store). Personal access tokens cannot be exchanged.");
+        var refreshToken = secrets.Unprotect(grant.UpstreamRefreshTokenProtected).GetValueOrDefault(UpstreamRefreshKey)
+            ?? throw new ConflictException("Sign in again from your MCP client");
+        return (grant, refreshToken);
+    }
+
+    private async Task KeepRefreshTokenAsync(OAuthGrantEntity grant, string previous, string current, CancellationToken ct)
+    {
+        if (current != previous)
+        {
+            grant.UpstreamRefreshTokenProtected = secrets.Protect(new Dictionary<string, string> { [UpstreamRefreshKey] = current });
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     private async Task<ServerCredentialEntity> CredentialAsync(ServerEntity server, Guid? userId, string missing, CancellationToken ct) =>

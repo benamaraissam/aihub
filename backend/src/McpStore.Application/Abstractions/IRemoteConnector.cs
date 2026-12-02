@@ -11,7 +11,17 @@ public sealed record OAuthDiscovery(
     string? AuthorizationEndpoint,
     string? TokenEndpoint,
     string? RegistrationEndpoint,
-    IReadOnlyList<string> ScopesSupported);
+    IReadOnlyList<string> ScopesSupported)
+{
+    /// <summary>The authorization server's <c>issuer</c>.</summary>
+    public string? Issuer { get; init; }
+
+    /// <summary>
+    /// The authorization server's <c>grant_types_supported</c> (RFC 8414: absent means <c>authorization_code</c> and
+    /// <c>implicit</c>).
+    /// </summary>
+    public IReadOnlyList<string> GrantTypesSupported { get; init; } = [];
+}
 
 public sealed record OAuthClientRegistration(string ClientId, string? ClientSecret);
 

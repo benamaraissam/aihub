@@ -271,6 +271,8 @@ public sealed class ConnectionTests(StoreApiFactory factory)
         });
         saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(HttpJson.Ct));
         var connection = await saved.Json();
+        connection.GetProperty("mode").GetString().Should().Be("oauth_user", "the legacy mode is acting as each user with On-Behalf-Of");
+        connection.GetProperty("user_method").GetString().Should().Be("on_behalf_of");
         connection.GetProperty("client_id").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null, "the store's own application is the middle tier");
         connection.GetProperty("credential").GetProperty("required").GetBoolean().Should().BeFalse("nothing is stored per user");
 
@@ -343,15 +345,6 @@ public sealed class ConnectionTests(StoreApiFactory factory)
         (await alice.Put($"/api/servers/{slug}/connection", new { mode = "none", proxy_enabled = true })).StatusCode.Should().Be(HttpStatusCode.OK);
         (await Slugs(true)).Should().Contain(slug);
         (await Slugs(false)).Should().NotContain(slug);
-    }
-
-    [Fact]
-    public async Task Per_user_oauth_is_no_longer_a_mode()
-    {
-        using var alice = await factory.As("alice");
-        var slug = await CreatePrivateRemoteAsync(alice, "https://mcp.example.com/mcp");
-        (await alice.Put($"/api/servers/{slug}/connection", new { mode = "oauth_user" })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
-        (await alice.Get($"/api/servers/{slug}/connection/authorize?origin=http://127.0.0.1:4200")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]

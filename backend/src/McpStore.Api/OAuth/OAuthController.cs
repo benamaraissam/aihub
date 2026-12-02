@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using McpStore.Api.Authentication;
+using McpStore.Application.Interfaces;
 using McpStore.Application.OAuth;
 using McpStore.Application.Options;
 using Microsoft.AspNetCore.Antiforgery;
@@ -95,10 +96,38 @@ public sealed class OAuthController(IOptions<StoreOptions> store) : ControllerBa
         CancellationToken cancellationToken)
     {
         var binding = Request.Cookies[BrowserBindingCookie];
-        Response.Cookies.Delete(BrowserBindingCookie, new CookieOptions { Path = "/oauth", Secure = Request.IsHttps, SameSite = SameSiteMode.Lax });
-        var target = await authorization.CompleteAsync(new UpstreamCallback(state, code, error, errorDescription), binding, cancellationToken);
-        return Redirect(target.AbsoluteUri); // AbsoluteUri stays percent-encoded: ToString() decodes non-ASCII into the Location header
+        var step = await authorization.CompleteAsync(new UpstreamCallback(state, code, error, errorDescription), binding, cancellationToken);
+        if (!step.KeepsBrowserBinding)
+        {
+            DeleteBrowserBinding();
+        }
+
+        return Redirect(step.Target.AbsoluteUri); // AbsoluteUri stays percent-encoded: ToString() decodes non-ASCII into the Location header
     }
+
+    /// <summary>
+    /// Redirect URI of the store at the authorization servers of remote MCP servers whose users connect their own account
+    /// (<c>{PublicUrl}/oauth/upstream/callback</c>): stores the user's tokens and goes back to the MCP client, or relays
+    /// the code to the web app when the connection was started there.
+    /// </summary>
+    [HttpGet("upstream/callback")]
+    [OAuthBrowserErrors]
+    public async Task<IActionResult> UpstreamCallback(
+        [FromQuery] string? state,
+        [FromQuery] string? code,
+        [FromQuery] string? error,
+        [FromQuery(Name = "error_description")] string? errorDescription,
+        [FromServices] IUserConnectionFlow connections,
+        CancellationToken cancellationToken)
+    {
+        var binding = Request.Cookies[BrowserBindingCookie];
+        var target = await connections.CallbackAsync(new UpstreamCallback(state, code, error, errorDescription), binding, cancellationToken);
+        DeleteBrowserBinding();
+        return Redirect(target.AbsoluteUri);
+    }
+
+    private void DeleteBrowserBinding() =>
+        Response.Cookies.Delete(BrowserBindingCookie, new CookieOptions { Path = "/oauth", Secure = Request.IsHttps, SameSite = SameSiteMode.Lax });
 
     /// <summary>Token endpoint: <c>authorization_code</c> (PKCE) and <c>refresh_token</c> (rotating) grants.</summary>
     [HttpPost("token")]

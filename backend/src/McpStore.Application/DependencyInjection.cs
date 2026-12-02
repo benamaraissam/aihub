@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<IShareService, ShareService>();
         services.AddScoped<ITeamService, TeamService>();
         services.AddScoped<IConnectionService, ConnectionService>();
+        services.AddScoped<IUserConnectionFlow, UserConnectionFlow>();
         services.AddScoped<IServerToolsService, ServerToolsService>();
         services.AddScoped<RemoteServerProbe>();
         services.AddScoped<ICatalogIconService, CatalogIconService>();

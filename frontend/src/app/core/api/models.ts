@@ -517,12 +517,18 @@ export function canManage(access: AccessLevel | undefined): boolean {
 }
 
 // ─── Remote connections ───────────────────────────────────────────────────────
-export type ConnectionMode = 'none' | 'api_key' | 'oauth_client_credentials' | 'oauth_on_behalf_of';
+/** `oauth_on_behalf_of` is accepted on save (legacy) and comes back as `oauth_user` + `on_behalf_of`. */
+export type ConnectionMode = 'none' | 'api_key' | 'oauth_client_credentials' | 'oauth_user' | 'oauth_on_behalf_of';
+
+/** How the store gets each user's token when it acts as each user. */
+export type UserTokenMethod = 'on_behalf_of' | 'token_exchange' | 'authorization';
 
 export interface UserCredential {
   required: boolean;
   connected: boolean;
   expires_at: string | null;
+  /** Who the server sees (per-user authorization), when known. */
+  account?: string | null;
 }
 
 /** How the store authenticates to a remote MCP server. Secrets are never returned, only `has_*` flags. */
@@ -533,10 +539,15 @@ export interface Connection {
   header_name: string;
   header_prefix: string;
   per_user: boolean;
+  user_method: UserTokenMethod | null;
   authorization_endpoint: string | null;
   token_endpoint: string | null;
   registration_endpoint: string | null;
-  /** Own client of the service account; null = the store's application (`app_client_id`). */
+  /** Redirect URI to register for the store at the server's authorization server (managers only). */
+  redirect_uri: string | null;
+  /** The client id was registered automatically (RFC 7591). */
+  client_registered: boolean;
+  /** Own client of the service account / per-user authorization; null = the store's application (`app_client_id`). */
   client_id: string | null;
   /** Client id of the store's application (AuthProviders), used by default and for On-Behalf-Of. */
   app_client_id: string | null;
@@ -556,6 +567,8 @@ export interface ConnectionInput {
   header_name?: string | null;
   header_prefix?: string | null;
   per_user?: boolean;
+  /** Act as each user: omit to let the store pick (Entra ID → On-Behalf-Of, else authorization). */
+  user_method?: UserTokenMethod | null;
   api_key?: string | null;
   authorization_endpoint?: string | null;
   token_endpoint?: string | null;
@@ -575,9 +588,19 @@ export interface ConnectionDiscovery {
   token_endpoint: string | null;
   registration_endpoint: string | null;
   scopes_supported: string[];
-  /** The mode that fits what the server advertises (Entra ID → On-Behalf-Of). */
+  grant_types_supported: string[];
+  /** The mode that fits what the server advertises. */
   suggested_mode: ConnectionMode;
+  suggested_user_method: UserTokenMethod | null;
   message: string | null;
+}
+
+export interface AuthorizeUrl {
+  authorization_url: string;
+}
+
+export interface ConnectAccountResult {
+  return_path: string;
 }
 
 export interface ConnectionTest {

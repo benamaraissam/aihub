@@ -116,7 +116,11 @@ public sealed partial class RemoteConnector(IHttpClientFactory httpFactory, Time
             asDoc?["authorization_endpoint"]?.GetValue<string>(),
             asDoc?["token_endpoint"]?.GetValue<string>(),
             asDoc?["registration_endpoint"]?.GetValue<string>(),
-            scopes);
+            scopes)
+        {
+            Issuer = asDoc?["issuer"]?.GetValue<string>(),
+            GrantTypesSupported = asDoc?["grant_types_supported"] is JsonArray grants ? Strings(grants) : [],
+        };
     }
 
     public async Task<OAuthClientRegistration> RegisterClientAsync(Uri registrationEndpoint, string redirectUri, string clientName, CancellationToken cancellationToken)

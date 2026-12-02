@@ -104,6 +104,23 @@ internal sealed partial class UpstreamIdentity(
             Text(assertion, "refresh_token") ?? refreshToken);
     }
 
+    public async Task<UpstreamSubjectToken> SubjectTokenAsync(string provider, string refreshToken, CancellationToken cancellationToken)
+    {
+        var p = Find(provider);
+        var tokens = await RequestTokensAsync(p, new Dictionary<string, string>
+        {
+            ["grant_type"] = "refresh_token",
+            ["refresh_token"] = refreshToken,
+            ["scope"] = Scopes(p),
+        }, cancellationToken);
+        return new UpstreamSubjectToken(
+            Text(tokens, "access_token") ?? throw new UpstreamException($"{p.DisplayName} returned no access token"),
+            Text(tokens, "id_token"),
+            Text(tokens, "refresh_token") ?? refreshToken);
+    }
+
+    public bool IsProviderIssuer(string? issuer) => registry.ForIssuer(issuer?.TrimEnd('/')) is not null || registry.ForIssuer(issuer) is not null;
+
     public string? AppClientId => AppProvider()?.ClientId;
 
     public async Task<UpstreamAppToken> AppTokenAsync(string scope, CancellationToken cancellationToken)

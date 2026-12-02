@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
 import { AppConfigService } from '../config/app-config.service';
 import { toApiError } from './api-error';
-import { ApiToken, ApiTokenCreated, AuthConfig, Category, ClientConfigs, GatewayConfig, GatewayUpdate, InstallResult, MarketplaceInfo, Me, StoreInfo, ModerationInput, ModerationQueue, MyInstalls, Page, PublicationStatus, Review, ReviewInput, ServerCreateInput, ServerDetail, ServerListParams, ServerSummary, ServerVersion, ServerVersionInput, SessionToken, CatalogKind, ServerUpdateInput, Share, ShareInput, SkillUpdateInput, Team, TeamDetail, TeamInput, SkillDetail, SkillFileContent, SkillListParams, SkillPublishInput, SkillSummary, SkillUploadInput, SkillValidation, Stats, TagCount, User, Connection, ConnectionDiscovery, ConnectionInput, ConnectionTest, ServerTools, DevOpsImportInput, DevOpsProject, DevOpsRepository, DevOpsSkillCandidate, DevOpsStatus, IconResult, SkillSyncResult, OAuthClient, OAuthClientCreated, OAuthClientCreateInput, OAuthClientStatus } from './models';
+import { ApiToken, ApiTokenCreated, AuthConfig, Category, ClientConfigs, GatewayConfig, GatewayUpdate, InstallResult, MarketplaceInfo, Me, StoreInfo, ModerationInput, ModerationQueue, MyInstalls, Page, PublicationStatus, Review, ReviewInput, ServerCreateInput, ServerDetail, ServerListParams, ServerSummary, ServerVersion, ServerVersionInput, SessionToken, CatalogKind, ServerUpdateInput, Share, ShareInput, SkillUpdateInput, Team, TeamDetail, TeamInput, SkillDetail, SkillFileContent, SkillListParams, SkillPublishInput, SkillSummary, SkillUploadInput, SkillValidation, Stats, TagCount, User, Connection, ConnectionDiscovery, AuthorizeUrl, ConnectAccountResult, ConnectionInput, ConnectionTest, ServerTools, DevOpsImportInput, DevOpsProject, DevOpsRepository, DevOpsSkillCandidate, DevOpsStatus, IconResult, SkillSyncResult, OAuthClient, OAuthClientCreated, OAuthClientCreateInput, OAuthClientStatus } from './models';
 
 type QueryValue = string | number | boolean | null | undefined;
 
@@ -298,6 +298,16 @@ export class ApiService {
 
   disconnect(slug: string): Observable<Connection> {
     return this.send('DELETE', `/api/servers/${enc(slug)}/connection/credential`);
+  }
+
+  /** Per-user authorization: URL of the server's authorization server for the caller's one-time authorization. */
+  connectAccount(slug: string, returnPath: string): Observable<AuthorizeUrl> {
+    return this.send('POST', `/api/servers/${enc(slug)}/connection/authorize`, { return_path: returnPath });
+  }
+
+  /** Relays the authorization server's code (from `/connections/callback`); only the user who started may complete. */
+  completeConnection(code: string, state: string): Observable<ConnectAccountResult> {
+    return this.send('POST', '/api/connections/callback', { code, state });
   }
 
   shares(kind: CatalogKind, id: string): Observable<Share[]> {

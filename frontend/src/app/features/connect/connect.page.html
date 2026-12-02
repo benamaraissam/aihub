@@ -79,7 +79,7 @@
           <p class="text-sm text-ink-secondary">
             For scripts, create a personal access token in your
             <a routerLink="/dashboard" [queryParams]="{ tab: 'tokens' }" class="text-primary-600 hover:underline dark:text-primary-400">dashboard</a>.
-            On-Behalf-Of servers need an organization sign-in and do not accept personal tokens.
+            Servers that act as each user with On-Behalf-Of or token exchange need an organization sign-in and do not accept personal tokens.
           </p>
           <app-shell-snippet [unix]="store().pat" [windows]="store().patPowerShell" />
         </div>
@@ -160,7 +160,7 @@
       <li>Your client calls a store URL and is told to sign in at the store (<code class="code-inline">{{ issuer }}</code>).</li>
       <li>You sign in with <b class="text-ink">{{ providerNames() }}</b>; the store never sees your password.</li>
       <li>The client gets a store token for that URL only, renewed automatically and revocable at any time.</li>
-      <li>You only see the skills and servers shared with you. The gateway adds each server's credentials: a shared key, a service account, or your own identity (On-Behalf-Of).</li>
+      <li>You only see the skills and servers shared with you. The gateway adds each server's credentials: a shared key, a service account, or your own identity (On-Behalf-Of, token exchange, or an account you authorize once during the sign-in).</li>
     </ol>
   </section>
 </div>
