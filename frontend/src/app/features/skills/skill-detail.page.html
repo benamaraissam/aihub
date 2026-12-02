@@ -115,6 +115,21 @@
                   Add the store's MCP endpoint to your client once (you sign in with your organization account). Your agent then finds this skill and
                   reads it when it needs it: nothing to install.
                 </p>
+                <div class="mb-3 flex flex-wrap items-center gap-3">
+                  <div class="segmented" role="group" aria-label="Skills to list">
+                    <button type="button" [attr.aria-pressed]="!savedOnly()" (click)="savedOnly.set(false)" data-testid="skill-endpoint-all">All skills</button>
+                    <button type="button" [attr.aria-pressed]="savedOnly()" (click)="savedOnly.set(true)" data-testid="skill-endpoint-saved">Only my saved skills</button>
+                  </div>
+                  <span class="text-xs text-ink-tertiary">
+                    @if (!savedOnly()) {
+                      Lists every skill you can see.
+                    } @else if (s.installed) {
+                      Lists the skills you saved; this one is saved.
+                    } @else {
+                      Lists the skills you saved: <b>Save</b> this one so your agent sees it.
+                    }
+                  </span>
+                </div>
                 <div class="card mb-3 px-4 py-3">
                   <div class="text-xs uppercase text-ink-tertiary">MCP endpoint</div>
                   <div class="mt-1 break-all font-mono text-ink" data-testid="skill-mcp-url">{{ snippets().mcpUrl }}</div>

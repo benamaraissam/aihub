@@ -147,10 +147,13 @@ export class SkillDetailPage {
 
   protected readonly downloadUrl = computed(() => this.api.skillDownloadUrl(this.name(), this.version()?.version));
 
+  /** Which store endpoint the snippets use: every visible skill (`/mcp`) or only saved ones (`/mcp/saved`). */
+  protected readonly savedOnly = signal(false);
+
   protected readonly snippets = computed(() => {
     const name = this.name();
     const base = this.config.apiOrigin;
-    const mcp = storeSnippets(base);
+    const mcp = storeSnippets(base, undefined, this.savedOnly());
     return {
       mcpUrl: mcp.url,
       mcpVscode: mcp.vscode,
