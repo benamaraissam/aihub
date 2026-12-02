@@ -23,6 +23,11 @@ export function resolveSkillPath(fromFile: string, href: string): string | null 
   return parts.length ? parts.join('/') : null;
 }
 
+/** App address of a skill file: the skill page with the file open in its Files tab. */
+export function skillFileUrl(name: string, path: string): string {
+  return `/skills/${encodeURIComponent(name)}?file=${encodeURIComponent(path)}`;
+}
+
 /** Markdown of a skill file without its YAML frontmatter (SKILL.md starts with one). */
 export function stripFrontmatter(content: string): string {
   const m = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(content);

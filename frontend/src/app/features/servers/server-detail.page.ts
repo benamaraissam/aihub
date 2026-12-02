@@ -160,14 +160,13 @@ export class ServerDetailPage {
     if (index >= 0) this.selectedTab.set(index);
   }
 
-  /** A relative link in the README: opens the file in the server's repository when it is on GitHub or GitLab. */
+  /** Relative README links point at the file in the server's repository (GitHub or GitLab). */
+  protected readonly readmeLinkHref = (href: string): string | null =>
+    repositoryFileUrl(this.server.hasValue() ? this.server.value().repository_url : null, href);
+
+  /** A relative README link the store cannot place (no GitHub/GitLab repository): say where it lives. */
   protected openReadmeLink(href: string): void {
-    const url = repositoryFileUrl(this.server.hasValue() ? this.server.value().repository_url : null, href);
-    if (url) {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } else {
-      this.notify.error(`${href} is a file of the server's repository; open the repository to read it`);
-    }
+    this.notify.error(`${href} is a file of the server's repository; open the repository to read it`);
   }
 
   protected toggleInstall(): void {

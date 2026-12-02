@@ -20,7 +20,8 @@ internal static class McpSetup
         "configuration, `get_skill` and `read_skill_file` for hosts without extension support.";
 
     private const string SavedInstructions =
-        " This endpoint lists only the skills you saved in the store (Save button); `search_skills` still searches every skill you can see.";
+        " This endpoint lists only the skills you saved in the store (Save button); `search_skills`, `skills/get` and " +
+        "`resources/read` still reach every skill you can see.";
 
     public static bool IsSavedEndpoint(HttpContext? context) =>
         context?.Request.Path.Equals(SavedPath, StringComparison.OrdinalIgnoreCase) == true;
@@ -45,7 +46,16 @@ internal static class McpSetup
 
                     var store = context.RequestServices.GetRequiredService<IOptions<StoreOptions>>().Value;
                     options.ServerInfo = new Implementation { Name = "mcp-store", Title = store.AppName, Version = typeof(McpSetup).Assembly.GetName().Version?.ToString(3) ?? "1.0.0" };
-                    options.ServerInstructions = IsSavedEndpoint(context) ? Instructions + SavedInstructions : Instructions;
+                    if (IsSavedEndpoint(context))
+                    {
+                        options.ServerInstructions = Instructions + SavedInstructions;
+                        SkillsExtension.Register(options, new SkillScope(SavedOnly: true));
+                    }
+                    else
+                    {
+                        options.ServerInstructions = Instructions;
+                    }
+
                     return Task.CompletedTask;
                 };
             })

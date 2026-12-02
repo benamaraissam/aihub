@@ -4,8 +4,8 @@ namespace McpStore.Application.Catalog;
 public sealed record DefaultCategory(string Slug, string Name, string Description, string Icon);
 
 /// <summary>
-/// Categories every store has, created at start-up when missing (matched by slug; existing rows are never changed or
-/// removed). Servers and skills pick one when they are published or edited.
+/// Categories a new store starts with, created on its first start (when it has no categories). Servers and skills pick
+/// one when they are published or edited.
 /// </summary>
 public static class DefaultCategories
 {

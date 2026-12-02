@@ -54,7 +54,8 @@ The API listens on `http://127.0.0.1:5080` (data under `backend/src/McpStore.Api
 `http://127.0.0.1:4200`. A new store has no users, servers or skills. It gets a built-in set of categories (Architecture, Developer Tools,
 Testing & Quality, Data & Databases, Cloud & DevOps, Monitoring & Observability, Security & Identity, AI & Search,
 Documentation, Project Management, Productivity, Communication, APIs & Integrations, Finance), listed in
-`backend/src/McpStore.Application/Catalog/DefaultCategories.cs`. Missing ones are added at start-up and existing ones are never changed.
+`backend/src/McpStore.Application/Catalog/DefaultCategories.cs`. They are created on the first start only (when the
+store has no categories), so categories you later rename or remove stay that way.
 
 > Use `127.0.0.1`, not `localhost`: some machines resolve `localhost` to an IPv6 listener of another
 > process.
@@ -234,7 +235,9 @@ is on.
 The store endpoint `/mcp` lists every skill the signed-in user can see. `/mcp/saved` is the same server, but it
 lists only the skills that user saved with **Save** (the Dashboard's Saved tab), so saving or removing a skill
 chooses what the agent loads. It is a separate OAuth resource, so the client signs in to it once. The Connect page
-switches between the two endpoints. `search_skills` still searches the whole store.
+switches between the two endpoints. Only the list is limited: `search_skills`, `skills/get` and `resources/read` still
+reach every skill the user can see. Skill results are marked `cacheScope: "private"` (they depend on the user);
+`/mcp/saved` results stay fresh for one minute, `/mcp` for five.
 
 With *Expose through the store proxy*, clients use `/gateway/<slug>/mcp` with their store token and the store
 adds the credential (the caller's own key, or their On-Behalf-Of token). *Test connection* opens an MCP session with

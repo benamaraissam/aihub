@@ -83,7 +83,7 @@
               }
             </div>
             @if (isLatest()) {
-              <app-markdown class="mt-6" [content]="s.body_markdown" (linkClick)="openSkillLink($event)" />
+              <app-markdown class="mt-6" [content]="s.body_markdown" [linkHref]="skillLinkHref" (linkClick)="openSkillLink($event)" />
             } @else if (v) {
               <div class="mt-6"><app-file-viewer [name]="s.name" path="SKILL.md" [version]="v.version" (navigate)="openSkillLink($event.href)" /></div>
             }

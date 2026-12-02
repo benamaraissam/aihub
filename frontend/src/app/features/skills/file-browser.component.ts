@@ -57,9 +57,13 @@ export class FileBrowserComponent {
 
   private readonly notify = inject(NotifyService);
 
-  protected readonly selected = linkedSignal(
-    () => this.open()?.path ?? this.files().find((f) => f.path === 'SKILL.md')?.path ?? this.files()[0]?.path ?? '',
-  );
+  protected readonly selected = linkedSignal(() => {
+    const files = this.files();
+    const wanted = this.open()?.path;
+    // Another version may not have the requested file: fall back to SKILL.md.
+    if (wanted && files.some((f) => f.path === wanted)) return wanted;
+    return files.find((f) => f.path === 'SKILL.md')?.path ?? files[0]?.path ?? '';
+  });
 
   /** Follows a link between skill files. */
   protected go(link: { href: string; path: string | null }): void {

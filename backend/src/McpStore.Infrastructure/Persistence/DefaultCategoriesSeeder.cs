@@ -5,20 +5,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace McpStore.Infrastructure.Persistence;
 
-/// <summary>Adds the <see cref="DefaultCategories"/> a store does not have yet (by slug); never edits or removes rows.</summary>
+/// <summary>
+/// Adds the <see cref="DefaultCategories"/> to a store that has no categories yet (its first start). Once a store has
+/// categories they belong to it: a removed or renamed default is never put back.
+/// </summary>
 public sealed class DefaultCategoriesSeeder(IStoreDbContext db, TimeProvider clock) : IDatabaseSeeder
 {
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
-        var existing = await db.Categories.Select(c => c.Slug).ToListAsync(cancellationToken);
-        var missing = DefaultCategories.All.Where(c => !existing.Contains(c.Slug, StringComparer.OrdinalIgnoreCase)).ToList();
-        if (missing.Count == 0)
+        if (await db.Categories.AnyAsync(cancellationToken))
         {
             return;
         }
 
         var now = clock.GetUtcNow();
-        db.Categories.AddRange(missing.Select(c => new CategoryEntity
+        db.Categories.AddRange(DefaultCategories.All.Select(c => new CategoryEntity
         {
             Slug = c.Slug,
             Name = c.Name,

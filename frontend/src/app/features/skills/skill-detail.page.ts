@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink } from '@angular/router';
@@ -23,7 +23,7 @@ import { FileBrowserComponent } from './file-browser.component';
 import { FileViewerComponent } from './file-viewer.component';
 import { IconUploadComponent } from '../../shared/components/icon-upload.component';
 import { SkillIconComponent } from '../../shared/components/skill-icon.component';
-import { resolveSkillPath } from './skill-paths';
+import { resolveSkillPath, skillFileUrl } from './skill-paths';
 
 function display(value: unknown): string {
   if (value === null || value === undefined) return '';
@@ -63,6 +63,8 @@ export class SkillDetailPage {
   protected readonly auth = inject(AuthService);
 
   readonly name = input.required<string>();
+  /** `?file=reference/guide.md`: open that file in the Files tab (links between skill files use it). */
+  readonly file = input<string | undefined>(undefined);
 
   protected readonly selectedVersion = signal<string | null>(null);
   protected readonly installing = signal(false);
@@ -87,16 +89,31 @@ export class SkillDetailPage {
   protected readonly openFile = signal<{ path: string } | undefined>(undefined);
   protected readonly filesTab = 1;
 
+  /** Address of a relative link in SKILL.md, for opening it in a new tab. */
+  protected readonly skillLinkHref = (href: string): string | null => {
+    const path = resolveSkillPath('SKILL.md', href);
+    return path ? skillFileUrl(this.name(), path) : null;
+  };
+
   /** A relative link in SKILL.md (e.g. `reference/guide.md`): opens that file in the Files tab. */
   protected openSkillLink(href: string): void {
     const path = resolveSkillPath('SKILL.md', href);
-    if (!path || !this.version()?.files.some((f) => f.path === path)) {
+    if (!path || !this.showFile(path)) {
       this.notify.error(`${href} is not a file of this skill`);
-      return;
     }
+  }
+
+  private showFile(path: string): boolean {
+    if (!this.version()?.files.some((f) => f.path === path)) return false;
     this.openFile.set({ path });
     this.selectedTab.set(this.filesTab);
+    return true;
   }
+
+  private readonly openFromUrl = effect(() => {
+    const path = this.file();
+    if (path && this.skill.hasValue()) untracked(() => this.showFile(path));
+  });
 
   protected readonly canManage = computed(() => canManage(this.skill.hasValue() ? this.skill.value().access : undefined));
 
