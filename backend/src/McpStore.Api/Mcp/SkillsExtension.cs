@@ -6,6 +6,7 @@ using McpStore.Application.Abstractions;
 using McpStore.Application.Access;
 using McpStore.Domain.Entities;
 using McpStore.Domain.Enums;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -225,7 +226,10 @@ internal static class SkillsExtension
     private static IServiceProvider Services(MessageContext context) =>
         context.Services ?? throw new InvalidOperationException("No request services");
 
-    /// <summary>Skills the caller may see (public approved, owned, shared, or all for admins).</summary>
+    /// <summary>
+    /// Skills the caller may see (public approved, owned, shared, or all for admins). On <see cref="McpSetup.SavedPath"/>,
+    /// only those the caller saved (the Save button: their Dashboard's Saved tab).
+    /// </summary>
     private static async Task<IQueryable<SkillEntity>> VisibleAsync(MessageContext context, IReadOnlyCollection<string>? only, CancellationToken ct)
     {
         var services = Services(context);
@@ -236,6 +240,12 @@ internal static class SkillsExtension
         {
             var names = only.ToList();
             skills = skills.Where(s => names.Contains(s.Name));
+        }
+
+        if (McpSetup.IsSavedEndpoint(services.GetService<IHttpContextAccessor>()?.HttpContext))
+        {
+            var userId = viewer.UserId;
+            skills = skills.Where(s => db.Installs.Any(i => i.UserId == userId && i.TargetType == InstallTarget.Skill && i.TargetId == s.Id));
         }
 
         return skills;

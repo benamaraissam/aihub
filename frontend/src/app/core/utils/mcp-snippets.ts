@@ -18,8 +18,9 @@ export function connectSnippets(server: Pick<ServerSummary, 'slug' | 'name' | 'g
 }
 
 /** Snippets for the store's own endpoint: Agent Skills (Skills extension and tools) and catalogue search. */
-export function storeSnippets(apiOrigin: string, id = 'mcp-store') {
-  const url = `${apiOrigin}/mcp`;
+/** Store endpoint snippets: `/mcp` lists every skill the user can see, `/mcp/saved` only the ones they saved. */
+export function storeSnippets(apiOrigin: string, id = 'mcp-store', savedOnly = false) {
+  const url = `${apiOrigin}/mcp${savedOnly ? '/saved' : ''}`;
   return {
     ...connectSnippets({ slug: id, name: id, gateway_url: url }, apiOrigin),
     store: true,

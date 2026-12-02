@@ -103,6 +103,46 @@ public sealed class SkillsExtensionConformanceTests(StoreApiFactory factory)
     }
 
     [Fact]
+    public async Task Saved_endpoint_lists_only_the_callers_saved_skills()
+    {
+        using var alice = await factory.As("alice");
+        using var save = await alice.Post("/api/skills/pdf-processing/install");
+        save.IsSuccessStatusCode.Should().BeTrue();
+
+        static async Task<List<string>> Names(HttpClient client, string path)
+        {
+            using var response = await McpRpc.Post2026Async(client, path, "skills/list");
+            return (await McpRpc.ResultAsync(response)).GetProperty("skills").EnumerateArray()
+                .Select(s => s.GetProperty("frontmatter").GetProperty("name").GetString()!).ToList();
+        }
+
+        var saved = (await alice.GetJson("/api/me/installs")).GetProperty("skills").EnumerateArray()
+            .Select(s => s.GetProperty("name").GetString()!).ToList();
+        var listed = await Names(alice, "/mcp/saved");
+        listed.Should().BeEquivalentTo(saved).And.Contain("pdf-processing");
+        (await Names(alice, "/mcp")).Count.Should().BeGreaterThan(listed.Count, "the store endpoint lists every visible skill");
+
+        using var bob = await factory.As("bob");
+        var bobSaved = (await bob.GetJson("/api/me/installs")).GetProperty("skills").EnumerateArray().Select(s => s.GetProperty("name").GetString()!);
+        (await Names(bob, "/mcp/saved")).Should().BeEquivalentTo(bobSaved, "each user sees their own saved skills");
+
+        using var unsave = await alice.Delete("/api/skills/pdf-processing/install");
+        unsave.IsSuccessStatusCode.Should().BeTrue();
+        (await Names(alice, "/mcp/saved")).Should().NotContain("pdf-processing");
+    }
+
+    [Fact]
+    public async Task Saved_endpoint_is_its_own_oauth_resource()
+    {
+        using var anonymous = factory.Anonymous();
+        using var response = await McpRpc.Post2026Async(anonymous, "/mcp/saved", "server/discover");
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
+        response.Headers.WwwAuthenticate.ToString().Should().Contain("/.well-known/oauth-protected-resource/mcp/saved");
+        var doc = await anonymous.GetJson("/.well-known/oauth-protected-resource/mcp/saved");
+        doc.GetProperty("resource").GetString().Should().Be("http://127.0.0.1:5080/mcp/saved");
+    }
+
+    [Fact]
     public async Task Pending_skills_are_not_exposed()
     {
         using var client = await factory.As("admin");

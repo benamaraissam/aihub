@@ -1,6 +1,6 @@
 # MCP client sign-in: the store as OAuth authorization server
 
-MCP clients (VS Code, Claude Code, Cursor, any third-party agent) sign in to `/mcp` and `/gateway/<slug>/mcp`
+MCP clients (VS Code, Claude Code, Cursor, any third-party agent) sign in to `/mcp` (or `/mcp/saved`) and `/gateway/<slug>/mcp`
 through the store's own **OAuth 2.1 authorization server**. The store does not replace your identity provider:
 
 - **Users** live in Microsoft Entra ID, Duende IdentityServer, Keycloak or another OIDC provider
@@ -53,7 +53,7 @@ Endpoints (all under `{Store:PublicUrl}`):
 | `GET /oauth/jwks` | RFC 7517 | the store signing key |
 
 Authorization responses carry `iss` (RFC 9207). Access tokens are RFC 9068 JWTs (`typ: at+jwt`) bound to one
-resource: `{PublicUrl}/mcp` or `{PublicUrl}/gateway/<slug>/mcp`. When the client sends no `resource`, it is
+resource: `{PublicUrl}/mcp`, `{PublicUrl}/mcp/saved` or `{PublicUrl}/gateway/<slug>/mcp`. When the client sends no `resource`, it is
 `{PublicUrl}/mcp`.
 
 ## Configuration

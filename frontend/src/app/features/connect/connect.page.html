@@ -14,8 +14,21 @@
       <span class="step-dot">1</span> Agent Skills and catalogue
     </h2>
     <p class="text-sm text-ink-secondary">
-      The store's own MCP endpoint gives your agent every skill you can see, read on demand, and search over the catalogue. Add it once.
+      The store's own MCP endpoint gives your agent the store's skills, read on demand, and search over the catalogue. Add it once.
     </p>
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="segmented" role="group" aria-label="Skills to list">
+        <button type="button" [attr.aria-pressed]="!savedOnly()" (click)="savedOnly.set(false)" data-testid="skills-all">All skills</button>
+        <button type="button" [attr.aria-pressed]="savedOnly()" (click)="savedOnly.set(true)" data-testid="skills-saved">Only my saved skills</button>
+      </div>
+      <span class="text-xs text-ink-tertiary" data-testid="skills-scope-hint">
+        @if (savedOnly()) {
+          Lists the skills you saved with <b>Save</b> (your Dashboard's Saved tab). Save or remove one and the agent sees it on its next refresh.
+        } @else {
+          Lists every skill you can see: public ones, yours and those shared with you.
+        }
+      </span>
+    </div>
     <div class="card px-4 py-3">
       <div class="text-xs uppercase text-ink-tertiary">Store endpoint</div>
       <div class="mt-1 break-all font-mono text-sm text-ink" data-testid="store-url">{{ store().url }}</div>

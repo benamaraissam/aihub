@@ -67,4 +67,13 @@ describe('ConnectPage', () => {
     expect(el.querySelector('[data-testid="marketplace-url"]')?.textContent).toContain(`${API}/marketplace.git`);
     expect(el.textContent).not.toContain('file://');
   });
+
+  it('switches the endpoint to the saved skills only', async () => {
+    await flush();
+    el.querySelector<HTMLButtonElement>('[data-testid="skills-saved"]')!.click();
+    await settle();
+    expect(el.querySelector('[data-testid="store-url"]')?.textContent?.trim()).toBe(`${API}/mcp/saved`);
+    expect(el.textContent).toContain(`"url": "${API}/mcp/saved"`);
+    expect(el.querySelector('[data-testid="skills-scope-hint"]')?.textContent).toContain('you saved');
+  });
 });

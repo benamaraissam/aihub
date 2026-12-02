@@ -65,6 +65,7 @@ public sealed class OAuthPrimitivesTests
     [Theory]
     [InlineData(null, "https://store.example/mcp")]
     [InlineData("https://store.example/mcp/", "https://store.example/mcp")]
+    [InlineData("https://store.example/mcp/saved", "https://store.example/mcp/saved")]
     [InlineData("https://store.example/gateway/io-github-acme-time/mcp", "https://store.example/gateway/io-github-acme-time/mcp")]
     public void Resources_are_normalised(string? resource, string expected)
     {
@@ -78,6 +79,7 @@ public sealed class OAuthPrimitivesTests
     [InlineData("https://store.example/api/admin")]
     [InlineData("https://store.example/gateway/../api/mcp")]
     [InlineData("https://store.example/mcp?x=1")]
+    [InlineData("https://store.example/mcp/other")]
     public void Foreign_resources_are_refused(string resource) =>
         McpResources.TryNormalize("https://store.example", resource, out _).Should().BeFalse();
 

@@ -231,6 +231,11 @@ Owners and managers change the list in place from the server's **Skills** tab (`
 without publishing a new version. VS Code (1.147+) lists them as `/` commands once `chat.agentHost.mcpSkills.enabled`
 is on.
 
+The store endpoint `/mcp` lists every skill the signed-in user can see. `/mcp/saved` is the same server, but it
+lists only the skills that user saved with **Save** (the Dashboard's Saved tab), so saving or removing a skill
+chooses what the agent loads. It is a separate OAuth resource, so the client signs in to it once. The Connect page
+switches between the two endpoints. `search_skills` still searches the whole store.
+
 With *Expose through the store proxy*, clients use `/gateway/<slug>/mcp` with their store token and the store
 adds the credential (the caller's own key, or their On-Behalf-Of token). *Test connection* opens an MCP session with
 your credentials and lists the tools. Secrets are write-only and encrypted with Data Protection.

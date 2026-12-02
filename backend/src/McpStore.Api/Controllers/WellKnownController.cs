@@ -60,7 +60,7 @@ public sealed class WellKnownController(
             ["authorization_servers"] = new JsonArray(authorizationServers.Select(x => (JsonNode)x).ToArray()),
             ["scopes_supported"] = new JsonArray(scopes.Select(x => (JsonNode)x).ToArray()),
             ["bearer_methods_supported"] = new JsonArray("header"),
-            ["resource_name"] = path == "mcp" ? $"{s.AppName} MCP endpoint" : $"{s.AppName} – {path}",
+            ["resource_name"] = path switch { "mcp" => $"{s.AppName} MCP endpoint", "mcp/saved" => $"{s.AppName} MCP endpoint (saved skills)", _ => $"{s.AppName} – {path}" },
             ["resource_documentation"] = $"{s.PublicBase}/docs",
         };
     }

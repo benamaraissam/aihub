@@ -231,7 +231,7 @@ internal sealed partial class OAuthAuthorizationService(
 
         if (!McpResources.TryNormalize(Issuer, request.Resource, out var resource))
         {
-            throw Redirect(valid, OAuthErrors.InvalidTarget, $"resource must be {Issuer}/mcp or a gateway endpoint {Issuer}/gateway/<server>/mcp");
+            throw Redirect(valid, OAuthErrors.InvalidTarget, $"resource must be {Issuer}/mcp, {Issuer}/mcp/saved or a gateway endpoint {Issuer}/gateway/<server>/mcp");
         }
 
         return valid with { Resource = resource };

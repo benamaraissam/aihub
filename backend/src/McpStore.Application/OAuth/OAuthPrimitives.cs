@@ -79,7 +79,8 @@ public static class OAuthScopes
 
 /// <summary>
 /// The protected resources of the store (RFC 8707 resource indicators / access token audiences): the store-wide MCP
-/// endpoint <c>{public}/mcp</c> and each gateway endpoint <c>{public}/gateway/{slug}/mcp</c>.
+/// endpoint <c>{public}/mcp</c>, its saved-skills variant <c>{public}/mcp/saved</c> and each gateway endpoint
+/// <c>{public}/gateway/{slug}/mcp</c>.
 /// </summary>
 public static partial class McpResources
 {
@@ -121,7 +122,9 @@ public static partial class McpResources
     }
 
     private static bool IsResourcePath(string path) =>
-        string.Equals(path, "mcp", StringComparison.OrdinalIgnoreCase) || GatewayPath().IsMatch(path);
+        string.Equals(path, "mcp", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(path, "mcp/saved", StringComparison.OrdinalIgnoreCase)
+        || GatewayPath().IsMatch(path);
 
     [GeneratedRegex("^gateway/[a-z0-9][a-z0-9-]{0,199}/mcp$")]
     private static partial Regex GatewayPath();

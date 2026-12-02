@@ -33,7 +33,9 @@ internal static class OAuthPages
 
         var resource = prompt.Resource.EndsWith("/mcp", StringComparison.Ordinal) && prompt.Resource.Contains("/gateway/", StringComparison.Ordinal)
             ? $"the MCP server <b>{E(prompt.Resource.Split('/')[^2])}</b> (through the {E(appName)} gateway)"
-            : $"the <b>{E(appName)}</b> MCP endpoint";
+            : prompt.Resource.EndsWith("/mcp/saved", StringComparison.Ordinal)
+                ? $"the <b>{E(appName)}</b> MCP endpoint (your saved skills)"
+                : $"the <b>{E(appName)}</b> MCP endpoint";
         var logo = prompt.LogoUri is null ? string.Empty : $"<img class=\"logo\" src=\"{E(prompt.LogoUri)}\" alt=\"\">";
         var site = prompt.ClientUri is null ? string.Empty : $" · <a href=\"{E(prompt.ClientUri)}\" rel=\"noreferrer\">{E(new Uri(prompt.ClientUri).Host)}</a>";
         var body = $"""

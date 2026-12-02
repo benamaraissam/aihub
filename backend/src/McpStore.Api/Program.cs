@@ -168,6 +168,7 @@ app.MapGet("/api/health", (AuthProviderRegistry providers) => Results.Ok(new
 
 var controllers = app.MapControllers();
 app.MapMcp("/mcp").RequireAuthorization().WithTags("mcp");
+app.MapMcp(McpSetup.SavedPath).RequireAuthorization().WithTags("mcp");
 app.MapMcp("/gateway/{slug}/mcp").RequireAuthorization().WithMetadata(new GatewayProxy.EndpointMarker()).WithTags("gateway");
 if (!app.Services.GetRequiredService<IOptions<OAuthServerOptions>>().Value.Enabled)
 {

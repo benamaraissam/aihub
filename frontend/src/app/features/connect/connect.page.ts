@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink } from '@angular/router';
@@ -42,7 +42,9 @@ export class ConnectPage {
   protected readonly storeIdLabel = computed(() => (this.marketplace.hasValue() ? this.marketplace.value().name : 'mcp-store'));
 
   /** The store endpoint: Agent Skills and catalogue search. */
-  protected readonly store = computed(() => storeSnippets(this.apiOrigin, this.storeIdLabel()));
+  /** Which skills the endpoint lists: every skill the user can see, or only the ones they saved. */
+  protected readonly savedOnly = signal(false);
+  protected readonly store = computed(() => storeSnippets(this.apiOrigin, this.storeIdLabel(), this.savedOnly()));
   /** A server behind the gateway: same configuration, its own URL. */
   protected readonly gatewayPattern = `${this.apiOrigin}/gateway/<server>/mcp`;
   protected readonly gatewayExample = computed(() => json({ servers: { '<server>': { type: 'http', url: this.gatewayPattern } } }));
