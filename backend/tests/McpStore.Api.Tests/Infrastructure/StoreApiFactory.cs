@@ -70,14 +70,7 @@ public sealed class StoreApiFactory : WebApplicationFactory<Program>, IAsyncLife
     {
         await base.DisposeAsync();
         _lock.Dispose();
-        try
-        {
-            Directory.Delete(DataDirectory, recursive: true);
-        }
-        catch (IOException)
-        {
-            // best effort
-        }
+        TestDirectory.Delete(DataDirectory);
     }
 
     public HttpClient Anonymous() => CreateClient(new WebApplicationFactoryClientOptions

@@ -88,7 +88,7 @@ public sealed class GitMarketplaceTests(StoreApiFactory factory)
         }
         finally
         {
-            Directory.Delete(work, recursive: true);
+            TestDirectory.Delete(work);
         }
     }
 
@@ -128,14 +128,7 @@ public sealed class GitMarketplaceTests(StoreApiFactory factory)
         public override async ValueTask DisposeAsync()
         {
             await base.DisposeAsync();
-            try
-            {
-                Directory.Delete(_data, recursive: true);
-            }
-            catch (IOException)
-            {
-                // best effort
-            }
+            TestDirectory.Delete(_data);
         }
     }
 }
