@@ -9,6 +9,7 @@ import { json } from '../../core/utils/format';
 import { connectSnippets, storeSnippets } from '../../core/utils/mcp-snippets';
 import { CodeBlockComponent } from '../../shared/components/code-block.component';
 import { PageHeaderComponent } from '../../shared/components/page-header.component';
+import { ShellSnippetComponent } from '../../shared/components/shell-snippet.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 
 export { connectSnippets, storeSnippets };
@@ -23,7 +24,7 @@ export const VSCODE_MCP_SKILLS_SETTING = 'chat.agentHost.mcpSkills.enabled';
  */
 @Component({
   selector: 'app-connect-page',
-  imports: [RouterLink, MatTabsModule, PageHeaderComponent, CodeBlockComponent, IconComponent],
+  imports: [RouterLink, MatTabsModule, PageHeaderComponent, CodeBlockComponent, ShellSnippetComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './connect.page.html',
 })

@@ -81,7 +81,7 @@
             <a routerLink="/dashboard" [queryParams]="{ tab: 'tokens' }" class="text-primary-600 hover:underline dark:text-primary-400">dashboard</a>.
             On-Behalf-Of servers need an organization sign-in and do not accept personal tokens.
           </p>
-          <app-code-block title="terminal" [code]="store().pat" />
+          <app-shell-snippet [unix]="store().pat" [windows]="store().patPowerShell" />
         </div>
       </mat-tab>
     </mat-tab-group>

@@ -16,6 +16,7 @@ import { BytesPipe, CompactNumberPipe, ShortDatePipe, TimeAgoPipe } from '../../
 import { AvatarComponent } from '../../shared/components/avatar.component';
 import { StatusBadgeComponent } from '../../shared/components/catalog-badges';
 import { CodeBlockComponent } from '../../shared/components/code-block.component';
+import { ShellSnippetComponent } from '../../shared/components/shell-snippet.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state.component';
 import { MarkdownComponent } from '../../shared/components/markdown.component';
 import { IconComponent } from '../../shared/icon/icon.component';
@@ -51,6 +52,7 @@ function display(value: unknown): string {
     ShortDatePipe,
     TimeAgoPipe,
     SkillSettingsComponent,
+    ShellSnippetComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './skill-detail.page.html',
@@ -158,7 +160,8 @@ export class SkillDetailPage {
       mcpUrl: mcp.url,
       mcpVscode: mcp.vscode,
       mcpClaudeCode: mcp.claudeCode,
-      download: `curl -L "${base}/api/skills/${name}/download" -o ${name}.zip\nunzip ${name}.zip -d ~/.claude/skills/`,
+      download: `curl -L "${base}/api/skills/${name}/download" -o ${name}.zip\nunzip -o ${name}.zip -d ~/.claude/skills/`,
+      downloadWindows: `Invoke-WebRequest "${base}/api/skills/${name}/download" -OutFile ${name}.zip\nExpand-Archive ${name}.zip -DestinationPath "$HOME\\.claude\\skills" -Force`,
       skillsGet: json({ method: 'skills/get', params: { uri: `skill://${name}/SKILL.md` } }),
       resourcesRead: json({ method: 'resources/read', params: { uri: `skill://${name}/SKILL.md` } }),
       toolCall: json({ name: 'get_skill', arguments: { name, version: this.version()?.version } }),

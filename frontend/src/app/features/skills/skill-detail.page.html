@@ -104,10 +104,10 @@
               <section>
                 <h2 class="mb-2 font-medium text-ink">Download &amp; install locally</h2>
                 <p class="mb-3 text-ink-secondary">
-                  Unzip into your agent's skills directory (for Claude Code: <code class="code-inline">~/.claude/skills/</code> or
-                  <code class="code-inline">.claude/skills/</code>).
+                  Unzip into your agent's skills directory (for Claude Code: <code class="code-inline">~/.claude/skills/</code>, on Windows
+                  <code class="code-inline">%USERPROFILE%\.claude\skills\</code>, or <code class="code-inline">.claude/skills/</code> in a project).
                 </p>
-                <app-code-block title="terminal" [code]="snippets().download" />
+                <app-shell-snippet [unix]="snippets().download" [windows]="snippets().downloadWindows" />
               </section>
               <section>
                 <h2 class="mb-2 font-medium text-ink">Load through MCP</h2>
