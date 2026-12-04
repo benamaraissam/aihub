@@ -28,3 +28,6 @@ frontend/playwright-report/
 appsettings.*.local.json
 # Local secrets (template: appsettings.Development.example.json)
 backend/src/McpStore.Api/appsettings.Development.json
+
+# Sample servers: local tenant / app ids (template: appsettings.Development.example.json)
+samples/*/appsettings.Development.json

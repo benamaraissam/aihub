@@ -218,7 +218,7 @@ per-user authorization otherwise; *Detect from the server* can also suggest toke
 
 | Method | When | What users do |
 | --- | --- | --- |
-| On-Behalf-Of | Microsoft Entra ID in the store's own tenant. | Nothing. The gateway takes the user's Entra ID sign-in at the store (the provider refresh token of their MCP client grant), gets a token for the store's API and exchanges it (`jwt-bearer`, `requested_token_use=on_behalf_of`) for the server's scope, e.g. `api://<mcp-app>/.default`. In Azure, give the store's backend app the delegated permission on the MCP app and grant admin consent. |
+| On-Behalf-Of | Microsoft Entra ID in the store's own tenant. | Nothing. The gateway takes the user's Entra ID sign-in at the store (the provider refresh token of their MCP client grant), gets a token for the store's API and exchanges it (`jwt-bearer`, `requested_token_use=on_behalf_of`) for the server's scope, e.g. `api://<mcp-app>/.default`. In Azure, give the store's backend app the delegated permission on the MCP app and grant admin consent, or pre-authorize the store's app on the MCP app's scope. Try it with [samples/EntraMcpServer](samples/EntraMcpServer/README.md). |
 | Token exchange | An authorization server that supports RFC 8693 and trusts the store's sign-in provider. | Nothing. The user's current token at the store's provider is exchanged at the server's token endpoint, with the client id / secret that authorization server gave the store. |
 | Authorization once | Any other OAuth authorization server (its own client id and secret, not the store's). | Authorize once per server: during the store sign-in from their MCP client (the store chains the server's authorization right after the user signs in, then goes back to the client), or with **Connect my account** on the server page. |
 
@@ -386,6 +386,7 @@ the store as a private registry.
 ```
 backend/    .NET 10 solution (Domain, Application, Infrastructure, Api + tests)
 frontend/   Angular 21 SPA (Jest unit tests, Playwright e2e)
+samples/    EntraMcpServer: remote MCP server protected by Entra ID, to try On-Behalf-Of through the gateway
 docker-compose.yml, .github/workflows/ci.yml
 ```
 
