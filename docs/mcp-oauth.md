@@ -193,6 +193,11 @@ The REST API is `GET/POST /api/admin/oauth-clients`, `PUT /api/admin/oauth-clien
   rebinding cannot reach the private network), no redirects, 16 KB, 5 s.
 - Secrets (refresh tokens, codes, client secrets) are stored **hashed** (SHA-256). Provider refresh tokens are
   **encrypted** with `ISecretProtector`. None of them is ever logged.
+- Website sign-in (`POST /api/auth/{provider}/token`): when the browser's access token was issued for the store's
+  backend app (Entra ID with `ClientSecret`, or the dev IdP), the backend exchanges it once (On-Behalf-Of) for its own
+  refresh token, kept encrypted in `provider_sign_ins` (one per user and provider) so that On-Behalf-Of and token
+  exchange work from the website. Best effort (never fails the sign-in); removed by `POST /api/auth/logout` and dropped
+  when the provider refuses to renew it.
 
 ## Code map
 

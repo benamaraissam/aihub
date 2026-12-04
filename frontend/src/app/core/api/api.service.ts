@@ -55,6 +55,11 @@ export class ApiService {
     return this.send('POST', `/api/auth/${encodeURIComponent(provider)}/token`, body);
   }
 
+  /** Website sign-out: the store forgets the renewable sign-in it kept for this user. */
+  logout(): Observable<void> {
+    return this.send('POST', '/api/auth/logout');
+  }
+
   me(): Observable<Me> {
     return this.get('/api/auth/me');
   }

@@ -125,8 +125,18 @@ export class AuthService {
     }
   }
 
-  /** Ends the store session (Agentic behaviour: local only, the provider session is kept) and opens the login page. */
+  /**
+   * Ends the store session and opens the login page. The store forgets the renewable sign-in it kept for the website
+   * (best effort); the provider session itself is kept (Agentic behaviour).
+   */
   async signOut(): Promise<void> {
+    if (this.isAuthenticated()) {
+      try {
+        await firstValueFrom(this.api.logout());
+      } catch {
+        /* signing out locally must always work */
+      }
+    }
     this.clearSession();
     await this.router.navigate(['/login'], { replaceUrl: true });
   }

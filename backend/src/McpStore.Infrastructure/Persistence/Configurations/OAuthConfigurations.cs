@@ -69,3 +69,15 @@ internal sealed class OAuthRefreshTokenConfiguration : IEntityTypeConfiguration<
         b.HasOne(t => t.Grant).WithMany(g => g.RefreshTokens).HasForeignKey(t => t.GrantId).OnDelete(DeleteBehavior.Cascade);
     }
 }
+
+internal sealed class ProviderSignInConfiguration : IEntityTypeConfiguration<ProviderSignInEntity>
+{
+    public void Configure(EntityTypeBuilder<ProviderSignInEntity> b)
+    {
+        b.ToTable("provider_sign_ins");
+        b.Property(s => s.Id).ValueGeneratedNever();
+        b.HasIndex(s => new { s.UserId, s.Provider }).IsUnique();
+        b.Property(s => s.Provider).HasMaxLength(100);
+        b.HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}

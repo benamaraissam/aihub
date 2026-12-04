@@ -61,6 +61,7 @@ public sealed partial class AuthController(
         [FromServices] IUserProvisioningService provisioning,
         [FromServices] StoreSessionTokens sessions,
         [FromServices] IOptions<AuthOptions> auth,
+        [FromServices] IProviderSignIns signIns,
         CancellationToken cancellationToken)
     {
         var p = providers.Find(provider) ?? throw new NotFoundException($"Sign-in provider '{provider}' is not enabled");
@@ -85,6 +86,10 @@ public sealed partial class AuthController(
         var user = await provisioning.UpsertAsync(principal, cancellationToken);
         var (session, expires) = sessions.Issue(user, principal, p);
         LogSessionIssued(logger, p.Name, user.Id);
+
+        // The browser's access token for the store's backend app becomes a renewable sign-in of that app, so that
+        // On-Behalf-Of and token exchange work from the website (Test connection) without an MCP client.
+        await signIns.KeepAsync(user.Id, p.Name, request.AccessToken, cancellationToken);
         return new SessionTokenDto { Token = session, ExpiresAt = expires, Provider = p.Name, User = user.ToDto() };
     }
 
@@ -97,6 +102,15 @@ public sealed partial class AuthController(
         HttpRequestException or InvalidOperationException => "the provider's discovery document could not be loaded",
         _ => "the token is invalid",
     };
+
+    /// <summary>Website sign-out: forgets the user's renewable website sign-in (the SPA drops its session token).</summary>
+    [HttpPost("logout")]
+    [Authorize]
+    public async Task<IActionResult> Logout([FromServices] IProviderSignIns signIns, CancellationToken cancellationToken)
+    {
+        await signIns.ForgetAsync(currentUser.RequireUserId(), cancellationToken);
+        return NoContent();
+    }
 
     /// <summary>The signed-in user, with the roles and scopes of the presented token.</summary>
     [HttpGet("me")]

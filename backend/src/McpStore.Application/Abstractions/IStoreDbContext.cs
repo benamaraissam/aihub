@@ -46,5 +46,7 @@ public interface IStoreDbContext
 
     DbSet<OAuthRefreshTokenEntity> OAuthRefreshTokens { get; }
 
+    DbSet<ProviderSignInEntity> ProviderSignIns { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

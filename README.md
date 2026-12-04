@@ -218,9 +218,16 @@ per-user authorization otherwise; *Detect from the server* can also suggest toke
 
 | Method | When | What users do |
 | --- | --- | --- |
-| On-Behalf-Of | Microsoft Entra ID in the store's own tenant. | Nothing. The gateway takes the user's Entra ID sign-in at the store (the provider refresh token of their MCP client grant), gets a token for the store's API and exchanges it (`jwt-bearer`, `requested_token_use=on_behalf_of`) for the server's scope, e.g. `api://<mcp-app>/.default`. In Azure, give the store's backend app (`ClientId`, not the browser's `SpaClientId`) the delegated permission on the MCP app and grant admin consent. Try it with [samples/EntraMcpServer](samples/EntraMcpServer/README.md). |
+| On-Behalf-Of | Microsoft Entra ID in the store's own tenant. | Nothing. The gateway takes the user's Entra ID sign-in at the store (the provider refresh token of their MCP client grant, or of their website sign-in), gets a token for the store's API and exchanges it (`jwt-bearer`, `requested_token_use=on_behalf_of`) for the server's scope, e.g. `api://<mcp-app>/.default`. In Azure, give the store's backend app (`ClientId`, not the browser's `SpaClientId`) the delegated permission on the MCP app and grant admin consent. Try it with [samples/EntraMcpServer](samples/EntraMcpServer/README.md). |
 | Token exchange | An authorization server that supports RFC 8693 and trusts the store's sign-in provider. | Nothing. The user's current token at the store's provider is exchanged at the server's token endpoint, with the client id / secret that authorization server gave the store. |
 | Authorization once | Any other OAuth authorization server (its own client id and secret, not the store's). | Authorize once per server: during the store sign-in from their MCP client (the store chains the server's authorization right after the user signs in, then goes back to the client), or with **Connect my account** on the server page. |
+
+On-Behalf-Of and token exchange also work from the website (**Test connection**) without an MCP client: when a user
+signs in to the website, the store's backend app exchanges the browser's access token once (On-Behalf-Of) for a refresh
+token of its own, stored encrypted per user and provider and removed at sign-out. This needs separate browser and backend
+apps (`SpaClientId` / `ClientId` with `ClientSecret`) and the backend's API scope in `Scopes`, so that the browser's token
+is issued for the backend. A stored sign-in the provider no longer renews (expired, revoked, or obtained by another app)
+asks the user to sign in again; MCP clients get a `401` and sign in again by themselves.
 
 For the per-user authorization, register the store at the server's authorization server with the redirect URI
 `{PublicUrl}/oauth/upstream/callback` (shown in the tab) and enter the client id (and secret, if any); without a

@@ -425,6 +425,37 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
                     b.ToTable("oauth_refresh_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("McpStore.Domain.Entities.ProviderSignInEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RefreshTokenProtected")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Provider")
+                        .IsUnique();
+
+                    b.ToTable("provider_sign_ins", (string)null);
+                });
+
             modelBuilder.Entity("McpStore.Domain.Entities.ReviewEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1142,6 +1173,17 @@ namespace McpStore.Infrastructure.Persistence.Migrations.Sqlite
                         .IsRequired();
 
                     b.Navigation("Grant");
+                });
+
+            modelBuilder.Entity("McpStore.Domain.Entities.ProviderSignInEntity", b =>
+                {
+                    b.HasOne("McpStore.Domain.Entities.UserEntity", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("McpStore.Domain.Entities.ReviewEntity", b =>

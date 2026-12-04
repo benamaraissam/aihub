@@ -221,13 +221,22 @@ public sealed class DevIdentityProvider
 
         var clientId = form.GetValueOrDefault("client_id") ?? DefaultClientId;
         var lifetime = TimeSpan.FromSeconds(_options.AccessTokenLifetimeSeconds);
-        return (new JsonObject
+        var tokens = new JsonObject
         {
             ["access_token"] = CreateAccessToken(user, clientId, scope, new Dictionary<string, object> { ["aud"] = audience, ["azp"] = clientId }),
             ["token_type"] = "Bearer",
             ["expires_in"] = (int)lifetime.TotalSeconds,
             ["scope"] = scope,
-        }, null, null);
+        };
+        if (scope.Split(' ').Contains("offline_access"))
+        {
+            // Like Entra ID: a refresh token of the middle tier for the user.
+            var refresh = RandomToken();
+            _refreshTokens[refresh] = new RefreshGrant(clientId, user.Username, scope, _clock.GetUtcNow().AddDays(_options.RefreshTokenLifetimeDays));
+            tokens["refresh_token"] = refresh;
+        }
+
+        return (tokens, null, null);
     }
 
     public JsonObject IssueTokens(string username, string clientId, string scope, string? nonce)

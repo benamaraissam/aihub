@@ -84,7 +84,7 @@ internal sealed partial class UpstreamIdentity(
     public async Task<UpstreamDelegation> OnBehalfOfAsync(string provider, string refreshToken, string scope, CancellationToken cancellationToken)
     {
         var p = Find(provider);
-        var assertion = await RequestTokensAsync(p, new Dictionary<string, string>
+        var assertion = await RenewAsync(p, new Dictionary<string, string>
         {
             ["grant_type"] = "refresh_token",
             ["refresh_token"] = refreshToken,
@@ -107,7 +107,7 @@ internal sealed partial class UpstreamIdentity(
     public async Task<UpstreamSubjectToken> SubjectTokenAsync(string provider, string refreshToken, CancellationToken cancellationToken)
     {
         var p = Find(provider);
-        var tokens = await RequestTokensAsync(p, new Dictionary<string, string>
+        var tokens = await RenewAsync(p, new Dictionary<string, string>
         {
             ["grant_type"] = "refresh_token",
             ["refresh_token"] = refreshToken,
@@ -117,6 +117,47 @@ internal sealed partial class UpstreamIdentity(
             Text(tokens, "access_token") ?? throw new UpstreamException($"{p.DisplayName} returned no access token"),
             Text(tokens, "id_token"),
             Text(tokens, "refresh_token") ?? refreshToken);
+    }
+
+    public async Task<string?> WebSignInRefreshTokenAsync(string provider, string accessToken, CancellationToken cancellationToken)
+    {
+        var p = Find(provider);
+        var canDelegate = p.IsDev || (p.Type == AuthProviderType.AzureAd && auth.Value.ClientSecretFor(p.Name) is not null);
+        if (!canDelegate || !IssuedFor(p, accessToken))
+        {
+            return null;
+        }
+
+        // A token of the backend app itself (by client id, as Entra ID requires for an app's own API), else Microsoft
+        // Graph: either way the response carries the backend app's refresh token for the user.
+        string? refused = null;
+        foreach (var scope in new[] { $"{p.ClientId}/.default offline_access", "https://graph.microsoft.com/User.Read offline_access" })
+        {
+            try
+            {
+                var tokens = await RequestTokensAsync(p, new Dictionary<string, string>
+                {
+                    ["grant_type"] = "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                    ["assertion"] = accessToken,
+                    ["requested_token_use"] = "on_behalf_of",
+                    ["scope"] = scope,
+                }, cancellationToken);
+                if (Text(tokens, "refresh_token") is { } refresh)
+                {
+                    return refresh;
+                }
+            }
+            catch (UpstreamRejectedException ex)
+            {
+                refused = ex.Message;
+            }
+            catch (UpstreamException ex) when (ex.Rejected)
+            {
+                refused = ex.Message;
+            }
+        }
+
+        throw new UpstreamRejectedException(refused ?? $"{p.DisplayName} returned no refresh token");
     }
 
     public bool IsProviderIssuer(string? issuer) => registry.ForIssuer(issuer?.TrimEnd('/')) is not null || registry.ForIssuer(issuer) is not null;
@@ -149,6 +190,37 @@ internal sealed partial class UpstreamIdentity(
     /// The store API scopes of the provider (its <c>Scopes</c> without the OpenID ones), whose access tokens are addressed
     /// to the store's app: the On-Behalf-Of assertion. Falls back to <c>{ClientId}/.default</c>.
     /// </summary>
+    /// <summary>A refresh of a stored sign-in: any refusal means the user must sign in again.</summary>
+    private async Task<JsonObject> RenewAsync(AuthProvider provider, Dictionary<string, string> form, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await RequestTokensAsync(provider, form, cancellationToken);
+        }
+        catch (UpstreamRejectedException ex)
+        {
+            throw new UpstreamSignInException(ex.Message);
+        }
+        catch (UpstreamException ex) when (ex.Rejected)
+        {
+            throw new UpstreamSignInException(ex.Message);
+        }
+    }
+
+    /// <summary>Whether the browser's access token was issued for the store's backend app (the On-Behalf-Of assertion).</summary>
+    private static bool IssuedFor(AuthProvider provider, string accessToken)
+    {
+        try
+        {
+            var audiences = new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(accessToken).Audiences;
+            return audiences.Any(a => a == provider.ClientId || (provider.Audience is { } audience && a == audience));
+        }
+        catch (ArgumentException)
+        {
+            return false; // opaque or malformed: not a token we can exchange
+        }
+    }
+
     private static string AssertionScope(AuthProvider provider)
     {
         string[] oidc = ["openid", "profile", "email", "offline_access", "address", "phone"];
@@ -239,7 +311,7 @@ internal sealed partial class UpstreamIdentity(
         var detail = string.IsNullOrEmpty(description) ? null : FirstLine(description);
         LogTokenRequestRefused(logger, provider.Name, error ?? "unknown", detail ?? "no description");
         var message = $"{provider.DisplayName}: {error ?? "error"}{(detail is null ? string.Empty : " - " + detail)}";
-        return error == "invalid_grant" ? new UpstreamRejectedException(message) : new UpstreamException(message);
+        return error == "invalid_grant" ? new UpstreamRejectedException(message) : new UpstreamException(message, rejected: true);
     }
 
     private async Task<IdentityPrincipal> PrincipalAsync(AuthProvider provider, string idToken, string? expectedNonce, CancellationToken cancellationToken)

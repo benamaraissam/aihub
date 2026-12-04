@@ -48,6 +48,8 @@ public abstract class StoreDbContext(DbContextOptions options) : DbContext(optio
 
     public DbSet<OAuthRefreshTokenEntity> OAuthRefreshTokens => Set<OAuthRefreshTokenEntity>();
 
+    public DbSet<ProviderSignInEntity> ProviderSignIns => Set<ProviderSignInEntity>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

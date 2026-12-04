@@ -599,11 +599,15 @@ internal sealed class ConnectionCredentials(
             return cached;
         }
 
-        var (grant, refreshToken) = await ProviderSignInAsync(server, uid, "On-Behalf-Of", ct);
+        var signIn = await ProviderSignInAsync(server, uid, "On-Behalf-Of", ct);
         UpstreamDelegation delegation;
         try
         {
-            delegation = await upstream.OnBehalfOfAsync(grant.Provider, refreshToken, settings.Scopes ?? string.Empty, ct);
+            delegation = await upstream.OnBehalfOfAsync(signIn.Provider, signIn.RefreshToken, settings.Scopes ?? string.Empty, ct);
+        }
+        catch (UpstreamSignInException ex)
+        {
+            throw await SignInAgainAsync(signIn, ex, ct);
         }
         catch (UpstreamRejectedException ex)
         {
@@ -614,7 +618,7 @@ internal sealed class ConnectionCredentials(
             throw new ConflictException($"On-Behalf-Of failed: {ex.Message}");
         }
 
-        await KeepRefreshTokenAsync(grant, refreshToken, delegation.RefreshToken, ct);
+        await KeepRefreshTokenAsync(signIn, delegation.RefreshToken, ct);
         OnBehalfOfCache.Set(server.Id, uid, delegation.AccessToken, now.AddSeconds(delegation.ExpiresIn ?? 300));
         return delegation.AccessToken;
     }
@@ -636,22 +640,22 @@ internal sealed class ConnectionCredentials(
             return cached;
         }
 
-        var (grant, refreshToken) = await ProviderSignInAsync(server, uid, "Token exchange", ct);
+        var signIn = await ProviderSignInAsync(server, uid, "Token exchange", ct);
         UpstreamSubjectToken subject;
         try
         {
-            subject = await upstream.SubjectTokenAsync(grant.Provider, refreshToken, ct);
+            subject = await upstream.SubjectTokenAsync(signIn.Provider, signIn.RefreshToken, ct);
         }
-        catch (UpstreamRejectedException)
+        catch (UpstreamSignInException ex)
         {
-            throw new ConflictException("Your sign-in to the store expired: sign in again from your MCP client");
+            throw await SignInAgainAsync(signIn, ex, ct);
         }
         catch (UpstreamException ex)
         {
             throw new ConflictException($"Token exchange failed: {ex.Message}");
         }
 
-        await KeepRefreshTokenAsync(grant, refreshToken, subject.RefreshToken, ct);
+        await KeepRefreshTokenAsync(signIn, subject.RefreshToken, ct);
         var form = new Dictionary<string, string>
         {
             ["grant_type"] = "urn:ietf:params:oauth:grant-type:token-exchange",
@@ -754,8 +758,11 @@ internal sealed class ConnectionCredentials(
         }
     }
 
-    /// <summary>The user's sign-in at the store: prefers the grant of the client that uses this server, then the most recent.</summary>
-    private async Task<(OAuthGrantEntity Grant, string RefreshToken)> ProviderSignInAsync(ServerEntity server, Guid uid, string method, CancellationToken ct)
+    /// <summary>
+    /// The user's renewable sign-in at their provider: the MCP client grant of this server first, then the most recent of
+    /// their MCP client grants and their website sign-in (kept at every website sign-in, see <see cref="ProviderSignInEntity"/>).
+    /// </summary>
+    private async Task<StoredSignIn> ProviderSignInAsync(ServerEntity server, Guid uid, string method, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var resource = storeOptions.Value.GatewayUrl(server.Slug);
@@ -763,21 +770,57 @@ internal sealed class ConnectionCredentials(
             .Where(g => g.UserId == uid && g.RevokedAt == null && g.ExpiresAt > now && g.UpstreamRefreshTokenProtected != null)
             .OrderByDescending(g => g.Resource == resource)
             .ThenByDescending(g => g.LastRefreshedAt ?? g.CreatedAt)
-            .FirstOrDefaultAsync(ct)
-            ?? throw new ConflictException($"{method} needs your organization sign-in: connect to this server from your MCP client (it signs you in to the store). Personal access tokens cannot be exchanged.");
-        var refreshToken = secrets.Unprotect(grant.UpstreamRefreshTokenProtected).GetValueOrDefault(UpstreamRefreshKey)
-            ?? throw new ConflictException("Sign in again from your MCP client");
-        return (grant, refreshToken);
+            .FirstOrDefaultAsync(ct);
+        var web = await db.ProviderSignIns.Where(s => s.UserId == uid).OrderByDescending(s => s.UpdatedAt).FirstOrDefaultAsync(ct);
+        if (grant is not null && (web is null || grant.Resource == resource || (grant.LastRefreshedAt ?? grant.CreatedAt) >= web.UpdatedAt)
+            && secrets.Unprotect(grant.UpstreamRefreshTokenProtected).GetValueOrDefault(UpstreamRefreshKey) is { } fromClient)
+        {
+            return new StoredSignIn(grant.Provider, fromClient, grant, null);
+        }
+
+        if (web is not null && secrets.Unprotect(web.RefreshTokenProtected).GetValueOrDefault(UpstreamRefreshKey) is { } fromWebsite)
+        {
+            return new StoredSignIn(web.Provider, fromWebsite, null, web);
+        }
+
+        throw new ConflictException($"{method} needs your organization sign-in: sign out of the store website and sign in again, or connect to this server from your MCP client. Personal access tokens cannot be exchanged.");
     }
 
-    private async Task KeepRefreshTokenAsync(OAuthGrantEntity grant, string previous, string current, CancellationToken ct)
+    /// <summary>A stored sign-in the provider refused to renew: the website one is dropped, the user must sign in again.</summary>
+    private async Task<AccountNotConnectedException> SignInAgainAsync(StoredSignIn signIn, UpstreamSignInException ex, CancellationToken ct)
     {
-        if (current != previous)
+        if (signIn.Web is { } web)
         {
-            grant.UpstreamRefreshTokenProtected = secrets.Protect(new Dictionary<string, string> { [UpstreamRefreshKey] = current });
+            db.ProviderSignIns.Remove(web);
             await db.SaveChangesAsync(ct);
         }
+
+        var where = signIn.Web is not null ? "sign out of the store website and sign in again" : "sign in again from your MCP client";
+        return new AccountNotConnectedException($"Your organization sign-in could not be renewed ({ex.Message}): {where}.");
     }
+
+    private async Task KeepRefreshTokenAsync(StoredSignIn signIn, string current, CancellationToken ct)
+    {
+        if (current == signIn.RefreshToken)
+        {
+            return;
+        }
+
+        var value = secrets.Protect(new Dictionary<string, string> { [UpstreamRefreshKey] = current });
+        if (signIn.Grant is { } grant)
+        {
+            grant.UpstreamRefreshTokenProtected = value;
+        }
+        else if (signIn.Web is { } web)
+        {
+            web.RefreshTokenProtected = value;
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>A renewable sign-in: from an MCP client grant or from the website.</summary>
+    private sealed record StoredSignIn(string Provider, string RefreshToken, OAuthGrantEntity? Grant, ProviderSignInEntity? Web);
 
     private async Task<ServerCredentialEntity> CredentialAsync(ServerEntity server, Guid? userId, string missing, CancellationToken ct) =>
         userId is { } uid

@@ -51,14 +51,24 @@ public interface IUpstreamIdentity
     /// On-Behalf-Of (<c>urn:ietf:params:oauth:grant-type:jwt-bearer</c>, Entra ID): the refresh token gives an access
     /// token for the store's own API (the assertion), exchanged for a token of <paramref name="scope"/>.
     /// </summary>
-    /// <exception cref="UpstreamRejectedException">The provider refused (expired sign-in, missing consent…).</exception>
+    /// <exception cref="UpstreamSignInException">The refresh token could not be renewed: the user must sign in again.</exception>
+    /// <exception cref="UpstreamRejectedException">The exchange was refused (missing consent…).</exception>
     /// <exception cref="Exceptions.UpstreamException">The provider could not be reached or the store is misconfigured.</exception>
     Task<UpstreamDelegation> OnBehalfOfAsync(string provider, string refreshToken, string scope, CancellationToken cancellationToken);
 
     /// <summary>The user's fresh access token (and ID token) at the provider, from their refresh token.</summary>
-    /// <exception cref="UpstreamRejectedException">The provider refused the refresh token: the user must sign in again.</exception>
+    /// <exception cref="UpstreamSignInException">The provider refused the refresh token: the user must sign in again.</exception>
     /// <exception cref="Exceptions.UpstreamException">The provider could not be reached.</exception>
     Task<UpstreamSubjectToken> SubjectTokenAsync(string provider, string refreshToken, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Website sign-in: exchanges the access token the browser got for the store's backend application (On-Behalf-Of)
+    /// for a refresh token of that application, so that the website can act as the user later. <c>null</c> when the
+    /// provider cannot (not Entra ID, no client secret, or the token was issued for another application).
+    /// </summary>
+    /// <exception cref="UpstreamRejectedException">The provider refused.</exception>
+    /// <exception cref="Exceptions.UpstreamException">The provider could not be reached or refused for a configuration reason.</exception>
+    Task<string?> WebSignInRefreshTokenAsync(string provider, string accessToken, CancellationToken cancellationToken);
 
     /// <summary>The enabled provider whose tokens <paramref name="issuer"/> issues, if any.</summary>
     bool IsProviderIssuer(string? issuer);
@@ -73,3 +83,9 @@ public interface IUpstreamIdentity
 
 /// <summary>The sign-in provider refused a code or refresh token, or returned an invalid ID token.</summary>
 public sealed class UpstreamRejectedException(string message) : Exception(message);
+
+/// <summary>
+/// The user's stored sign-in at the provider could not be renewed (expired, revoked, or obtained by another
+/// application, e.g. before the store's backend app changed): the user must sign in again.
+/// </summary>
+public sealed class UpstreamSignInException(string message) : Exception(message);
