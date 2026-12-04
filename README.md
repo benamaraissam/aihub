@@ -13,7 +13,7 @@ moderate them, browse a catalogue, connect any MCP client, and install everythin
 - **MCP Skills extension** (`io.modelcontextprotocol/skills`) on the store's own MCP endpoint
 - **Registry v0 API** (`/v0/servers`) compatible with the official MCP registry
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md)
+All features at a glance: [docs/features.md](docs/features.md). See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and [AUTHENTICATION_SETUP.md](AUTHENTICATION_SETUP.md)
 for identity provider recipes.
 
 ## Quick start
