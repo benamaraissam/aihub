@@ -64,7 +64,6 @@ or as `GATEWAYCLIENT_`-prefixed environment variables.
 | `404` from the gateway | The user cannot see the server, or its gateway is off. See the note on store accounts below. |
 | `409 On-Behalf-Of was refused` | The store's backend app has no consented permission on the MCP server's API. |
 
-**Store accounts.** The store identifies users by issuer and `sub`, and Entra ID's `sub` is pairwise per application:
-the token this app gets gives the user a different `sub` than the store website's sign-in, so the store provisions a
-second account with the same name (no admin role, nothing shared with the first one). On-Behalf-Of is unaffected (the
-MCP server sees the user's real `oid`), but private servers must be shared with that account, or be public.
+**Store accounts.** Entra ID's `sub` differs per application, so the store identifies Entra users by `oid` (their
+object id in the tenant): this app's token and the store website reach the same store account. Accounts created
+before were keyed by `sub`; each is moved to its `oid` the first time the user signs in again.

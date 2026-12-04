@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace McpStore.Application.Services;
 
 /// <summary>
-/// Upserts users keyed by issuer + subject; roles stay authoritative at the identity provider.
+/// Upserts users keyed by issuer + subject (the <c>oid</c> for Entra ID, see <see cref="IdentityPrincipal.Subject"/>);
+/// roles stay authoritative at the identity provider.
 /// Runs on every authenticated request, so it only writes when the profile changed or the
 /// last-seen timestamp is older than <see cref="LastLoginTouchInterval"/>.
 /// </summary>
@@ -22,6 +23,18 @@ public sealed class UserProvisioningService(IStoreDbContext db, TimeProvider clo
         var now = clock.GetUtcNow();
         var user = await db.Users.FirstOrDefaultAsync(
             u => u.Issuer == principal.Issuer && u.Subject == principal.Subject, cancellationToken);
+        var moved = false;
+        if (user is null && principal.LegacySubject is { } legacy)
+        {
+            // An Entra ID account keyed by its former per-application 'sub': keep it, keyed by 'oid' from now on.
+            user = await db.Users.FirstOrDefaultAsync(u => u.Issuer == principal.Issuer && u.Subject == legacy, cancellationToken);
+            if (user is not null)
+            {
+                user.Subject = principal.Subject;
+                moved = true;
+            }
+        }
+
         if (user is null)
         {
             user = new UserEntity
@@ -37,7 +50,7 @@ public sealed class UserProvisioningService(IStoreDbContext db, TimeProvider clo
             };
             db.Users.Add(user);
         }
-        else if (!Apply(user, principal, now))
+        else if (!Apply(user, principal, now) && !moved)
         {
             return user;
         }

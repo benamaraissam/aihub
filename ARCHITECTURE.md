@@ -121,7 +121,7 @@ inside `TestServer`).
 
 ### Data model
 
-`UserEntity` (unique `Issuer`+`Subject`) · `ApiTokenEntity` · `CategoryEntity` · `ServerEntity` →
+`UserEntity` (unique `Issuer`+`Subject`; Entra ID users by `oid`, its `sub` differs per app) · `ApiTokenEntity` · `CategoryEntity` · `ServerEntity` →
 `ServerVersionEntity[]` · `ReviewEntity` (unique server+user) · `InstallEntity` (unique
 user+target) · `SkillEntity` → `SkillVersionEntity[]` → `SkillFileEntity[]`. Collections (tags, env vars,
 tools…) are JSON columns via value converters (portable across SQLite and PostgreSQL); tags are also

@@ -5,7 +5,17 @@ public sealed record IdentityPrincipal
 {
     public required string Issuer { get; init; }
 
+    /// <summary>
+    /// Stable id of the user at the issuer: <c>sub</c>, or for Microsoft Entra ID the <c>oid</c> (the user's object id
+    /// in the tenant, the same for every application, while Entra's <c>sub</c> differs per application).
+    /// </summary>
     public required string Subject { get; init; }
+
+    /// <summary>
+    /// Entra ID's per-application <c>sub</c> when <see cref="Subject"/> is the <c>oid</c>: accounts created before the
+    /// store keyed Entra users by <c>oid</c> are found by it once and moved to the <c>oid</c>.
+    /// </summary>
+    public string? LegacySubject { get; init; }
 
     public required string Username { get; init; }
 

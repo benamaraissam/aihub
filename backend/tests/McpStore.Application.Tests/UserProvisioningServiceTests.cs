@@ -75,4 +75,31 @@ public sealed class UserProvisioningServiceTests
 
         user.Email.Should().Be("alice@example.com");
     }
+
+    [Fact]
+    public async Task An_entra_account_keyed_by_its_former_sub_is_kept_and_moved_to_the_object_id()
+    {
+        await using var db = await TestDb.CreateAsync();
+        var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-01-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
+        var service = new UserProvisioningService(db.Context, clock);
+        var ct = TestContext.Current.CancellationToken;
+        const string Issuer = "https://login.microsoftonline.com/tid/v2.0";
+
+        // Created when the store still keyed Entra users by 'sub' (pairwise per application).
+        var before = await service.UpsertAsync(Principal() with { Issuer = Issuer, Subject = "sub-for-the-website" }, ct);
+
+        // Same user, now keyed by 'oid': the existing account is found by its former 'sub' and moved.
+        var website = await service.UpsertAsync(Principal() with { Issuer = Issuer, Subject = "oid-1", LegacySubject = "sub-for-the-website" }, ct);
+        website.Id.Should().Be(before.Id);
+        (await db.Context.Users.AsNoTracking().SingleAsync(ct)).Subject.Should().Be("oid-1");
+
+        // Another application's token (another 'sub') reaches the same account.
+        var clientApp = await service.UpsertAsync(Principal() with { Issuer = Issuer, Subject = "oid-1", LegacySubject = "sub-for-a-client-app" }, ct);
+        clientApp.Id.Should().Be(before.Id);
+        (await db.Context.Users.AsNoTracking().CountAsync(ct)).Should().Be(1);
+
+        // A new Entra user is created with the 'oid'.
+        var newcomer = await service.UpsertAsync(Principal("bob", "bob@example.com") with { Issuer = Issuer, Subject = "oid-2", LegacySubject = "sub-2" }, ct);
+        newcomer.Subject.Should().Be("oid-2");
+    }
 }

@@ -21,7 +21,13 @@ public static class ClaimsNormalizer
             types.Select(t => list.FirstOrDefault(c => string.Equals(c.Type, t, StringComparison.Ordinal))?.Value)
                 .FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
 
-        var subject = First("sub", ClaimTypes.NameIdentifier, "oid")
+        // Microsoft Entra ID (oid + tid): 'sub' is pairwise per application, so the same user signing in through the
+        // store website, an MCP client or another client app would get several accounts. 'oid' is the user's object id
+        // in the tenant (the issuer names the tenant), the same for every application.
+        var sub = First("sub", ClaimTypes.NameIdentifier);
+        var oid = First("oid", "http://schemas.microsoft.com/identity/claims/objectidentifier");
+        var entra = oid is not null && First("tid", "http://schemas.microsoft.com/identity/claims/tenantid") is not null;
+        var subject = (entra ? oid : sub ?? oid)
             ?? throw new InvalidOperationException("Token has no 'sub' claim");
 
         var roles = Values(list, rolesClaim ?? options.RolesClaim);
@@ -54,6 +60,7 @@ public static class ClaimsNormalizer
         {
             Issuer = First("iss") ?? fallbackIssuer,
             Subject = subject,
+            LegacySubject = entra && sub is not null && sub != subject ? sub : null,
             Username = username,
             DisplayName = First(options.NameClaim, "given_name"),
             Email = email,

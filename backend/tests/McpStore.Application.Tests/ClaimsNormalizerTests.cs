@@ -27,6 +27,33 @@ public sealed class ClaimsNormalizerTests
     }
 
     [Fact]
+    public void Entra_users_are_identified_by_their_object_id_not_the_per_application_sub()
+    {
+        Claim[] Token(string sub) =>
+        [
+            new Claim("iss", "https://login.microsoftonline.com/tid/v2.0"), new Claim("sub", sub),
+            new Claim("oid", "89b57e17-0000-0000-0000-000000000001"), new Claim("tid", "tid"), new Claim("upn", "ada@contoso.com"),
+        ];
+
+        var website = ClaimsNormalizer.Normalize(Token("sub-for-the-website"), Options, "https://idp", TokenKinds.Session);
+        var clientApp = ClaimsNormalizer.Normalize(Token("sub-for-a-client-app"), Options, "https://idp", TokenKinds.Jwt);
+
+        website.Subject.Should().Be("89b57e17-0000-0000-0000-000000000001");
+        clientApp.Subject.Should().Be(website.Subject, "one account whatever the application the user signed in with");
+        website.LegacySubject.Should().Be("sub-for-the-website");
+        clientApp.LegacySubject.Should().Be("sub-for-a-client-app");
+    }
+
+    [Fact]
+    public void Other_providers_keep_sub_even_with_an_oid_claim()
+    {
+        var principal = ClaimsNormalizer.Normalize(
+            [new Claim("sub", "s"), new Claim("oid", "o"), new Claim("preferred_username", "u")], Options, "https://idp", TokenKinds.Jwt);
+        principal.Subject.Should().Be("s");
+        principal.LegacySubject.Should().BeNull();
+    }
+
+    [Fact]
     public void Keycloak_realm_roles_are_detected()
     {
         var principal = ClaimsNormalizer.Normalize(
