@@ -234,7 +234,7 @@ delegated permission on the store's backend API (e.g. `api://<backend app>/<its 
 the backend app's *Authorized client applications*) and have it request that scope, so the token's audience is the
 backend app (`Audience`). The gateway then uses that token itself as the On-Behalf-Of assertion, for that request only
 (never stored or logged), so the user needs no MCP client grant or website sign-in. Tokens for another audience fall
-back to the stored sign-ins.
+back to the stored sign-ins. Try it with [samples/GatewayClient](samples/GatewayClient/README.md).
 
 For the per-user authorization, register the store at the server's authorization server with the redirect URI
 `{PublicUrl}/oauth/upstream/callback` (shown in the tab) and enter the client id (and secret, if any); without a
@@ -402,6 +402,7 @@ the store as a private registry.
 backend/    .NET 10 solution (Domain, Application, Infrastructure, Api + tests)
 frontend/   Angular 21 SPA (Jest unit tests, Playwright e2e)
 samples/    EntraMcpServer: remote MCP server protected by Entra ID, to try On-Behalf-Of through the gateway
+            GatewayClient: client app with its own Entra ID registration, calls the gateway with its own token
 docker-compose.yml, .github/workflows/ci.yml
 ```
 

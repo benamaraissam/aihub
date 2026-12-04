@@ -86,7 +86,7 @@ runs behind another host name.
 On-Behalf-Of needs the user's organization sign-in: from an MCP client or the store website (the store keeps that
 Entra refresh token), or the caller's own Entra token. A client app with its own registration can call the gateway
 with a token it got for the store's backend API (delegated permission `api://<backend app>/<its scope>` on the client
-app, with consent); the gateway exchanges that token directly. A personal access token gets a `409` asking for a
+app, with consent); the gateway exchanges that token directly: see [samples/GatewayClient](../GatewayClient/README.md). A personal access token gets a `409` asking for a
 sign-in.
 
 Common Entra errors, shown in the gateway's error:
