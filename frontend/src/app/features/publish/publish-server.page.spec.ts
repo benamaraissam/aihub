@@ -6,13 +6,27 @@ import { provideRouter } from '@angular/router';
 import { API } from '../../../testing/fixtures';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppConfigService } from '../../core/config/app-config.service';
-import { PublishServerPage, suggestServerName } from './publish-server.page';
+import { PublishServerPage, isSecureRemote, suggestServerName } from './publish-server.page';
 
 describe('suggestServerName', () => {
   it('builds io.<organization>.mcp/<title> from the store namespace and the title', () => {
     expect(suggestServerName('io.contoso.mcp', 'Weather Now!')).toBe('io.contoso.mcp/weather-now');
     expect(suggestServerName(null, 'Time')).toBe('io.my-organization.mcp/time');
     expect(suggestServerName('io.contoso.mcp', '  ')).toBe('');
+  });
+});
+
+describe('isSecureRemote', () => {
+  it('accepts https anywhere and http only on this machine', () => {
+    expect(isSecureRemote('https://mcp.example.com/mcp')).toBe(true);
+    expect(isSecureRemote('http://127.0.0.1:5090/mcp')).toBe(true);
+    expect(isSecureRemote('http://localhost:5090/mcp')).toBe(true);
+    expect(isSecureRemote('http://[::1]:5090/mcp')).toBe(true);
+    expect(isSecureRemote('http://mcp.example.com/mcp')).toBe(false);
+    expect(isSecureRemote('http://127.0.0.1.evil.example/mcp')).toBe(false);
+    expect(isSecureRemote('http://localhost.evil.example/mcp')).toBe(false);
+    expect(isSecureRemote('ftp://127.0.0.1/mcp')).toBe(false);
+    expect(isSecureRemote('')).toBe(false);
   });
 });
 

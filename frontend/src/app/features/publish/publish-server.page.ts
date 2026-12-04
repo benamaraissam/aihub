@@ -60,6 +60,18 @@ export function suggestServerName(namespace: string | null | undefined, title: s
   return server ? `${namespace || DEFAULT_SERVER_NAMESPACE}/${server}` : '';
 }
 
+/** Same rule as the API: https, or http on a loopback host (a server running on this machine). */
+export function isSecureRemote(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol === 'https:') return true;
+  return parsed.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname.toLowerCase());
+}
+
 /** Field-level validation, mirroring the API rules so problems are shown before submitting. */
 export function validateServerForm(form: ServerForm): Partial<Record<keyof ServerForm, string>> {
   const isRemote = form.registry_type === 'remote';
@@ -72,7 +84,8 @@ export function validateServerForm(form: ServerForm): Partial<Record<keyof Serve
   if (summary.length < 10) errors.summary = `At least 10 characters (${summary.length}/10)`;
   else if (form.summary.length > 500) errors.summary = 'At most 500 characters';
   if (!/^[0-9A-Za-z.\-+]+$/.test(form.version)) errors.version = 'Required, e.g. 1.0.0';
-  if (isRemote && !/^https:\/\//.test(form.remote_url)) errors.remote_url = 'Required and must start with https://';
+  if (isRemote && !isSecureRemote(form.remote_url))
+    errors.remote_url = 'Required and must start with https:// (http:// only on 127.0.0.1 or localhost, for local servers)';
   if (!isRemote && !form.package_identifier.trim()) errors.package_identifier = 'Required, e.g. @acme/mcp-weather or acme-weather';
   return errors;
 }

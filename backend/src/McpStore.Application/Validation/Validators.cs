@@ -10,9 +10,9 @@ internal static class Urls
     /// <summary>Remote endpoints must use https (loopback http is allowed for development).</summary>
     public static bool IsSecureRemote(string? url) =>
         string.IsNullOrEmpty(url)
-        || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-        || url.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase)
-        || url.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase);
+        || (Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttps
+                || (uri.Scheme == Uri.UriSchemeHttp && (uri.IsLoopback || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)))));
 
     public static bool IsHttpUrl(string? url) =>
         string.IsNullOrEmpty(url)
@@ -25,7 +25,7 @@ public sealed class ServerVersionRequestValidator : AbstractValidator<ServerVers
     {
         RuleFor(v => v.Version).NotEmpty().MaximumLength(50)
             .Matches(Naming.VersionRegex()).WithMessage("Version may only contain letters, digits, '.', '-' and '+'");
-        RuleFor(v => v.RemoteUrl).Must(Urls.IsSecureRemote).WithMessage("remote_url must use https");
+        RuleFor(v => v.RemoteUrl).Must(Urls.IsSecureRemote).WithMessage("remote_url must use https (http only on localhost / 127.0.0.1)");
         RuleFor(v => v.RemoteUrl).NotEmpty()
             .When(v => v.RegistryType == PackageRegistry.Remote || v.Transport != TransportType.Stdio)
             .WithMessage("A remote server needs a remote_url");
