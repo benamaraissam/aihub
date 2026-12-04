@@ -17,6 +17,13 @@ public sealed record IdentityPrincipal
     /// </summary>
     public string? LegacySubject { get; init; }
 
+    /// <summary>
+    /// The token's own issuer when <see cref="Issuer"/> is the provider's (Entra ID v1 tokens say
+    /// <c>https://sts.windows.net/{tenant}/</c>, v2 tokens <c>https://login.microsoftonline.com/{tenant}/v2.0</c>): accounts
+    /// created with it are found once and moved to the provider's issuer.
+    /// </summary>
+    public string? LegacyIssuer { get; init; }
+
     public required string Username { get; init; }
 
     public string? DisplayName { get; init; }

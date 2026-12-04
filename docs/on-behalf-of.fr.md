@@ -54,7 +54,7 @@ Les jetons d'accès personnels (PAT) n'ont pas de connexion Entra : ils ne peuve
 | App | Rôle | Ce qu'il faut configurer |
 |---|---|---|
 | **App navigateur** (SPA) | Connexion au site Angular. | Plateforme *Single-page application*, redirection `http://127.0.0.1:4200/auth/callback/AzureAd`. Permission déléguée sur l'API de l'app backend (le scope de `Scopes`). |
-| **App backend** du store | Fait l'OBO, rachète les codes OAuth des clients MCP. | *Expose an API* : URI `api://<backend>`, un scope (ex. `Api.Access`), manifeste `"requestedAccessTokenVersion": 2`. Un **secret**. Plateforme *Web* avec la redirection `OAuthServer:CallbackUrl` (ex. `https://127.0.0.1:5443/oauth/callback`). Permission déléguée sur l'API du serveur MCP (`access_as_user`) + **consentement administrateur**. |
+| **App backend** du store | Fait l'OBO, rachète les codes OAuth des clients MCP. | *Expose an API* : URI `api://<backend>`, un scope (ex. `Api.Access`), manifeste `"requestedAccessTokenVersion": 2` (recommandé ; v1 accepté avec `AcceptedAudiences`). Un **secret**. Plateforme *Web* avec la redirection `OAuthServer:CallbackUrl` (ex. `https://127.0.0.1:5443/oauth/callback`). Permission déléguée sur l'API du serveur MCP (`access_as_user`) + **consentement administrateur**. |
 | **App du serveur MCP** | Protège le serveur MCP. | *Expose an API* : `api://<serveur>`, scope `access_as_user`, tokens v2. Pas de secret. |
 | **App cliente** (facultative) | Appelle la gateway avec son propre jeton. | Client public (pas de secret), redirection `http://127.0.0.1`. Permission déléguée sur le scope de l'app backend, et soit **pré-autorisée** sur l'app backend (*Expose an API → Authorized client applications*, aucun écran de consentement), soit consentement admin / utilisateur. |
 
@@ -80,6 +80,7 @@ Commandes `az` : [samples/EntraMcpServer](../samples/EntraMcpServer/README.md#1-
       "ClientId": "<app backend>",
       "ClientSecret": "<secret de l'app backend>",
       "Audience": "<app backend (son id, tokens v2)>",
+      "AcceptedAudiences": [ "api://<backend> (seulement si tokens v1 avec un URI personnalisé)" ],
       "Scopes": "openid profile email api://<backend>/<scope>"
     }
   },
@@ -94,7 +95,8 @@ Commandes `az` : [samples/EntraMcpServer](../samples/EntraMcpServer/README.md#1-
 | `SpaClientId` | séparé de `ClientId` | App avec laquelle le navigateur se connecte. Doit être **différente** de l'app backend pour l'OBO. |
 | `ClientId` | = app backend | App qui fait l'OBO et rachète les codes des clients MCP. C'est elle qui reçoit la permission sur le serveur MCP. |
 | `ClientSecret` | requis pour l'OBO | Secret de l'app backend. Jamais journalisé ; à mettre en variable d'environnement / Key Vault en production (`AuthProviders__AzureAd__ClientSecret`). |
-| `Audience` | = id de l'app backend | Audience attendue des jetons Entra présentés à l'API (site, gateway). Avec des tokens v2, `aud` est l'id (GUID) de l'app, pas `api://…`. |
+| `Audience` | = id de l'app backend | Audience attendue des jetons Entra présentés à l'API (site, gateway). Avec des tokens v2, `aud` est l'id (GUID) de l'app. `api://<id>` est aussi accepté automatiquement (tokens v1). |
+| `AcceptedAudiences` | nouveau, facultatif | Audiences supplémentaires. Si l'app backend émet des tokens **v1** (`requestedAccessTokenVersion` vide ou `1`), leur `aud` est l'Application ID URI demandé : mettre ici un URI personnalisé, ex. `["api://mcp-store"]`. Le démarrage avertit s'il manque. |
 | `Scopes` | + scope de l'API backend | Le navigateur demande un jeton **pour l'app backend** : c'est l'assertion que le backend échange à la connexion au site. Sans ce scope, *Test connection* ne peut pas faire d'OBO. |
 | `OAuthServer:CallbackUrl` | inchangé | Redirection *Web* de l'app backend, utilisée par la connexion Microsoft des clients MCP. |
 
@@ -130,6 +132,7 @@ configuration.
 | Changement | Détail |
 |---|---|
 | Table `provider_sign_ins` (migration `WebsiteProviderSignIns`, Sqlite et Postgres) | Une ligne par utilisateur et fournisseur : le refresh token de l'app backend obtenu à la connexion au site, **chiffré** (`ISecretProtector`). Supprimée à la déconnexion, quand Entra refuse de la renouveler, ou avec l'utilisateur. Appliquée au démarrage (`Database:MigrateOnStartup`). |
+| `users.Issuer` des comptes Entra | L'émetteur du fournisseur (`…/v2.0`) aussi pour les jetons v1 (`sts.windows.net/<tenant>/`) : un seul compte quelle que soit la version. Les comptes créés depuis des jetons v1 sont repris à la connexion suivante. |
 | `users.Subject` des comptes Entra | Contient maintenant l'`oid` (identifiant de l'utilisateur dans le tenant, identique pour toutes les apps) au lieu du `sub` (différent pour chaque app, ce qui créait un compte par app). Pas de migration SQL : un compte encore enregistré avec son ancien `sub` est retrouvé par celui-ci à la connexion suivante et passe à l'`oid`, avec ses rôles, serveurs et autorisations. |
 
 Les jetons de l'appelant ne sont **jamais** enregistrés : ils restent en mémoire le temps de la requête.

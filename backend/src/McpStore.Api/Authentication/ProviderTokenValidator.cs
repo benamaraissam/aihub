@@ -21,7 +21,7 @@ public sealed class ProviderTokenValidator(IServiceProvider services, IHttpClien
     public async Task<ClaimsIdentity> ValidateAsync(AuthProvider provider, string token, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(provider);
-        var audiences = new[] { provider.SpaClientId, provider.ClientId, provider.Audience }.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.Ordinal).ToList();
+        var audiences = new[] { provider.SpaClientId, provider.ClientId }.Concat(provider.ValidAudiences).Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.Ordinal).ToList();
         var parameters = new TokenValidationParameters
         {
             ValidIssuers = provider.ValidIssuers,

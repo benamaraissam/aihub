@@ -26,7 +26,17 @@ public static class ClaimsNormalizer
         // in the tenant (the issuer names the tenant), the same for every application.
         var sub = First("sub", ClaimTypes.NameIdentifier);
         var oid = First("oid", "http://schemas.microsoft.com/identity/claims/objectidentifier");
-        var entra = oid is not null && First("tid", "http://schemas.microsoft.com/identity/claims/tenantid") is not null;
+        var tenant = First("tid", "http://schemas.microsoft.com/identity/claims/tenantid");
+        var entra = oid is not null && tenant is not null;
+
+        // Entra ID v1 and v2 tokens of the same tenant name different issuers (sts.windows.net/{tid}/ and
+        // login.microsoftonline.com/{tid}/v2.0): one account per user, keyed by the provider's issuer for that tenant.
+        var tokenIssuer = First("iss");
+        var issuer = tokenIssuer ?? fallbackIssuer;
+        if (entra && tokenIssuer is not null && tokenIssuer != fallbackIssuer && fallbackIssuer.Contains(tenant!, StringComparison.OrdinalIgnoreCase))
+        {
+            issuer = fallbackIssuer;
+        }
         var subject = (entra ? oid : sub ?? oid)
             ?? throw new InvalidOperationException("Token has no 'sub' claim");
 
@@ -58,7 +68,8 @@ public static class ClaimsNormalizer
         var email = First(options.EmailClaim, "upn");
         return new IdentityPrincipal
         {
-            Issuer = First("iss") ?? fallbackIssuer,
+            Issuer = issuer,
+            LegacyIssuer = tokenIssuer is not null && tokenIssuer != issuer ? tokenIssuer : null,
             Subject = subject,
             LegacySubject = entra && sub is not null && sub != subject ? sub : null,
             Username = username,

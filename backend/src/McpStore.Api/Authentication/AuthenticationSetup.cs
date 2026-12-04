@@ -198,8 +198,8 @@ public static class AuthenticationSetup
         {
             ValidIssuers = provider.ValidIssuers.ToList(),
             ValidateIssuer = true,
-            ValidateAudience = !string.IsNullOrEmpty(provider.Audience),
-            ValidAudience = provider.Audience,
+            ValidateAudience = provider.ValidAudiences.Count > 0,
+            ValidAudiences = provider.ValidAudiences,
             ValidateLifetime = true,
             RequireExpirationTime = true,
             ClockSkew = TimeSpan.FromSeconds(auth.ClockSkewSeconds),
@@ -237,7 +237,7 @@ public static class AuthenticationSetup
                     context.Exception.GetType().Name,
                     issuer, audience, clientApp, version, expires,
                     string.Join(", ", provider.ValidIssuers.Where(i => !i.EndsWith('/')).Distinct(StringComparer.Ordinal)),
-                    provider.Audience ?? "(not validated)");
+                    provider.ValidAudiences.Count > 0 ? string.Join(", ", provider.ValidAudiences) : "(not validated)");
                 return Task.CompletedTask;
             },
             OnTokenValidated = async context =>

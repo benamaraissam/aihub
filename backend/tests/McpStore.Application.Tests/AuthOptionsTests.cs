@@ -32,6 +32,22 @@ public sealed class AuthOptionsTests
         provider.TenantId.Should().Be("tid");
     }
 
+    [Fact]
+    public void Entra_accepts_the_backend_api_in_both_token_versions()
+    {
+        var options = new AuthProviderOptions { Enabled = true, TenantId = "tid", SpaClientId = "spa-app", ClientId = "11111111-0000-0000-0000-000000000001", Audience = "11111111-0000-0000-0000-000000000001" };
+        options.AcceptedAudiences.Add("api://mcp-store");
+        var provider = Resolve(options);
+
+        // v2 tokens: aud = app id; v1 tokens: aud = the Application ID URI the client asked for.
+        provider.ValidAudiences.Should().BeEquivalentTo(["11111111-0000-0000-0000-000000000001", "api://11111111-0000-0000-0000-000000000001", "api://mcp-store"]);
+        provider.ValidIssuers.Should().Contain(["https://login.microsoftonline.com/tid/v2.0", "https://sts.windows.net/tid/"]);
+    }
+
+    [Fact]
+    public void Without_an_audience_tokens_audience_is_not_validated() =>
+        Resolve(new AuthProviderOptions { Enabled = true, TenantId = "tid", ClientId = "app" }).ValidAudiences.Should().BeEmpty();
+
     [Theory]
     [InlineData("one-app", null)]
     [InlineData(null, "one-app")]

@@ -36,9 +36,9 @@ scopes, the store's user id (a GUID) and Entra's error codes.
 
 | Log message starts with | Level | Meaning |
 |---|---|---|
-| `Sign-in provider <name> (AzureAd): issuer …, ClientId (backend) …, SpaClientId …, Audience …, Scopes …, ClientSecret set/not set` | Info, at startup | The effective configuration. Check every value against step 2. |
+| `Sign-in provider <name> (AzureAd): issuer …, ClientId (backend) …, SpaClientId …, accepted audiences …, Scopes …, ClientSecret set/not set, accepted issuers …` | Info, at startup | The effective configuration. Check every value against step 2. |
 | `… On-Behalf-Of from the website sign-in is available` / `… is not available: <problem>` | Info / Warn, at startup | Whether the configuration allows OBO from the website sign-in, and why not. |
-| `… Audience '…' looks like an identifier URI` | Warn, at startup | Entra v2 tokens carry the app id (GUID) as `aud`, not `api://…`. |
+| `… Scopes asks for api://…, which is not an accepted audience` | Warn, at startup | v1 tokens would carry that Application ID URI as `aud` and be refused: add it to `AcceptedAudiences` (step 2). |
 | `Bearer token rejected by provider … : <reason>. Token iss=… aud=… azp=… ver=… exp=…; expected issuers …, audience …` | Warn | The API refused a token (401). Compare the token's values with the expected ones. |
 | `No sign-in provider accepts the bearer token's issuer …` | Warn | A token from another tenant, a v1 issuer not configured, or another identity provider. |
 | `Gateway <slug>: caller <id> signed in with a <kind> token; provider token for On-Behalf-Of: …` | Debug | How the caller reached the gateway: `jwt` (an Entra token), `oauth` (store OAuth, MCP clients), `session` (website), `pat`. |
@@ -60,9 +60,9 @@ The startup line `Sign-in provider … (AzureAd)` must show:
 | `ClientId (backend)` | The **backend** app registration (confidential, with a secret). | The SPA's id: the SPA has no secret and cannot do OBO. |
 | `SpaClientId` | The **browser** app registration (SPA platform). | Same as `ClientId`: the website sign-in then cannot be exchanged. |
 | `ClientSecret` | `set`. | Missing in the deployed environment (only in a local file), or expired in Azure (`AADSTS7000222`). |
-| `Audience` | The backend app's **application id (GUID)**. | `api://…`: v2 tokens carry the GUID. |
+| accepted audiences | The backend app's id (GUID) and `api://<its id>` (added automatically when `Audience` is set), plus its custom Application ID URI if the backend app issues **v1** tokens (`AcceptedAudiences`). | A custom URI such as `api://mcp-store` missing while tokens are v1: 401 "Token audience is not accepted". |
 | `Scopes` | Contains a scope of the backend's API, e.g. `api://<backend>/Api.Access`. | Only `openid profile email`: the browser's token is then for Microsoft Graph, not the backend. |
-| issuer | `https://login.microsoftonline.com/<tenant id>/v2.0`. | Another tenant id, or `common`/`organizations`. |
+| issuer | `https://login.microsoftonline.com/<tenant id>/v2.0`; the v1 issuer `https://sts.windows.net/<tenant id>/` is accepted too when `TenantId` is set. | Another tenant id, or `common`/`organizations` (then list the tenant's issuers in `AcceptedIssuers`). |
 
 Also: `OAuthServer:CallbackUrl` (default `{Store:PublicUrl}/oauth/callback`) must be the public HTTPS address of the API
 as users' browsers see it, and be registered on the backend app.
@@ -88,16 +88,30 @@ python3 -c 'import sys,json,base64; p=sys.argv[1].split(".")[1]; print(json.dump
 | Browser / client app → store | `aud` = backend app id, `ver` = `2.0`, `iss` = `https://login.microsoftonline.com/<tenant>/v2.0`, `scp` contains the backend's scope. |
 | Gateway → MCP server (shown by the server, e.g. `whoami` in the sample) | `aud` = MCP server app (id or `api://…`), `scp` = its scope (e.g. `access_as_user`), `azp` = backend app id. |
 
-`ver` = `1.0` and `iss` = `https://sts.windows.net/<tenant>/` mean the app registration issues v1 tokens: set
-`"requestedAccessTokenVersion": 2` in its manifest (backend app and MCP server app).
+### Token version (v1 / v2)
+
+The version of an access token is chosen by the app registration **of the API it is for** (its manifest's
+`requestedAccessTokenVersion`: `2` = v2, `null` or `1` = v1), not by the client. Both work with the store:
+
+| | v1 (`ver` = `1.0`) | v2 (`ver` = `2.0`) |
+|---|---|---|
+| `iss` | `https://sts.windows.net/<tenant>/` | `https://login.microsoftonline.com/<tenant>/v2.0` |
+| `aud` | the Application ID URI the client asked for (`api://…`) | the app id (GUID) |
+| client app | `appid` | `azp` |
+| store needs | that URI among the accepted audiences: `api://<backend id>` is automatic, a custom one goes in `AcceptedAudiences` | nothing (`Audience` = the backend app id) |
+
+The store keys Entra users by the provider's issuer and `oid`, so v1 and v2 tokens of a user reach the same account
+(accounts created earlier from v1 tokens are moved on their next sign-in). On-Behalf-Of accepts a v1 or v2 assertion.
+The token the MCP server receives has the version of **the MCP server's** app registration: the server must accept
+that version (the sample accepts both issuers and both audience forms).
 
 ## 4. Check the app registrations
 
 | App | Check |
 |---|---|
-| Backend | *Expose an API*: Application ID URI and a delegated scope; manifest `requestedAccessTokenVersion: 2`. *Certificates & secrets*: a valid secret, the same as the deployed `ClientSecret`. *Authentication*: Web redirect URI = `OAuthServer:CallbackUrl`. *API permissions*: the MCP server's scope (e.g. `access_as_user`), **admin consent granted** (green check). |
+| Backend | *Expose an API*: Application ID URI and a delegated scope; manifest `requestedAccessTokenVersion` 2 (recommended) or v1 with its URI in `AcceptedAudiences` (see *Token version*). *Certificates & secrets*: a valid secret, the same as the deployed `ClientSecret`. *Authentication*: Web redirect URI = `OAuthServer:CallbackUrl`. *API permissions*: the MCP server's scope (e.g. `access_as_user`), **admin consent granted** (green check). |
 | SPA | *Authentication*: SPA redirect `https://<store web>/auth/callback/AzureAd`. *API permissions*: the backend's scope, consented. |
-| MCP server | *Expose an API*: its scope; `requestedAccessTokenVersion: 2`. Enterprise application exists in the tenant (service principal). |
+| MCP server | *Expose an API*: its scope; the server must accept the token version its manifest sets (`requestedAccessTokenVersion`). Enterprise application exists in the tenant (service principal). |
 | Client app (if any) | *API permissions*: the backend's scope, consented, **or** listed in the backend's *Expose an API → Authorized client applications*. Public client redirect `http://127.0.0.1` for desktop apps. |
 | Enterprise applications | If *Assignment required* is on for the backend or the MCP server, the users (or their groups) must be assigned. |
 | Conditional Access | Policies requiring MFA, compliant devices or locations also apply to OBO. The exchange cannot show a prompt: the user must satisfy them at sign-in (the store website, the MCP client, or the client app). Check the sign-in logs for "Interrupted" / "Failure" with a Conditional Access tab. |

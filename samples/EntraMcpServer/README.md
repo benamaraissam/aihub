@@ -95,4 +95,4 @@ Common Entra errors, shown in the gateway's error:
 |---|---|
 | `AADSTS65001` (consent required) | The store's backend app has no consented permission for the scope: add it and grant admin consent (step 1). |
 | `AADSTS50013` / invalid assertion | The user signed in to the store through another provider or tenant: On-Behalf-Of works only for Entra ID in the store's tenant. |
-| `401` from the server, `invalid_token` | Wrong `Entra:ClientId` / `Entra:TenantId`, or the app still issues v1 tokens (`requestedAccessTokenVersion` must be 2). |
+| `401` from the server, `invalid_token` | Wrong `Entra:ClientId` / `Entra:TenantId`. The server accepts v1 and v2 tokens (issuer `sts.windows.net` or `…/v2.0`, `aud` = its id or `api://<id>`); with v1 tokens and a custom Application ID URI, add it to `ValidAudiences` in `Program.cs`. |

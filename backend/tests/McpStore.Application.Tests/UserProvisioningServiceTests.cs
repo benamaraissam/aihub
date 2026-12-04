@@ -102,4 +102,28 @@ public sealed class UserProvisioningServiceTests
         var newcomer = await service.UpsertAsync(Principal("bob", "bob@example.com") with { Issuer = Issuer, Subject = "oid-2", LegacySubject = "sub-2" }, ct);
         newcomer.Subject.Should().Be("oid-2");
     }
+
+    [Fact]
+    public async Task An_account_created_from_entra_v1_tokens_is_kept_when_v2_tokens_arrive()
+    {
+        await using var db = await TestDb.CreateAsync();
+        var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-01-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
+        var service = new UserProvisioningService(db.Context, clock);
+        var ct = TestContext.Current.CancellationToken;
+        const string V1 = "https://sts.windows.net/tid/";
+        const string V2 = "https://login.microsoftonline.com/tid/v2.0";
+
+        // Created from a v1 token, keyed by its issuer and per-application 'sub'.
+        var before = await service.UpsertAsync(Principal() with { Issuer = V1, Subject = "v1-sub" }, ct);
+
+        // Now normalized: provider issuer + oid; the v1 token's issuer and sub are the former key.
+        var after = await service.UpsertAsync(Principal() with { Issuer = V2, Subject = "oid-1", LegacyIssuer = V1, LegacySubject = "v1-sub" }, ct);
+        after.Id.Should().Be(before.Id);
+        var stored = await db.Context.Users.AsNoTracking().SingleAsync(ct);
+        (stored.Issuer, stored.Subject).Should().Be((V2, "oid-1"));
+
+        // A v2 token of the same user (another sub, no legacy issuer) reaches the same account.
+        (await service.UpsertAsync(Principal() with { Issuer = V2, Subject = "oid-1", LegacySubject = "v2-sub" }, ct)).Id.Should().Be(before.Id);
+        (await db.Context.Users.AsNoTracking().CountAsync(ct)).Should().Be(1);
+    }
 }

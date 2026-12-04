@@ -241,7 +241,7 @@ internal sealed partial class UpstreamIdentity(
         if (!IssuedFor(provider, accessToken))
         {
             var token = AuthLog.Describe(accessToken);
-            return $"the token was issued for '{token.Audience}' (azp {token.ClientApp}, ver {token.Version}), not the backend app ({provider.ClientId}{(provider.Audience is { } a && a != provider.ClientId ? " / " + a : string.Empty)}): request a scope of the backend app's API";
+            return $"the token was issued for '{token.Audience}' (azp {token.ClientApp}, ver {token.Version}), not the backend app (accepted: {string.Join(", ", provider.ValidAudiences.Prepend(provider.ClientId).Distinct(StringComparer.Ordinal))}): request a scope of the backend app's API, or add its Application ID URI to AcceptedAudiences";
         }
 
         return null;
@@ -257,7 +257,8 @@ internal sealed partial class UpstreamIdentity(
         try
         {
             var audiences = new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(accessToken).Audiences;
-            return audiences.Any(a => a == provider.ClientId || (provider.Audience is { } audience && a == audience));
+            // v2 tokens carry the backend app's id, v1 tokens its Application ID URI (both in ValidAudiences for Entra ID).
+            return audiences.Any(a => a == provider.ClientId || provider.ValidAudiences.Contains(a, StringComparer.Ordinal));
         }
         catch (ArgumentException)
         {

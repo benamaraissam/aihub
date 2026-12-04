@@ -23,7 +23,8 @@ builder.Services
     {
         options.Authority = authority;
         options.MapInboundClaims = false;
-        options.TokenValidationParameters.ValidIssuer = authority;
+        // Both Entra ID token versions: v2 (issuer .../v2.0, aud = app id) and v1 (issuer sts.windows.net, aud = api://...).
+        options.TokenValidationParameters.ValidIssuers = [authority, $"https://sts.windows.net/{tenantId}/"];
         options.TokenValidationParameters.ValidAudiences = [clientId, $"api://{clientId}"];
         options.Events = new JwtBearerEvents
         {

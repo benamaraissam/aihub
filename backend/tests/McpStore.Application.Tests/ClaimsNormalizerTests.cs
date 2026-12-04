@@ -45,6 +45,29 @@ public sealed class ClaimsNormalizerTests
     }
 
     [Fact]
+    public void Entra_v1_and_v2_tokens_of_a_user_give_the_same_identity()
+    {
+        const string Provider = "https://login.microsoftonline.com/tid-1/v2.0";
+        Claim[] Token(string issuer, string sub, string version) =>
+        [
+            new Claim("iss", issuer), new Claim("sub", sub), new Claim("oid", "oid-1"), new Claim("tid", "tid-1"),
+            new Claim("ver", version), new Claim("upn", "ada@contoso.com"),
+        ];
+
+        var v2 = ClaimsNormalizer.Normalize(Token(Provider, "sub-a", "2.0"), Options, Provider, TokenKinds.Jwt);
+        var v1 = ClaimsNormalizer.Normalize(Token("https://sts.windows.net/tid-1/", "sub-b", "1.0"), Options, Provider, TokenKinds.Jwt);
+
+        v1.Issuer.Should().Be(Provider).And.Be(v2.Issuer);
+        v1.Subject.Should().Be("oid-1").And.Be(v2.Subject);
+        v1.LegacyIssuer.Should().Be("https://sts.windows.net/tid-1/");
+        v2.LegacyIssuer.Should().BeNull();
+
+        // A token of another tenant keeps its own issuer.
+        var other = ClaimsNormalizer.Normalize(Token("https://sts.windows.net/tid-2/", "sub-c", "1.0").Select(c => c.Type == "tid" ? new Claim("tid", "tid-2") : c), Options, Provider, TokenKinds.Jwt);
+        other.Issuer.Should().Be("https://sts.windows.net/tid-2/");
+    }
+
+    [Fact]
     public void Other_providers_keep_sub_even_with_an_oid_claim()
     {
         var principal = ClaimsNormalizer.Normalize(

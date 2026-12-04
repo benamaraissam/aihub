@@ -64,7 +64,7 @@ internal static partial class AuthLog
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message =
-        "Sign-in provider {Provider} ({Type}): issuer {Issuer}, ClientId (backend) {ClientId}, SpaClientId {SpaClientId}, Audience {Audience}, Scopes '{Scopes}', ClientSecret {HasSecret}, accepted issuers {AcceptedIssuers}")]
+        "Sign-in provider {Provider} ({Type}): issuer {Issuer}, ClientId (backend) {ClientId}, SpaClientId {SpaClientId}, accepted audiences {Audience}, Scopes '{Scopes}', ClientSecret {HasSecret}, accepted issuers {AcceptedIssuers}")]
     public static partial void ProviderConfigured(ILogger logger, string provider, AuthProviderType type, string issuer, string clientId, string spaClientId, string audience, string scopes, string hasSecret, string acceptedIssuers);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Sign-in provider {Provider}: On-Behalf-Of from the website sign-in is available")]
@@ -73,8 +73,8 @@ internal static partial class AuthLog
     [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in provider {Provider}: On-Behalf-Of from the website sign-in is not available: {Problem}")]
     public static partial void WebsiteOnBehalfOfUnavailable(ILogger logger, string provider, string problem);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in provider {Provider}: Audience '{Audience}' looks like an identifier URI; Entra ID v2 access tokens carry the app id (GUID) as 'aud'. Use the backend app id and requestedAccessTokenVersion 2.")]
-    public static partial void AudienceLooksLikeUri(ILogger logger, string provider, string audience);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in provider {Provider}: Scopes asks for {Resource}, which is not an accepted audience. Entra ID v1 tokens (requestedAccessTokenVersion null or 1) carry it as 'aud' and would be refused: add it to AuthProviders:{ConfigKey}:AcceptedAudiences.")]
+    public static partial void V1AudienceNotAccepted(ILogger logger, string provider, string resource, string configKey);
 
     [LoggerMessage(Level = LogLevel.Warning, Message =
         "Bearer token rejected by provider {Provider} on {Path}: {Failure} ({Detail}). Token iss={Issuer} aud={Audience} azp={ClientApp} ver={Version} exp={Expires}; expected issuers {ExpectedIssuers}, audience {ExpectedAudience}")]
@@ -93,7 +93,7 @@ internal sealed class ProviderConfigurationReport(AuthProviderRegistry registry,
         foreach (var p in registry.All)
         {
             var hasSecret = auth.Value.ClientSecretFor(p.Name) is not null;
-            AuthLog.ProviderConfigured(logger, p.Name, p.Type, p.Issuer, p.ClientId, p.SpaClientId, p.Audience ?? "(not validated)", p.Scopes, hasSecret ? "set" : "not set", string.Join(", ", p.ValidIssuers.Where(i => !i.EndsWith('/')).Distinct(StringComparer.Ordinal)));
+            AuthLog.ProviderConfigured(logger, p.Name, p.Type, p.Issuer, p.ClientId, p.SpaClientId, p.ValidAudiences.Count > 0 ? string.Join(", ", p.ValidAudiences) : "(not validated)", p.Scopes, hasSecret ? "set" : "not set", string.Join(", ", p.ValidIssuers.Where(i => !i.EndsWith('/')).Distinct(StringComparer.Ordinal)));
             if (p.Type != AuthProviderType.AzureAd)
             {
                 continue; // On-Behalf-Of is an Entra ID grant
@@ -108,9 +108,10 @@ internal sealed class ProviderConfigurationReport(AuthProviderRegistry registry,
                 AuthLog.WebsiteOnBehalfOfReady(logger, p.Name);
             }
 
-            if (p.Type == AuthProviderType.AzureAd && p.Audience is { } audience && audience.Contains("://", StringComparison.Ordinal))
+            // v1 tokens carry the Application ID URI the client asked for: it must be accepted too.
+            foreach (var resource in ApiResources(p.Scopes).Where(r => p.ValidAudiences.Count > 0 && !p.ValidAudiences.Contains(r, StringComparer.Ordinal)))
             {
-                AuthLog.AudienceLooksLikeUri(logger, p.Name, audience);
+                AuthLog.V1AudienceNotAccepted(logger, p.Name, resource, p.ConfiguredName);
             }
         }
 
@@ -118,4 +119,11 @@ internal sealed class ProviderConfigurationReport(AuthProviderRegistry registry,
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Application ID URIs of the API scopes in <paramref name="scopes"/> (<c>api://x/scope</c> → <c>api://x</c>).</summary>
+    internal static IEnumerable<string> ApiResources(string scopes) =>
+        scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(s => s.StartsWith("api://", StringComparison.OrdinalIgnoreCase) && s.LastIndexOf('/') > "api://".Length)
+            .Select(s => s[..s.LastIndexOf('/')])
+            .Distinct(StringComparer.Ordinal);
 }

@@ -98,6 +98,13 @@ public sealed class AuthProviderOptions
     /// <summary>Extra accepted issuers (Entra v1 issuer is added automatically when <see cref="TenantId"/> is set).</summary>
     public IList<string> AcceptedIssuers { get; } = new List<string>();
 
+    /// <summary>
+    /// Extra accepted token audiences besides <see cref="Audience"/>. Entra ID: v2 tokens carry the app id (GUID), v1
+    /// tokens the Application ID URI the client asked for; the backend app's id and <c>api://{ClientId}</c> are added
+    /// automatically, a custom Application ID URI (e.g. <c>api://mcp-store</c>) goes here.
+    /// </summary>
+    public IList<string> AcceptedAudiences { get; } = new List<string>();
+
     public bool? RequireHttpsMetadata { get; set; }
 
     /// <summary>Accept opaque/reference tokens of this provider through its userinfo endpoint.</summary>
@@ -118,6 +125,18 @@ public sealed record AuthProvider
     public string? MetadataAddress { get; init; }
 
     public string? Audience { get; init; }
+
+    private readonly IReadOnlyList<string>? _validAudiences;
+
+    /// <summary>
+    /// Accepted <c>aud</c> values of access tokens (empty: not validated): <see cref="Audience"/>, the configured extras
+    /// and, for Entra ID, the backend app's id and <c>api://{ClientId}</c> (v2 and v1 tokens of the same API).
+    /// </summary>
+    public IReadOnlyList<string> ValidAudiences
+    {
+        get => _validAudiences ?? (Audience is { } audience ? [audience] : []);
+        init => _validAudiences = value;
+    }
 
     /// <summary>The backend's app (server-side sign-in of the MCP authorization server, accepted audience).</summary>
     public required string ClientId { get; init; }
@@ -193,6 +212,9 @@ public sealed class AuthOptions
 
     /// <summary>Legacy single provider: accepted issuers.</summary>
     public IList<string> AcceptedIssuers { get; } = new List<string>();
+
+    /// <summary>Legacy single provider: extra accepted audiences.</summary>
+    public IList<string> AcceptedAudiences { get; } = new List<string>();
 
     /// <summary>Legacy single provider: opaque token support.</summary>
     public bool UserInfoFallback { get; set; } = true;
@@ -291,6 +313,11 @@ public sealed class AuthOptions
             legacy.AcceptedIssuers.Add(issuer);
         }
 
+        foreach (var audience in AcceptedAudiences)
+        {
+            legacy.AcceptedAudiences.Add(audience);
+        }
+
         return legacy;
     }
 
@@ -383,6 +410,24 @@ public sealed class AuthOptions
         accepted.AddRange(o.AcceptedIssuers.Where(i => !string.IsNullOrWhiteSpace(i)).Select(i => i.Trim()));
         var valid = accepted.SelectMany(i => new[] { i, i.TrimEnd('/'), i.TrimEnd('/') + "/" }).Distinct(StringComparer.Ordinal).ToList();
 
+        var configuredAudience = string.IsNullOrWhiteSpace(o.Audience) ? null : o.Audience.Trim();
+        var audiences = new List<string>();
+        if (configuredAudience is not null || o.AcceptedAudiences.Any(a => !string.IsNullOrWhiteSpace(a)))
+        {
+            if (configuredAudience is not null)
+            {
+                audiences.Add(configuredAudience);
+            }
+
+            audiences.AddRange(o.AcceptedAudiences.Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim()));
+            if (kind == AuthProviderType.AzureAd)
+            {
+                // The same API in both Entra token versions: v2 'aud' is the app id, v1 'aud' its Application ID URI.
+                audiences.Add(serverClient);
+                audiences.Add($"api://{serverClient}");
+            }
+        }
+
         return new AuthProvider
         {
             Name = name,
@@ -391,7 +436,8 @@ public sealed class AuthOptions
             DisplayName = string.IsNullOrWhiteSpace(o.DisplayName) ? DefaultDisplayName(kind) : o.DisplayName,
             Issuer = issuer,
             MetadataAddress = string.IsNullOrWhiteSpace(o.MetadataAddress) ? null : o.MetadataAddress,
-            Audience = string.IsNullOrWhiteSpace(o.Audience) ? null : o.Audience,
+            Audience = configuredAudience,
+            ValidAudiences = audiences.Distinct(StringComparer.Ordinal).ToList(),
             ClientId = serverClient,
             SpaClientId = spaClient,
             TenantId = NullIfBlank(o.TenantId),

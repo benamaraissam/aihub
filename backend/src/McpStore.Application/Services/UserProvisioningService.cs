@@ -26,15 +26,21 @@ public sealed partial class UserProvisioningService(IStoreDbContext db, TimeProv
         var user = await db.Users.FirstOrDefaultAsync(
             u => u.Issuer == principal.Issuer && u.Subject == principal.Subject, cancellationToken);
         var moved = false;
-        if (user is null && principal.LegacySubject is { } legacy)
+        if (user is null && (principal.LegacySubject is not null || principal.LegacyIssuer is not null))
         {
-            // An Entra ID account keyed by its former per-application 'sub': keep it, keyed by 'oid' from now on.
-            user = await db.Users.FirstOrDefaultAsync(u => u.Issuer == principal.Issuer && u.Subject == legacy, cancellationToken);
-            if (user is not null)
+            // An Entra ID account created before the store keyed them by provider issuer + 'oid': by its token issuer
+            // (v1 tokens) and/or its former per-application 'sub'. Keep it, keyed the current way from now on.
+            foreach (var (issuer, subject) in FormerKeys(principal))
             {
-                user.Subject = principal.Subject;
-                moved = true;
-                LogMovedToObjectId(logger ?? NullLogger<UserProvisioningService>.Instance, user.Id, principal.Issuer);
+                user = await db.Users.FirstOrDefaultAsync(u => u.Issuer == issuer && u.Subject == subject, cancellationToken);
+                if (user is not null)
+                {
+                    LogMovedToObjectId(logger ?? NullLogger<UserProvisioningService>.Instance, user.Id, issuer, principal.Issuer);
+                    user.Issuer = principal.Issuer;
+                    user.Subject = principal.Subject;
+                    moved = true;
+                    break;
+                }
             }
         }
 
@@ -110,6 +116,24 @@ public sealed partial class UserProvisioningService(IStoreDbContext db, TimeProv
         return changed;
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Account {UserId} at {Issuer} found by its former per-application 'sub' and now keyed by its Entra object id (oid)")]
-    private static partial void LogMovedToObjectId(ILogger logger, Guid userId, string issuer);
+    /// <summary>Keys an Entra ID account may have been created with, most specific first.</summary>
+    private static IEnumerable<(string Issuer, string Subject)> FormerKeys(IdentityPrincipal principal)
+    {
+        if (principal.LegacyIssuer is { } legacyIssuer)
+        {
+            yield return (legacyIssuer, principal.Subject);
+        }
+
+        if (principal.LegacySubject is { } legacySubject)
+        {
+            yield return (principal.Issuer, legacySubject);
+            if (principal.LegacyIssuer is { } issuer)
+            {
+                yield return (issuer, legacySubject);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account {UserId} found by its former key at {FormerIssuer} and now keyed by the provider issuer {Issuer} and the Entra object id (oid)")]
+    private static partial void LogMovedToObjectId(ILogger logger, Guid userId, string formerIssuer, string issuer);
 }

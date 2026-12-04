@@ -30,9 +30,11 @@ Then either pre-authorize the client on the store's backend app (no consent prom
 backend app → *Expose an API → Add a client application* → the client id, scope checked; or grant admin consent on the
 client app (`az ad app permission admin-consent --id $CLIENT`), or let each user consent at their first sign-in.
 
-The store's backend app must issue v2 tokens (`requestedAccessTokenVersion: 2`) and the store's `AzureAd:Audience`
-must be its app id: the gateway accepts the token only when its audience is the backend app. The backend app also
-needs its permission on the MCP server (see the Entra sample's step 1).
+The gateway accepts the token only when its audience is the store's backend app: with v2 tokens
+(`requestedAccessTokenVersion: 2` on the backend app) that is its app id, the store's `AzureAd:Audience`; with v1
+tokens it is the Application ID URI the client asked for (`api://<backend id>` is accepted automatically, a custom
+URI goes in `AzureAd:AcceptedAudiences`). The backend app also needs its permission on the MCP server (see the Entra
+sample's step 1).
 
 ## 2. Run it
 
@@ -60,7 +62,7 @@ or as `GATEWAYCLIENT_`-prefixed environment variables.
 | Error | Fix |
 |---|---|
 | `AADSTS65001` at sign-in | The client app has no consented permission on the store's API: pre-authorize it or grant consent (step 1). |
-| `401` from the gateway | The token's audience is not the store's backend app (wrong `Scope`, or the backend app issues v1 tokens). |
+| `401` from the gateway | The token's audience is not the store's backend app (wrong `Scope`, or v1 tokens with a custom Application ID URI missing from `AcceptedAudiences`). |
 | `404` from the gateway | The user cannot see the server, or its gateway is off. See the note on store accounts below. |
 | `409 On-Behalf-Of was refused` | The store's backend app has no consented permission on the MCP server's API. |
 
