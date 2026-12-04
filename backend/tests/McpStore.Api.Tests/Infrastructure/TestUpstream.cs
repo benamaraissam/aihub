@@ -19,8 +19,11 @@ public static class TestUpstream
         }
     }
 
-    /// <summary>Starts the API-key protected Streamable HTTP upstream on a free port.</summary>
-    public static async Task<(Process Process, string Url)> StartHttpAsync(string apiKey)
+    /// <summary>
+    /// Starts the API-key protected Streamable HTTP upstream on a free port: the key in <c>X-API-Key</c>, or with
+    /// <paramref name="bearer"/> as <c>Authorization: Bearer {key}</c>.
+    /// </summary>
+    public static async Task<(Process Process, string Url)> StartHttpAsync(string apiKey, bool bearer = false)
     {
         int port;
         using (var listener = new TcpListener(IPAddress.Loopback, 0))
@@ -29,7 +32,7 @@ public static class TestUpstream
             port = ((IPEndPoint)listener.LocalEndpoint).Port;
         }
 
-        var process = Process.Start(new ProcessStartInfo(Dotnet, [Dll, "http", port.ToString(System.Globalization.CultureInfo.InvariantCulture), apiKey])
+        var process = Process.Start(new ProcessStartInfo(Dotnet, [Dll, "http", port.ToString(System.Globalization.CultureInfo.InvariantCulture), apiKey, bearer ? "bearer" : "key"])
         {
             UseShellExecute = false,
             RedirectStandardOutput = true,

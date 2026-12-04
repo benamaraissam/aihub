@@ -194,4 +194,87 @@ public sealed class GatewayTests(StoreApiFactory factory)
             process.Dispose();
         }
     }
+
+    [Fact]
+    public async Task Gateway_forwards_each_users_custom_key_header_declared_by_the_version()
+    {
+        var (process, upstreamUrl) = await TestUpstream.StartHttpAsync("pat-of-bob");
+        try
+        {
+            using var admin = await factory.As("admin");
+            using var bob = await factory.As("bob");
+            using var alice = await factory.As("alice");
+            var payload = new JsonObject
+            {
+                ["name"] = "io.github.test/remote-echo-client-key",
+                ["title"] = "Remote Echo (client key)",
+                ["summary"] = "A remote server protected by a key each user sends from their MCP client through the gateway.",
+                ["auth_type"] = "api_key",
+                ["initial_version"] = new JsonObject
+                {
+                    ["version"] = "1.0.0",
+                    ["transport"] = "streamable-http",
+                    ["registry_type"] = "remote",
+                    ["remote_url"] = upstreamUrl,
+                    ["headers"] = new JsonArray(new JsonObject { ["name"] = "X-API-Key", ["value"] = "<your personal access token>" }),
+                },
+            };
+            using var create = await admin.Post("/api/servers", payload);
+            create.StatusCode.Should().Be(HttpStatusCode.Created, await create.Content.ReadAsStringAsync(HttpJson.Ct));
+            var server = await create.Json();
+            var slug = server.GetProperty("slug").GetString()!;
+            var id = server.GetProperty("id").GetString();
+            using (var configure = await admin.PutAsJsonAsync($"/api/admin/servers/{id}/gateway", new { enabled = true }, HttpJson.Ct))
+            {
+                configure.StatusCode.Should().Be(HttpStatusCode.OK, await configure.Content.ReadAsStringAsync(HttpJson.Ct));
+            }
+
+            // The VS Code config asks each user for the header.
+            var configs = await bob.GetJson($"/api/servers/{slug}/configs");
+            configs.GetProperty("vscode").GetProperty("servers").GetProperty(slug).GetProperty("headers").TryGetProperty("X-API-Key", out _).Should().BeTrue(configs.GetRawText());
+
+            // 2026 stateless requests.
+            var key = new Dictionary<string, string> { ["X-API-Key"] = "pat-of-bob" };
+            using var call = await McpRpc.Post2026Async(bob, $"/gateway/{slug}/mcp", "tools/call", new JsonObject { ["name"] = "remote_echo", ["arguments"] = new JsonObject { ["text"] = "hi" } }, 1, key);
+            (await call.Content.ReadAsStringAsync(HttpJson.Ct)).Should().Contain("remote: hi");
+
+            // 2025 session, as VS Code does: initialize, then requests on the session, the header on each.
+            var init = McpRpc.Request("initialize", new JsonObject
+            {
+                ["protocolVersion"] = "2025-06-18",
+                ["capabilities"] = new JsonObject(),
+                ["clientInfo"] = new JsonObject { ["name"] = "Visual Studio Code", ["version"] = "1" },
+            });
+            using var initialized = await McpRpc.PostAsync(bob, $"/gateway/{slug}/mcp", init, headers: key);
+            initialized.StatusCode.Should().Be(HttpStatusCode.OK, await initialized.Content.ReadAsStringAsync(HttpJson.Ct));
+            var session = new Dictionary<string, string>(key);
+            if (initialized.Headers.TryGetValues("Mcp-Session-Id", out var ids))
+            {
+                session["Mcp-Session-Id"] = ids.First();
+            }
+
+            using var listed = await McpRpc.PostAsync(bob, $"/gateway/{slug}/mcp", McpRpc.Request("tools/list", id: 2), headers: session);
+            (await McpRpc.ResultAsync(listed)).GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).Should().Equal("remote_echo");
+
+            // Without the header the upstream refuses it, and the log names the missing header (never a value).
+            using var missing = await McpRpc.Post2026Async(alice, $"/gateway/{slug}/mcp", "tools/list", id: 3);
+            ((int)missing.StatusCode).Should().BeGreaterThanOrEqualTo(400);
+            factory.Logs.Messages.Should().Contain(m => m.Contains($"Gateway {slug}:", StringComparison.Ordinal) && m.Contains("did not send the declared header(s) X-API-Key", StringComparison.Ordinal));
+            factory.Logs.Messages.Should().NotContain(m => m.Contains("pat-of-bob", StringComparison.Ordinal));
+
+            // Marketplace plugins (VS Code chat.plugins.marketplaces, Claude Code /plugin) send it too, from an environment variable.
+            using var anonymous = factory.Anonymous();
+            var marketplace = await anonymous.GetJson("/marketplace.json");
+            var plugin = marketplace.GetProperty("plugins").EnumerateArray().Single(p => p.GetProperty("metadata").TryGetProperty("registryName", out var n) && n.GetString() == "io.github.test/remote-echo-client-key");
+            var block = plugin.GetProperty("mcpServers").GetProperty(slug);
+            block.GetProperty("url").GetString().Should().EndWith($"/gateway/{slug}/mcp");
+            block.GetProperty("headers").GetProperty("X-API-Key").GetString().Should().Be("${X_API_KEY}");
+        }
+        finally
+        {
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync(HttpJson.Ct);
+            process.Dispose();
+        }
+    }
 }

@@ -56,8 +56,12 @@ public static partial class MarketplaceBuilder
         return PluginName($"skill-{skill.Name}");
     }
 
-    /// <summary><c>mcpServers</c> block (remote-only) or <c>null</c> when the server has no HTTP endpoint.</summary>
-    public static JsonObject? McpServersBlock(ServerEntity server, ServerVersionEntity version, StoreOptions store)
+    /// <summary>
+    /// <c>mcpServers</c> block (remote-only) or <c>null</c> when the server has no HTTP endpoint. Behind the gateway,
+    /// <paramref name="clientHeaders"/> are the headers each user sends (see <see cref="ClientHeaders"/>): the plugin reads
+    /// them from environment variables (<see cref="HeaderVariable"/>), since a plugin cannot prompt for them.
+    /// </summary>
+    public static JsonObject? McpServersBlock(ServerEntity server, ServerVersionEntity version, StoreOptions store, IReadOnlyList<string>? clientHeaders = null)
     {
         ArgumentNullException.ThrowIfNull(server);
         ArgumentNullException.ThrowIfNull(version);
@@ -73,11 +77,23 @@ public static partial class MarketplaceBuilder
             block["headers"] = new JsonObject(version.Headers.Select(h =>
                 new KeyValuePair<string, JsonNode?>(h.Name, h.Value ?? "${" + h.Name + "}")));
         }
+        else if (server.GatewayEnabled && clientHeaders is { Count: > 0 })
+        {
+            block["headers"] = new JsonObject(clientHeaders.Select(n =>
+                new KeyValuePair<string, JsonNode?>(ClientHeaders.ClientName(n), "${" + HeaderVariable(n) + "}")));
+        }
 
         return new JsonObject { [server.Slug] = block };
     }
 
-    public static byte[] ServerPluginArchive(ServerEntity server, ServerVersionEntity version, StoreOptions store)
+    /// <summary>Environment variable a plugin reads a client header from: <c>X-PAT</c> → <c>X_PAT</c>.</summary>
+    public static string HeaderVariable(string header)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        return string.Concat(header.Trim().Select(c => char.IsAsciiLetterOrDigit(c) ? char.ToUpperInvariant(c) : '_'));
+    }
+
+    public static byte[] ServerPluginArchive(ServerEntity server, ServerVersionEntity version, StoreOptions store, IReadOnlyList<string>? clientHeaders = null)
     {
         ArgumentNullException.ThrowIfNull(server);
         ArgumentNullException.ThrowIfNull(version);
@@ -90,7 +106,7 @@ public static partial class MarketplaceBuilder
         }
 
         manifest["keywords"] = KindTags(McpServerKind, server.Tags);
-        manifest["mcpServers"] = McpServersBlock(server, version, store) ?? new JsonObject();
+        manifest["mcpServers"] = McpServersBlock(server, version, store, clientHeaders) ?? new JsonObject();
         return DeterministicZip(new Dictionary<string, byte[]>(StringComparer.Ordinal)
         {
             [".claude-plugin/plugin.json"] = Json(manifest),
@@ -128,12 +144,14 @@ public static partial class MarketplaceBuilder
     /// <summary>
     /// The marketplace document. With <paramref name="relativeSources"/> (git repository) plugin sources are
     /// <c>./plugins/&lt;name&gt;</c>; otherwise they are archives served by the store with their sha256.
+    /// <paramref name="clientHeaders"/> gives the headers each user sends to a server behind the gateway.
     /// </summary>
     public static JsonObject Document(
         IEnumerable<(ServerEntity Server, ServerVersionEntity Version)> servers,
         IEnumerable<(SkillEntity Skill, SkillVersionEntity Version)> skills,
         StoreOptions store,
-        bool relativeSources)
+        bool relativeSources,
+        Func<ServerEntity, ServerVersionEntity, IReadOnlyList<string>>? clientHeaders = null)
     {
         ArgumentNullException.ThrowIfNull(servers);
         ArgumentNullException.ThrowIfNull(skills);
@@ -141,7 +159,8 @@ public static partial class MarketplaceBuilder
         var plugins = new JsonArray();
         foreach (var (server, version) in servers)
         {
-            var block = McpServersBlock(server, version, store);
+            var headers = clientHeaders?.Invoke(server, version);
+            var block = McpServersBlock(server, version, store, headers);
             if (block is null)
             {
                 continue;
@@ -162,7 +181,7 @@ public static partial class MarketplaceBuilder
                     {
                         ["source"] = "archive",
                         ["url"] = $"{store.PublicBase}/api/plugins/servers/{server.Slug}.zip",
-                        ["sha256"] = Sha256(ServerPluginArchive(server, version, store)),
+                        ["sha256"] = Sha256(ServerPluginArchive(server, version, store, headers)),
                     },
                 ["mcpServers"] = block,
                 ["metadata"] = new JsonObject
@@ -215,10 +234,11 @@ public static partial class MarketplaceBuilder
     public static SortedDictionary<string, byte[]> RepositoryTree(
         IReadOnlyList<(ServerEntity Server, ServerVersionEntity Version)> servers,
         IReadOnlyList<(SkillEntity Skill, SkillVersionEntity Version)> skills,
-        StoreOptions store)
+        StoreOptions store,
+        Func<ServerEntity, ServerVersionEntity, IReadOnlyList<string>>? clientHeaders = null)
     {
         ArgumentNullException.ThrowIfNull(store);
-        var doc = Document(servers, skills, store, relativeSources: true);
+        var doc = Document(servers, skills, store, relativeSources: true, clientHeaders);
         var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
         var serverByName = servers.ToDictionary(s => ServerPluginName(s.Server), StringComparer.Ordinal);
         var skillByName = skills.ToDictionary(s => SkillPluginName(s.Skill), StringComparer.Ordinal);
@@ -241,7 +261,7 @@ public static partial class MarketplaceBuilder
             {
                 manifest["mcpServers"] = block.DeepClone();
                 files[$"{folder}/.mcp.json"] = Json(new JsonObject { ["mcpServers"] = block.DeepClone() });
-                var server = serverByName[name].Server;
+                var (server, version) = serverByName[name];
                 if (server.License is not null)
                 {
                     manifest["license"] = server.License;
@@ -251,6 +271,12 @@ public static partial class MarketplaceBuilder
                 readme += "\n\n## Usage\n\nThis plugin connects your agent to a remote MCP server over Streamable HTTP; nothing is installed or run " +
                     "on your machine. When the server is hosted or wrapped by the store gateway, sign in with your store account " +
                     "the first time the client connects (OAuth), and the store adds any required API keys on the server side.\n";
+                if (clientHeaders?.Invoke(server, version) is { Count: > 0 } personal)
+                {
+                    readme += "\nThe server also needs your own credentials, sent through the gateway in these headers. Set the " +
+                        "environment variables before starting your agent:\n\n" +
+                        string.Concat(personal.Select(n => $"- `{ClientHeaders.ClientName(n)}` from `{HeaderVariable(n)}`\n"));
+                }
             }
             else
             {

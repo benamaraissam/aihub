@@ -53,8 +53,24 @@ internal static partial class GatewayProxy
         var forwarded = ClientHeaders.For(server, server.LatestVersion, secrets.Unprotect(server.GatewaySecretsProtected).Keys);
         GatewayClientHeaders.Current = forwarded.Count == 0 ? null : CollectClientHeaders(context.Request.Headers, forwarded);
         GatewayCaller.Current = ProviderToken(context, user);
+        var log = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("McpStore.Api.Mcp.Gateway");
+        if (forwarded.Count > 0)
+        {
+            // Names only: the values are the user's credentials.
+            var received = GatewayClientHeaders.Current!;
+            var missing = forwarded.Where(n => !received.ContainsKey(n)).Select(ClientHeaders.ClientName).ToList();
+            if (missing.Count > 0)
+            {
+                LogClientHeadersMissing(log, server.Slug, user.UserId, string.Join(", ", missing), received.Count == 0 ? "none" : string.Join(", ", received.Keys.Select(ClientHeaders.ClientName)));
+            }
+            else
+            {
+                LogClientHeadersForwarded(log, server.Slug, user.UserId, string.Join(", ", received.Keys.Select(ClientHeaders.ClientName)));
+            }
+        }
+
         LogCaller(
-            context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("McpStore.Api.Mcp.Gateway"),
+            log,
             server.Slug,
             user.UserId,
             user.TokenKind,
@@ -245,6 +261,12 @@ internal static partial class GatewayProxy
             throw new McpException($"Upstream server '{upstream.Slug}' failed: {ex.Message}", ex);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Gateway {Slug}: caller {UserId} did not send the declared header(s) {Missing} (received: {Received}). Set them in the MCP client config; a proxy in front of the store may also drop them (nginx drops headers with underscores unless underscores_in_headers is on)")]
+    private static partial void LogClientHeadersMissing(ILogger logger, string slug, Guid? userId, string missing, string received);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Gateway {Slug}: forwarding the header(s) {Headers} of caller {UserId} to the server")]
+    private static partial void LogClientHeadersForwarded(ILogger logger, string slug, Guid? userId, string headers);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Gateway {Slug}: caller {UserId} signed in with a {TokenKind} token; provider token for On-Behalf-Of: {ProviderToken}; connection {Mode}")]
     private static partial void LogCaller(ILogger logger, string slug, Guid? userId, string tokenKind, string providerToken, string mode);

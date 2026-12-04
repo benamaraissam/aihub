@@ -3,6 +3,7 @@ using McpStore.Application.Abstractions;
 using McpStore.Application.Exceptions;
 using McpStore.Application.Interfaces;
 using McpStore.Application.Options;
+using McpStore.Application.Registry;
 using McpStore.Domain.Entities;
 using McpStore.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -30,14 +31,18 @@ public interface IMarketplaceService
     Task<GitHttpResponse> GitAsync(GitHttpRequest request, CancellationToken cancellationToken = default);
 }
 
-internal sealed class MarketplaceService(IStoreDbContext db, IGitMarketplace git, IOptions<StoreOptions> storeOptions) : IMarketplaceService
+internal sealed class MarketplaceService(IStoreDbContext db, IGitMarketplace git, ISecretProtector secrets, IOptions<StoreOptions> storeOptions) : IMarketplaceService
 {
     private StoreOptions Store => storeOptions.Value;
+
+    /// <summary>Headers each user sends to a server behind the gateway (the store's own gateway values excluded).</summary>
+    private IReadOnlyList<string> ClientHeadersOf(ServerEntity server, ServerVersionEntity version) =>
+        ClientHeaders.For(server, version, secrets.Unprotect(server.GatewaySecretsProtected).Keys);
 
     public async Task<JsonObject> DocumentAsync(CancellationToken cancellationToken = default)
     {
         var (servers, skills) = await CatalogueAsync(cancellationToken);
-        return MarketplaceBuilder.Document(servers, skills, Store, relativeSources: false);
+        return MarketplaceBuilder.Document(servers, skills, Store, relativeSources: false, ClientHeadersOf);
     }
 
     public async Task<FileDownload> ServerArchiveAsync(string slug, CancellationToken cancellationToken = default)
@@ -49,7 +54,7 @@ internal sealed class MarketplaceService(IStoreDbContext db, IGitMarketplace git
             throw new NotFoundException("Server not found");
         }
 
-        return new FileDownload(MarketplaceBuilder.ServerPluginArchive(server, version, Store), "application/zip", $"{slug}.zip");
+        return new FileDownload(MarketplaceBuilder.ServerPluginArchive(server, version, Store, ClientHeadersOf(server, version)), "application/zip", $"{slug}.zip");
     }
 
     public async Task<FileDownload> SkillArchiveAsync(string name, CancellationToken cancellationToken = default)
@@ -68,7 +73,7 @@ internal sealed class MarketplaceService(IStoreDbContext db, IGitMarketplace git
     {
         var (servers, skills) = await CatalogueAsync(cancellationToken);
         await SyncAsync(servers, skills, cancellationToken);
-        var doc = MarketplaceBuilder.Document(servers, skills, Store, relativeSources: true);
+        var doc = MarketplaceBuilder.Document(servers, skills, Store, relativeSources: true, ClientHeadersOf);
         return new MarketplaceInfoDto(
             Store.MarketplaceName,
             $"{Store.PublicBase}/{MarketplaceBuilder.RepositoryName}",
@@ -92,7 +97,7 @@ internal sealed class MarketplaceService(IStoreDbContext db, IGitMarketplace git
         IReadOnlyList<(SkillEntity, SkillVersionEntity)> skills,
         CancellationToken ct)
     {
-        var tree = MarketplaceBuilder.RepositoryTree(servers, skills, Store);
+        var tree = MarketplaceBuilder.RepositoryTree(servers, skills, Store, ClientHeadersOf);
         await git.EnsureSyncedAsync(tree, MarketplaceBuilder.Fingerprint(tree), ct);
     }
 

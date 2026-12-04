@@ -5,6 +5,8 @@ if (args.Length > 0 && args[0] == "http")
 {
     var port = int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture);
     var expectedKey = args.Length > 2 ? args[2] : "secret";
+    // "bearer": the key is a token in Authorization (a personal access token), otherwise it is X-API-Key.
+    var bearer = args.Length > 3 && args[3] == "bearer";
     var web = WebApplication.CreateSlimBuilder();
     web.Logging.ClearProviders();
     web.WebHost.UseUrls($"http://127.0.0.1:{port}");
@@ -14,10 +16,11 @@ if (args.Length > 0 && args[0] == "http")
     var app = web.Build();
     app.Use(async (context, next) =>
     {
-        if (context.Request.Headers["X-API-Key"] != expectedKey)
+        var presented = bearer ? context.Request.Headers.Authorization.ToString() : context.Request.Headers["X-API-Key"].ToString();
+        if (presented != (bearer ? $"Bearer {expectedKey}" : expectedKey))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsJsonAsync(new { detail = "missing or invalid X-API-Key" });
+            await context.Response.WriteAsJsonAsync(new { detail = bearer ? "missing or invalid Authorization" : "missing or invalid X-API-Key" });
             return;
         }
 
