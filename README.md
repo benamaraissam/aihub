@@ -274,7 +274,8 @@ configurations include them (VS Code prompts for each one as a password input). 
 so they read each header from an environment variable named after it (`X-PAT` → `${X_PAT}`).
 
 Setup, client configs and troubleshooting (proxies dropping headers, the gateway warning that names missing
-headers): [docs/gateway-client-headers.md](docs/gateway-client-headers.md).
+headers): [docs/gateway-client-headers.md](docs/gateway-client-headers.md). Debugging a deployed gateway (Kubernetes,
+nginx ingress, egress proxy): [docs/gateway-debugging.md](docs/gateway-debugging.md).
 
 Owners and managers change the list in place from the server's **Skills** tab (`PUT /api/servers/{slug}/skills`),
 without publishing a new version. VS Code (1.147+) lists them as `/` commands once `chat.agentHost.mcpSkills.enabled`

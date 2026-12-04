@@ -125,7 +125,8 @@ are forwarded to the server on every request.
 
 ## Troubleshooting
 
-Check the API log first.
+Deployed behind nginx in Kubernetes? Follow [gateway-debugging.md](gateway-debugging.md) to find which hop drops the
+headers. Otherwise, check the API log first.
 
 **Warning `did not send the declared header(s) …`:** the header did not reach the store.
 
