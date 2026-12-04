@@ -273,20 +273,8 @@ values the store provides (admin gateway headers, the connection's key or token)
 configurations include them (VS Code prompts for each one as a password input). Marketplace plugins cannot prompt,
 so they read each header from an environment variable named after it (`X-PAT` → `${X_PAT}`).
 
-When a declared header does not reach the server, check, in order:
-
-1. it is declared on the server's **latest** version, under the exact name the client sends;
-2. the store does not provide it itself (an admin gateway header or an API-key connection with the same name: the
-   store's value wins and the client's header is not even asked for);
-3. the client sends it: the Install tab's VS Code config prompts for it, a marketplace plugin needs the environment
-   variable set before VS Code / Claude Code starts, and a hand-written config must use the same name;
-4. nothing in front of the store drops it: nginx (and the NGINX ingress controller) silently drops headers with an
-   underscore (`X_PAT`) unless `underscores_in_headers on` (`enable-underscores-in-headers: "true"`), and some
-   gateways (Application Gateway rewrite rules, API Management policies, WAFs) strip unknown headers.
-
-The API logs a warning naming the declared headers a caller did not send (`Gateway <slug>: caller … did not send the
-declared header(s) …`, names only, never values); with `McpStore.Api.Mcp.Gateway` at `Debug` it also logs the
-headers it forwards.
+Setup, client configs and troubleshooting (proxies dropping headers, the gateway warning that names missing
+headers): [docs/gateway-client-headers.md](docs/gateway-client-headers.md).
 
 Owners and managers change the list in place from the server's **Skills** tab (`PUT /api/servers/{slug}/skills`),
 without publishing a new version. VS Code (1.147+) lists them as `/` commands once `chat.agentHost.mcpSkills.enabled`
