@@ -23,6 +23,9 @@ public sealed record UpstreamSignIn(IdentityPrincipal? Principal, string? Refres
 /// <summary>A token of another API obtained On-Behalf-Of the user, and the user's (possibly rotated) refresh token.</summary>
 public sealed record UpstreamDelegation(string AccessToken, int? ExpiresIn, string RefreshToken);
 
+/// <summary>A token of another API obtained On-Behalf-Of the user from an access token the caller presented.</summary>
+public sealed record UpstreamOnBehalfOf(string AccessToken, int? ExpiresIn);
+
 /// <summary>An app-only token of the store's own application (client credentials).</summary>
 public sealed record UpstreamAppToken(string AccessToken, int? ExpiresIn);
 
@@ -55,6 +58,15 @@ public interface IUpstreamIdentity
     /// <exception cref="UpstreamRejectedException">The exchange was refused (missing consent…).</exception>
     /// <exception cref="Exceptions.UpstreamException">The provider could not be reached or the store is misconfigured.</exception>
     Task<UpstreamDelegation> OnBehalfOfAsync(string provider, string refreshToken, string scope, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// On-Behalf-Of from an access token the caller presented to the store (the assertion as is, no stored sign-in):
+    /// <c>null</c> when the provider cannot (not Entra ID, no client secret, or the token was issued for another
+    /// application than the store's backend app).
+    /// </summary>
+    /// <exception cref="UpstreamRejectedException">The exchange was refused (missing consent, expired assertion…).</exception>
+    /// <exception cref="Exceptions.UpstreamException">The provider could not be reached or the store is misconfigured.</exception>
+    Task<UpstreamOnBehalfOf?> OnBehalfOfCallerAsync(string provider, string accessToken, string scope, CancellationToken cancellationToken);
 
     /// <summary>The user's fresh access token (and ID token) at the provider, from their refresh token.</summary>
     /// <exception cref="UpstreamSignInException">The provider refused the refresh token: the user must sign in again.</exception>

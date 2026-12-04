@@ -198,6 +198,12 @@ The REST API is `GET/POST /api/admin/oauth-clients`, `PUT /api/admin/oauth-clien
   refresh token, kept encrypted in `provider_sign_ins` (one per user and provider) so that On-Behalf-Of and token
   exchange work from the website. Best effort (never fails the sign-in); removed by `POST /api/auth/logout` and dropped
   when the provider refuses to renew it.
+- Caller's own provider token on the gateway: a request authenticated by a provider scheme (kind `jwt`: signature,
+  issuer, audience = the backend app, lifetime already checked) carries its token to On-Behalf-Of for that request only
+  (an `AsyncLocal`, like forwarded client headers), and only for the user it was resolved to and before it expires. It
+  is exchanged as the assertion when it was issued for the backend app (Entra ID with `ClientSecret`, or the dev IdP);
+  otherwise the stored sign-ins are used. Never stored or logged; store sessions, store OAuth tokens and personal
+  access tokens are never treated as provider tokens.
 
 ## Code map
 

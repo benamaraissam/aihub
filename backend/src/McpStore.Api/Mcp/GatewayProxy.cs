@@ -1,3 +1,4 @@
+using McpStore.Api.Authentication;
 using McpStore.Application.Abstractions;
 using McpStore.Application.Access;
 using McpStore.Application.Auth;
@@ -6,6 +7,7 @@ using McpStore.Application.Registry;
 using McpStore.Domain.Enums;
 using McpStore.Infrastructure.Gateway;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.JsonWebTokens;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -50,6 +52,7 @@ internal static class GatewayProxy
         var secrets = context.RequestServices.GetRequiredService<ISecretProtector>();
         var forwarded = ClientHeaders.For(server, server.LatestVersion, secrets.Unprotect(server.GatewaySecretsProtected).Keys);
         GatewayClientHeaders.Current = forwarded.Count == 0 ? null : CollectClientHeaders(context.Request.Headers, forwarded);
+        GatewayCaller.Current = ProviderToken(context, user);
         var perUser = server.Connection?.PerUserSession == true || forwarded.Count > 0;
         var manager = context.RequestServices.GetRequiredService<GatewayManager>();
         try
@@ -65,6 +68,32 @@ internal static class GatewayProxy
 
         context.Items[SkillsItem] = (IReadOnlyList<string>)(server.LatestVersion?.BundledSkills ?? []);
         await next();
+    }
+
+    /// <summary>
+    /// The caller's own provider token (a client app that signed the user in with its own registration and a permission
+    /// on the store's API): On-Behalf-Of exchanges it directly. Only tokens the provider schemes validated (kind
+    /// <c>jwt</c>); store sessions, store OAuth tokens and personal access tokens are not provider tokens.
+    /// </summary>
+    private static CallerProviderToken? ProviderToken(HttpContext context, ICurrentUser user)
+    {
+        var header = context.Request.Headers.Authorization.ToString();
+        if (user.TokenKind != TokenKinds.Jwt || user.UserId is not { } userId || !header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var token = header["Bearer ".Length..].Trim();
+        try
+        {
+            var jwt = new JsonWebToken(token);
+            var provider = context.RequestServices.GetRequiredService<AuthProviderRegistry>().ForIssuer(jwt.Issuer);
+            return provider is null ? null : new CallerProviderToken(userId, provider.Name, token, new DateTimeOffset(jwt.ValidTo, TimeSpan.Zero));
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The declared headers present on the client's request (upstream <c>Authorization</c> from <c>X-Upstream-Authorization</c>).</summary>

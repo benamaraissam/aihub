@@ -54,6 +54,9 @@ public sealed class FakeOAuthServer : IAsyncDisposable
 
     public string? LastSubjectToken { get; private set; }
 
+    /// <summary>The bearer token of the last request to <c>/mcp</c> (what the gateway sent upstream).</summary>
+    public string? LastMcpToken { get; private set; }
+
     /// <summary>Whether <paramref name="token"/> is a live access token issued here, and for whom.</summary>
     public string? UserOf(string token) => _accessTokens.GetValueOrDefault(token);
 
@@ -149,9 +152,13 @@ public sealed class FakeOAuthServer : IAsyncDisposable
             }
         });
         app.MapPost("/mcp", (HttpRequest request) =>
-            request.Headers.Authorization.ToString() is { Length: > 7 } header && UserOf(header[7..]) is not null
+        {
+            var header = request.Headers.Authorization.ToString();
+            LastMcpToken = header.StartsWith("Bearer ", StringComparison.Ordinal) ? header[7..] : null;
+            return header.Length > 7 && UserOf(header[7..]) is not null
                 ? (IResult)Results.Json(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["error"] = new JsonObject { ["code"] = -32601, ["message"] = "not an MCP server" } })
-                : Unauthorized());
+                : Unauthorized();
+        });
     }
 
     private ChallengeResult Unauthorized() => new(Base);

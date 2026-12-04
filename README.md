@@ -229,6 +229,13 @@ apps (`SpaClientId` / `ClientId` with `ClientSecret`) and the backend's API scop
 is issued for the backend. A stored sign-in the provider no longer renews (expired, revoked, or obtained by another app)
 asks the user to sign in again; MCP clients get a `401` and sign in again by themselves.
 
+A client app with its own registration can also call the gateway directly with its own Entra ID token: give it the
+delegated permission on the store's backend API (e.g. `api://<backend app>/<its scope>`, with consent, or list it in
+the backend app's *Authorized client applications*) and have it request that scope, so the token's audience is the
+backend app (`Audience`). The gateway then uses that token itself as the On-Behalf-Of assertion, for that request only
+(never stored or logged), so the user needs no MCP client grant or website sign-in. Tokens for another audience fall
+back to the stored sign-ins.
+
 For the per-user authorization, register the store at the server's authorization server with the redirect URI
 `{PublicUrl}/oauth/upstream/callback` (shown in the tab) and enter the client id (and secret, if any); without a
 client id the store registers itself through the server's registration endpoint (RFC 7591). The flow uses PKCE and
@@ -239,7 +246,8 @@ challenge from the gateway, and the store refuses to refresh that client's token
 server's authorization is chained into that sign-in. A token the server's authorization server revokes is forgotten
 the same way. Callers with a personal access token cannot sign in again: they get a `409` with a link to the server
 page and use **Connect my account**. On-Behalf-Of and token exchange need
-the organization sign-in of an MCP client: personal access tokens cannot be exchanged. Connections saved with the
+an organization sign-in (MCP client, website, or for On-Behalf-Of the caller's own Entra ID token for the store's API):
+personal access tokens cannot be exchanged. Connections saved with the
 former `oauth_on_behalf_of` mode keep working as acting as each user with On-Behalf-Of.
 
 *Detect from the server* suggests the mode: it reads RFC 9728 / RFC 8414 metadata and, for servers that skip it,

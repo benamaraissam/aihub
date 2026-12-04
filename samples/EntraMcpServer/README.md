@@ -83,8 +83,11 @@ runs behind another host name.
 3. Connect an MCP client (VS Code, Claude Code, …) to the server's gateway URL
    (`http://127.0.0.1:5080/gateway/<slug>/mcp`) and sign in with Microsoft. Call `whoami`.
 
-On-Behalf-Of needs the user's organization sign-in from an MCP client (the store keeps that Entra refresh token);
-a personal access token gets a `409` asking for it.
+On-Behalf-Of needs the user's organization sign-in: from an MCP client or the store website (the store keeps that
+Entra refresh token), or the caller's own Entra token. A client app with its own registration can call the gateway
+with a token it got for the store's backend API (delegated permission `api://<backend app>/<its scope>` on the client
+app, with consent); the gateway exchanges that token directly. A personal access token gets a `409` asking for a
+sign-in.
 
 Common Entra errors, shown in the gateway's error:
 

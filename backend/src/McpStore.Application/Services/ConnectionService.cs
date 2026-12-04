@@ -582,8 +582,9 @@ internal sealed class ConnectionCredentials(
     }
 
     /// <summary>
-    /// Entra ID On-Behalf-Of: the user's sign-in at the store (the provider refresh token of their newest MCP client grant)
-    /// gives an assertion for the store's API, exchanged for a token of the server's API. Nothing is stored per server.
+    /// Entra ID On-Behalf-Of: the token the caller presented to the gateway when it is one of the store's API, else the
+    /// user's sign-in at the store (the provider refresh token of an MCP client grant or of the website), gives an
+    /// assertion for the store's API, exchanged for a token of the server's API. Nothing is stored per server.
     /// Personal access tokens carry no organization sign-in and cannot be exchanged.
     /// </summary>
     private async Task<string> OnBehalfOfAsync(ServerEntity server, RemoteConnectionSettings settings, Guid? userId, CancellationToken ct)
@@ -597,6 +598,12 @@ internal sealed class ConnectionCredentials(
         if (OnBehalfOfCache.Get(server.Id, uid, now) is { } cached)
         {
             return cached;
+        }
+
+        if (await CallerOnBehalfOfAsync(settings, uid, now, ct) is { } direct)
+        {
+            OnBehalfOfCache.Set(server.Id, uid, direct.AccessToken, now.AddSeconds(direct.ExpiresIn ?? 300));
+            return direct.AccessToken;
         }
 
         var signIn = await ProviderSignInAsync(server, uid, "On-Behalf-Of", ct);
@@ -621,6 +628,32 @@ internal sealed class ConnectionCredentials(
         await KeepRefreshTokenAsync(signIn, delegation.RefreshToken, ct);
         OnBehalfOfCache.Set(server.Id, uid, delegation.AccessToken, now.AddSeconds(delegation.ExpiresIn ?? 300));
         return delegation.AccessToken;
+    }
+
+    /// <summary>
+    /// On-Behalf-Of from the token the caller of this gateway request presented (a client app with its own registration
+    /// and a permission on the store's API): nothing stored is needed. <c>null</c> when there is none, it belongs to
+    /// another user, it has expired, or its provider cannot exchange it; then the stored sign-ins are used.
+    /// </summary>
+    private async Task<UpstreamOnBehalfOf?> CallerOnBehalfOfAsync(RemoteConnectionSettings settings, Guid uid, DateTimeOffset now, CancellationToken ct)
+    {
+        if (GatewayCaller.Current is not { } caller || caller.UserId != uid || caller.ExpiresAt <= now)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await upstream.OnBehalfOfCallerAsync(caller.Provider, caller.AccessToken, settings.Scopes ?? string.Empty, ct);
+        }
+        catch (UpstreamRejectedException ex)
+        {
+            throw new ConflictException($"On-Behalf-Of was refused: {ex.Message}");
+        }
+        catch (UpstreamException ex)
+        {
+            throw new ConflictException($"On-Behalf-Of failed: {ex.Message}");
+        }
     }
 
     /// <summary>

@@ -119,11 +119,30 @@ internal sealed partial class UpstreamIdentity(
             Text(tokens, "refresh_token") ?? refreshToken);
     }
 
+    public async Task<UpstreamOnBehalfOf?> OnBehalfOfCallerAsync(string provider, string accessToken, string scope, CancellationToken cancellationToken)
+    {
+        var p = Find(provider);
+        if (!CanDelegate(p) || !IssuedFor(p, accessToken))
+        {
+            return null;
+        }
+
+        var delegated = await RequestTokensAsync(p, new Dictionary<string, string>
+        {
+            ["grant_type"] = "urn:ietf:params:oauth:grant-type:jwt-bearer",
+            ["assertion"] = accessToken,
+            ["requested_token_use"] = "on_behalf_of",
+            ["scope"] = scope,
+        }, cancellationToken);
+        return new UpstreamOnBehalfOf(
+            Text(delegated, "access_token") ?? throw new UpstreamException($"{p.DisplayName} returned no On-Behalf-Of token"),
+            ExpiresIn(delegated));
+    }
+
     public async Task<string?> WebSignInRefreshTokenAsync(string provider, string accessToken, CancellationToken cancellationToken)
     {
         var p = Find(provider);
-        var canDelegate = p.IsDev || (p.Type == AuthProviderType.AzureAd && auth.Value.ClientSecretFor(p.Name) is not null);
-        if (!canDelegate || !IssuedFor(p, accessToken))
+        if (!CanDelegate(p) || !IssuedFor(p, accessToken))
         {
             return null;
         }
@@ -207,7 +226,11 @@ internal sealed partial class UpstreamIdentity(
         }
     }
 
-    /// <summary>Whether the browser's access token was issued for the store's backend app (the On-Behalf-Of assertion).</summary>
+    /// <summary>On-Behalf-Of needs Entra ID and the backend app's secret (the dev provider imitates it).</summary>
+    private bool CanDelegate(AuthProvider provider) =>
+        provider.IsDev || (provider.Type == AuthProviderType.AzureAd && auth.Value.ClientSecretFor(provider.Name) is not null);
+
+    /// <summary>Whether an access token was issued for the store's backend app (the On-Behalf-Of assertion).</summary>
     private static bool IssuedFor(AuthProvider provider, string accessToken)
     {
         try
