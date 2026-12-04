@@ -158,6 +158,10 @@ Les jetons de l'appelant ne sont **jamais** enregistrés : ils restent en mémoi
 
 ## 7. Tester en local
 
+En entreprise, si ça ne marche pas : [on-behalf-of-troubleshooting.md](on-behalf-of-troubleshooting.md) (logs de
+diagnostic à activer, vérifications Azure et réseau, codes `AADSTS`).
+
+
 1. `docker compose up -d db` (ou Docker Desktop), puis l'API (`dotnet run --project backend/src/McpStore.Api`) et le
    site (`cd frontend && npm start`).
 2. Lancer le serveur d'exemple : `dotnet run --project samples/EntraMcpServer` (`http://127.0.0.1:5090/mcp`).

@@ -3,6 +3,8 @@ using McpStore.Application.Auth;
 using McpStore.Application.Interfaces;
 using McpStore.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace McpStore.Application.Services;
 
@@ -12,7 +14,7 @@ namespace McpStore.Application.Services;
 /// Runs on every authenticated request, so it only writes when the profile changed or the
 /// last-seen timestamp is older than <see cref="LastLoginTouchInterval"/>.
 /// </summary>
-public sealed class UserProvisioningService(IStoreDbContext db, TimeProvider clock) : IUserProvisioningService
+public sealed partial class UserProvisioningService(IStoreDbContext db, TimeProvider clock, ILogger<UserProvisioningService>? logger = null) : IUserProvisioningService
 {
     /// <summary>How stale <see cref="UserEntity.LastLoginAt"/> may be before a request refreshes it.</summary>
     public static readonly TimeSpan LastLoginTouchInterval = TimeSpan.FromMinutes(5);
@@ -32,6 +34,7 @@ public sealed class UserProvisioningService(IStoreDbContext db, TimeProvider clo
             {
                 user.Subject = principal.Subject;
                 moved = true;
+                LogMovedToObjectId(logger ?? NullLogger<UserProvisioningService>.Instance, user.Id, principal.Issuer);
             }
         }
 
@@ -106,4 +109,7 @@ public sealed class UserProvisioningService(IStoreDbContext db, TimeProvider clo
 
         return changed;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account {UserId} at {Issuer} found by its former per-application 'sub' and now keyed by its Entra object id (oid)")]
+    private static partial void LogMovedToObjectId(ILogger logger, Guid userId, string issuer);
 }

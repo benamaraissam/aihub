@@ -28,6 +28,7 @@ public static class AuthenticationSetup
 
         services.AddHttpClient("oidc", c => c.Timeout = TimeSpan.FromSeconds(10));
         services.AddSingleton<AuthProviderRegistry>();
+        services.AddHostedService<ProviderConfigurationReport>();
         services.AddSingleton<IOidcMetadataProvider, OidcMetadataProvider>();
         services.AddSingleton<StoreSigningKey>();
         services.AddSingleton<StoreSessionTokens>();
@@ -71,7 +72,18 @@ public static class AuthenticationSetup
                         return McpAccessTokens.IsAccessToken(jwt) ? AuthSchemes.McpAccess : AuthSchemes.Session;
                     }
 
-                    return (registry.ForIssuer(jwt?.Issuer) ?? registry.Primary).Scheme;
+                    if (registry.ForIssuer(jwt?.Issuer) is { } issuedBy)
+                    {
+                        return issuedBy.Scheme;
+                    }
+
+                    AuthLog.UnknownIssuer(
+                        context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(AuthLog.Category),
+                        jwt?.Issuer ?? "unreadable token",
+                        context.Request.Path,
+                        registry.Primary.Scheme,
+                        string.Join(", ", registry.All.SelectMany(p => p.ValidIssuers).Where(i => !i.EndsWith('/')).Distinct(StringComparer.Ordinal)));
+                    return registry.Primary.Scheme;
                 };
             })
             .AddScheme<AuthenticationSchemeOptions, PatAuthenticationHandler>(AuthSchemes.Pat, _ => { })
@@ -213,6 +225,21 @@ public static class AuthenticationSetup
 
         o.Events = new JwtBearerEvents
         {
+            OnAuthenticationFailed = context =>
+            {
+                var header = context.Request.Headers.Authorization.ToString();
+                var (issuer, audience, clientApp, version, expires) = AuthLog.Describe(header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header[7..].Trim() : null);
+                AuthLog.TokenRejected(
+                    context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(AuthLog.Category),
+                    provider.Name,
+                    context.Request.Path,
+                    Describe(context.Exception) ?? "rejected",
+                    context.Exception.GetType().Name,
+                    issuer, audience, clientApp, version, expires,
+                    string.Join(", ", provider.ValidIssuers.Where(i => !i.EndsWith('/')).Distinct(StringComparer.Ordinal)),
+                    provider.Audience ?? "(not validated)");
+                return Task.CompletedTask;
+            },
             OnTokenValidated = async context =>
             {
                 var principal = ClaimsNormalizer.Normalize(context.Principal!.Claims, auth, provider.Issuer, TokenKinds.Jwt, provider.RolesClaim);

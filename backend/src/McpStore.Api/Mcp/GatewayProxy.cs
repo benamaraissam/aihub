@@ -19,7 +19,7 @@ namespace McpStore.Api.Mcp;
 /// Streamable HTTP server (any protocol revision, behind store OAuth); every request is forwarded to the upstream
 /// client session with plain parameters (the 2026 per-request <c>_meta</c> envelope never leaks upstream).
 /// </summary>
-internal static class GatewayProxy
+internal static partial class GatewayProxy
 {
     public const string UpstreamItem = "mcp-store.gateway.upstream";
 
@@ -53,6 +53,13 @@ internal static class GatewayProxy
         var forwarded = ClientHeaders.For(server, server.LatestVersion, secrets.Unprotect(server.GatewaySecretsProtected).Keys);
         GatewayClientHeaders.Current = forwarded.Count == 0 ? null : CollectClientHeaders(context.Request.Headers, forwarded);
         GatewayCaller.Current = ProviderToken(context, user);
+        LogCaller(
+            context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("McpStore.Api.Mcp.Gateway"),
+            server.Slug,
+            user.UserId,
+            user.TokenKind,
+            GatewayCaller.Current is { } caller ? $"{caller.Provider}, expires {caller.ExpiresAt:O}" : "none",
+            server.Connection?.Mode.ToString() ?? "None");
         var perUser = server.Connection?.PerUserSession == true || forwarded.Count > 0;
         var manager = context.RequestServices.GetRequiredService<GatewayManager>();
         try
@@ -238,4 +245,7 @@ internal static class GatewayProxy
             throw new McpException($"Upstream server '{upstream.Slug}' failed: {ex.Message}", ex);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Gateway {Slug}: caller {UserId} signed in with a {TokenKind} token; provider token for On-Behalf-Of: {ProviderToken}; connection {Mode}")]
+    private static partial void LogCaller(ILogger logger, string slug, Guid? userId, string tokenKind, string providerToken, string mode);
 }

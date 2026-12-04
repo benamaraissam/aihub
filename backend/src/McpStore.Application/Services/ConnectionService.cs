@@ -12,6 +12,7 @@ using McpStore.Domain.Entities;
 using McpStore.Domain.Enums;
 using McpStore.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace McpStore.Application.Services;
@@ -496,13 +497,14 @@ internal static class ConnectionResource
 }
 
 /// <summary>Builds the upstream authentication headers for a server and (optionally) a user.</summary>
-internal sealed class ConnectionCredentials(
+internal sealed partial class ConnectionCredentials(
     IStoreDbContext db,
     ISecretProtector secrets,
     IRemoteConnector connector,
     IUpstreamIdentity upstream,
     IOptions<StoreOptions> storeOptions,
-    TimeProvider clock) : IConnectionCredentials
+    TimeProvider clock,
+    ILogger<ConnectionCredentials> logger) : IConnectionCredentials
 {
     /// <summary>Key of the provider refresh token in <see cref="OAuthGrantEntity.UpstreamRefreshTokenProtected"/>.</summary>
     private const string UpstreamRefreshKey = "refresh_token";
@@ -600,13 +602,14 @@ internal sealed class ConnectionCredentials(
             return cached;
         }
 
-        if (await CallerOnBehalfOfAsync(settings, uid, now, ct) is { } direct)
+        if (await CallerOnBehalfOfAsync(server, settings, uid, now, ct) is { } direct)
         {
             OnBehalfOfCache.Set(server.Id, uid, direct.AccessToken, now.AddSeconds(direct.ExpiresIn ?? 300));
             return direct.AccessToken;
         }
 
         var signIn = await ProviderSignInAsync(server, uid, "On-Behalf-Of", ct);
+        LogAssertionSource(logger, "On-Behalf-Of", server.Slug, uid, signIn.Source, signIn.Provider, settings.Scopes ?? string.Empty);
         UpstreamDelegation delegation;
         try
         {
@@ -614,14 +617,16 @@ internal sealed class ConnectionCredentials(
         }
         catch (UpstreamSignInException ex)
         {
-            throw await SignInAgainAsync(signIn, ex, ct);
+            throw await SignInAgainAsync(server, signIn, ex, ct);
         }
         catch (UpstreamRejectedException ex)
         {
+            LogFailed(logger, "On-Behalf-Of", server.Slug, uid, signIn.Source, ex.Message);
             throw new ConflictException($"On-Behalf-Of was refused: {ex.Message}");
         }
         catch (UpstreamException ex)
         {
+            LogFailed(logger, "On-Behalf-Of", server.Slug, uid, signIn.Source, ex.Message);
             throw new ConflictException($"On-Behalf-Of failed: {ex.Message}");
         }
 
@@ -635,23 +640,37 @@ internal sealed class ConnectionCredentials(
     /// and a permission on the store's API): nothing stored is needed. <c>null</c> when there is none, it belongs to
     /// another user, it has expired, or its provider cannot exchange it; then the stored sign-ins are used.
     /// </summary>
-    private async Task<UpstreamOnBehalfOf?> CallerOnBehalfOfAsync(RemoteConnectionSettings settings, Guid uid, DateTimeOffset now, CancellationToken ct)
+    private async Task<UpstreamOnBehalfOf?> CallerOnBehalfOfAsync(ServerEntity server, RemoteConnectionSettings settings, Guid uid, DateTimeOffset now, CancellationToken ct)
     {
-        if (GatewayCaller.Current is not { } caller || caller.UserId != uid || caller.ExpiresAt <= now)
+        if (GatewayCaller.Current is not { } caller)
         {
+            return null;
+        }
+
+        if (caller.UserId != uid || caller.ExpiresAt <= now)
+        {
+            LogCallerTokenSkipped(logger, server.Slug, uid, caller.UserId != uid ? "it belongs to another user" : "it has expired");
             return null;
         }
 
         try
         {
-            return await upstream.OnBehalfOfCallerAsync(caller.Provider, caller.AccessToken, settings.Scopes ?? string.Empty, ct);
+            var direct = await upstream.OnBehalfOfCallerAsync(caller.Provider, caller.AccessToken, settings.Scopes ?? string.Empty, ct);
+            if (direct is not null)
+            {
+                LogAssertionSource(logger, "On-Behalf-Of", server.Slug, uid, "caller's own token", caller.Provider, settings.Scopes ?? string.Empty);
+            }
+
+            return direct;
         }
         catch (UpstreamRejectedException ex)
         {
+            LogFailed(logger, "On-Behalf-Of", server.Slug, uid, "caller's own token", ex.Message);
             throw new ConflictException($"On-Behalf-Of was refused: {ex.Message}");
         }
         catch (UpstreamException ex)
         {
+            LogFailed(logger, "On-Behalf-Of", server.Slug, uid, "caller's own token", ex.Message);
             throw new ConflictException($"On-Behalf-Of failed: {ex.Message}");
         }
     }
@@ -674,6 +693,7 @@ internal sealed class ConnectionCredentials(
         }
 
         var signIn = await ProviderSignInAsync(server, uid, "Token exchange", ct);
+        LogAssertionSource(logger, "Token exchange", server.Slug, uid, signIn.Source, signIn.Provider, settings.Scopes ?? string.Empty);
         UpstreamSubjectToken subject;
         try
         {
@@ -681,10 +701,11 @@ internal sealed class ConnectionCredentials(
         }
         catch (UpstreamSignInException ex)
         {
-            throw await SignInAgainAsync(signIn, ex, ct);
+            throw await SignInAgainAsync(server, signIn, ex, ct);
         }
         catch (UpstreamException ex)
         {
+            LogFailed(logger, "Token exchange", server.Slug, uid, signIn.Source, ex.Message);
             throw new ConflictException($"Token exchange failed: {ex.Message}");
         }
 
@@ -713,6 +734,7 @@ internal sealed class ConnectionCredentials(
         }
         catch (UpstreamException ex)
         {
+            LogFailed(logger, "Token exchange", server.Slug, uid, "server's authorization server", ex.Message);
             throw new ConflictException($"Token exchange was refused: {ex.Message}");
         }
 
@@ -808,20 +830,22 @@ internal sealed class ConnectionCredentials(
         if (grant is not null && (web is null || grant.Resource == resource || (grant.LastRefreshedAt ?? grant.CreatedAt) >= web.UpdatedAt)
             && secrets.Unprotect(grant.UpstreamRefreshTokenProtected).GetValueOrDefault(UpstreamRefreshKey) is { } fromClient)
         {
-            return new StoredSignIn(grant.Provider, fromClient, grant, null);
+            return new StoredSignIn(grant.Provider, fromClient, grant, null, grant.Resource == resource ? "MCP client sign-in for this server" : "MCP client sign-in for another resource");
         }
 
         if (web is not null && secrets.Unprotect(web.RefreshTokenProtected).GetValueOrDefault(UpstreamRefreshKey) is { } fromWebsite)
         {
-            return new StoredSignIn(web.Provider, fromWebsite, null, web);
+            return new StoredSignIn(web.Provider, fromWebsite, null, web, "website sign-in");
         }
 
+        LogNoSignIn(logger, method, server.Slug, uid, GatewayCaller.Current is not null);
         throw new ConflictException($"{method} needs your organization sign-in: sign out of the store website and sign in again, or connect to this server from your MCP client. Personal access tokens cannot be exchanged.");
     }
 
     /// <summary>A stored sign-in the provider refused to renew: the website one is dropped, the user must sign in again.</summary>
-    private async Task<AccountNotConnectedException> SignInAgainAsync(StoredSignIn signIn, UpstreamSignInException ex, CancellationToken ct)
+    private async Task<AccountNotConnectedException> SignInAgainAsync(ServerEntity server, StoredSignIn signIn, UpstreamSignInException ex, CancellationToken ct)
     {
+        LogSignInNotRenewed(logger, server.Slug, signIn.Source, signIn.Provider, ex.Message);
         if (signIn.Web is { } web)
         {
             db.ProviderSignIns.Remove(web);
@@ -853,7 +877,22 @@ internal sealed class ConnectionCredentials(
     }
 
     /// <summary>A renewable sign-in: from an MCP client grant or from the website.</summary>
-    private sealed record StoredSignIn(string Provider, string RefreshToken, OAuthGrantEntity? Grant, ProviderSignInEntity? Web);
+    private sealed record StoredSignIn(string Provider, string RefreshToken, OAuthGrantEntity? Grant, ProviderSignInEntity? Web, string Source);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Method} for gateway server {Slug}, user {UserId}: assertion from the {Source} (provider {Provider}), scope '{Scope}'")]
+    private static partial void LogAssertionSource(ILogger logger, string method, string slug, Guid userId, string source, string provider, string scope);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "On-Behalf-Of for gateway server {Slug}, user {UserId}: the caller's token is not used because {Reason}")]
+    private static partial void LogCallerTokenSkipped(ILogger logger, string slug, Guid userId, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Method} for gateway server {Slug}, user {UserId}: no organization sign-in to exchange (caller provider token on this request: {HasCallerToken}; no MCP client grant; no website sign-in)")]
+    private static partial void LogNoSignIn(ILogger logger, string method, string slug, Guid userId, bool hasCallerToken);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Method} for gateway server {Slug}, user {UserId} failed (assertion from the {Source}): {Error}")]
+    private static partial void LogFailed(ILogger logger, string method, string slug, Guid userId, string source, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Gateway server {Slug}: the {Source} at {Provider} could not be renewed ({Error}); the user must sign in again")]
+    private static partial void LogSignInNotRenewed(ILogger logger, string slug, string source, string provider, string error);
 
     private async Task<ServerCredentialEntity> CredentialAsync(ServerEntity server, Guid? userId, string missing, CancellationToken ct) =>
         userId is { } uid

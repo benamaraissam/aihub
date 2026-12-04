@@ -236,6 +236,8 @@ backend app (`Audience`). The gateway then uses that token itself as the On-Beha
 (never stored or logged), so the user needs no MCP client grant or website sign-in. Tokens for another audience fall
 back to the stored sign-ins. Try it with [samples/GatewayClient](samples/GatewayClient/README.md). Summary of the On-Behalf-Of
 setup (Azure apps, `appsettings`, database, API), in French: [docs/on-behalf-of.fr.md](docs/on-behalf-of.fr.md).
+When it does not work in a tenant: [docs/on-behalf-of-troubleshooting.md](docs/on-behalf-of-troubleshooting.md)
+(diagnostic logs, configuration, app registrations, `AADSTS` codes, network).
 
 For the per-user authorization, register the store at the server's authorization server with the redirect URI
 `{PublicUrl}/oauth/upstream/callback` (shown in the tab) and enter the client id (and secret, if any); without a

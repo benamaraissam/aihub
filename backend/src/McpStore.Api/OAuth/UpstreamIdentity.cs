@@ -98,10 +98,9 @@ internal sealed partial class UpstreamIdentity(
             ["requested_token_use"] = "on_behalf_of",
             ["scope"] = scope,
         }, cancellationToken);
-        return new UpstreamDelegation(
-            Text(delegated, "access_token") ?? throw new UpstreamException($"{p.DisplayName} returned no On-Behalf-Of token"),
-            ExpiresIn(delegated),
-            Text(assertion, "refresh_token") ?? refreshToken);
+        var token = Text(delegated, "access_token") ?? throw new UpstreamException($"{p.DisplayName} returned no On-Behalf-Of token");
+        LogDelegated(logger, p.Name, "stored sign-in", AuthLog.Describe(token).Audience, Text(delegated, "scope") ?? scope, ExpiresIn(delegated) ?? 0);
+        return new UpstreamDelegation(token, ExpiresIn(delegated), Text(assertion, "refresh_token") ?? refreshToken);
     }
 
     public async Task<UpstreamSubjectToken> SubjectTokenAsync(string provider, string refreshToken, CancellationToken cancellationToken)
@@ -122,8 +121,9 @@ internal sealed partial class UpstreamIdentity(
     public async Task<UpstreamOnBehalfOf?> OnBehalfOfCallerAsync(string provider, string accessToken, string scope, CancellationToken cancellationToken)
     {
         var p = Find(provider);
-        if (!CanDelegate(p) || !IssuedFor(p, accessToken))
+        if (NotDelegable(p, accessToken) is { } reason)
         {
+            LogCallerTokenNotExchanged(logger, p.Name, reason);
             return null;
         }
 
@@ -134,16 +134,17 @@ internal sealed partial class UpstreamIdentity(
             ["requested_token_use"] = "on_behalf_of",
             ["scope"] = scope,
         }, cancellationToken);
-        return new UpstreamOnBehalfOf(
-            Text(delegated, "access_token") ?? throw new UpstreamException($"{p.DisplayName} returned no On-Behalf-Of token"),
-            ExpiresIn(delegated));
+        var token = Text(delegated, "access_token") ?? throw new UpstreamException($"{p.DisplayName} returned no On-Behalf-Of token");
+        LogDelegated(logger, p.Name, "caller token", AuthLog.Describe(token).Audience, Text(delegated, "scope") ?? scope, ExpiresIn(delegated) ?? 0);
+        return new UpstreamOnBehalfOf(token, ExpiresIn(delegated));
     }
 
     public async Task<string?> WebSignInRefreshTokenAsync(string provider, string accessToken, CancellationToken cancellationToken)
     {
         var p = Find(provider);
-        if (!CanDelegate(p) || !IssuedFor(p, accessToken))
+        if (NotDelegable(p, accessToken) is { } reason)
         {
+            LogWebsiteSignInNotKept(logger, p.Name, reason);
             return null;
         }
 
@@ -163,6 +164,7 @@ internal sealed partial class UpstreamIdentity(
                 }, cancellationToken);
                 if (Text(tokens, "refresh_token") is { } refresh)
                 {
+                    LogWebsiteSignInKept(logger, p.Name, scope);
                     return refresh;
                 }
             }
@@ -226,6 +228,25 @@ internal sealed partial class UpstreamIdentity(
         }
     }
 
+    /// <summary>Why <paramref name="accessToken"/> cannot be an On-Behalf-Of assertion of the store's backend app, or <c>null</c>.</summary>
+    private string? NotDelegable(AuthProvider provider, string accessToken)
+    {
+        if (!CanDelegate(provider))
+        {
+            return provider.Type == AuthProviderType.AzureAd
+                ? "no ClientSecret for the backend app (ClientId)"
+                : $"provider type {provider.Type} (On-Behalf-Of needs Entra ID)";
+        }
+
+        if (!IssuedFor(provider, accessToken))
+        {
+            var token = AuthLog.Describe(accessToken);
+            return $"the token was issued for '{token.Audience}' (azp {token.ClientApp}, ver {token.Version}), not the backend app ({provider.ClientId}{(provider.Audience is { } a && a != provider.ClientId ? " / " + a : string.Empty)}): request a scope of the backend app's API";
+        }
+
+        return null;
+    }
+
     /// <summary>On-Behalf-Of needs Entra ID and the backend app's secret (the dev provider imitates it).</summary>
     private bool CanDelegate(AuthProvider provider) =>
         provider.IsDev || (provider.Type == AuthProviderType.AzureAd && auth.Value.ClientSecretFor(provider.Name) is not null);
@@ -267,6 +288,7 @@ internal sealed partial class UpstreamIdentity(
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException)
         {
+            LogDiscoveryFailed(logger, provider.Name, provider.DiscoveryUrl, ex.InnerException?.Message ?? ex.Message);
             throw new UpstreamException($"{provider.DisplayName} discovery document could not be loaded");
         }
     }
@@ -277,7 +299,7 @@ internal sealed partial class UpstreamIdentity(
         if (provider.IsDev)
         {
             var (tokens, error, description) = services.GetRequiredService<DevIdentityProvider>().ExchangeToken(form);
-            return tokens ?? throw Refused(provider, error, description);
+            return tokens ?? throw Refused(provider, error, description, Grant(form), null);
         }
 
         if (auth.Value.ClientSecretFor(provider.Name) is { } secret)
@@ -295,8 +317,14 @@ internal sealed partial class UpstreamIdentity(
         }
         catch (HttpRequestException ex)
         {
-            LogTokenEndpointUnreachable(logger, provider.Name, ex.GetType().Name);
+            // Includes TLS failures (inspecting proxies) and DNS / firewall errors: the inner message says which.
+            LogTokenEndpointUnreachable(logger, provider.Name, endpoint, Grant(form), ex.InnerException?.Message ?? ex.Message);
             throw new UpstreamException($"{provider.DisplayName} could not be reached");
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogTokenEndpointUnreachable(logger, provider.Name, endpoint, Grant(form), "timed out");
+            throw new UpstreamException($"{provider.DisplayName} could not be reached (timeout)");
         }
 
         using (response)
@@ -318,10 +346,11 @@ internal sealed partial class UpstreamIdentity(
 
             if (response.StatusCode >= HttpStatusCode.InternalServerError || json is null)
             {
+                LogTokenEndpointFailed(logger, provider.Name, endpoint, Grant(form), (int)response.StatusCode);
                 throw new UpstreamException($"{provider.DisplayName} token endpoint failed ({(int)response.StatusCode})");
             }
 
-            throw Refused(provider, Text(json, "error"), Text(json, "error_description"));
+            throw Refused(provider, Text(json, "error"), Text(json, "error_description"), Grant(form), json);
         }
     }
 
@@ -329,10 +358,12 @@ internal sealed partial class UpstreamIdentity(
     /// <c>invalid_grant</c> means the user's sign-in is over (disabled account, revoked consent, expired token);
     /// anything else is a configuration problem of the store (secret, redirect URI…) and must not sign users out.
     /// </summary>
-    private Exception Refused(AuthProvider provider, string? error, string? description)
+    private Exception Refused(AuthProvider provider, string? error, string? description, string grant, JsonObject? json)
     {
         var detail = string.IsNullOrEmpty(description) ? null : FirstLine(description);
-        LogTokenRequestRefused(logger, provider.Name, error ?? "unknown", detail ?? "no description");
+        // Entra ID's error_codes (AADSTS…), trace_id and correlation_id find the request in the tenant's sign-in logs.
+        LogTokenRequestRefused(logger, provider.Name, grant, error ?? "unknown", detail ?? "no description",
+            json?["error_codes"]?.ToJsonString() ?? "-", json is null ? "-" : Text(json, "trace_id") ?? "-", json is null ? "-" : Text(json, "correlation_id") ?? "-");
         var message = $"{provider.DisplayName}: {error ?? "error"}{(detail is null ? string.Empty : " - " + detail)}";
         return error == "invalid_grant" ? new UpstreamRejectedException(message) : new UpstreamException(message, rejected: true);
     }
@@ -362,11 +393,37 @@ internal sealed partial class UpstreamIdentity(
 
     private static string FirstLine(string text) => text.Split('\n', 2)[0].Trim();
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Token endpoint of provider {Provider} unreachable ({Reason})")]
-    private static partial void LogTokenEndpointUnreachable(ILogger logger, string provider, string reason);
+    /// <summary>The grant type of a token request, for logs (what step failed: code, refresh, On-Behalf-Of…).</summary>
+    private static string Grant(Dictionary<string, string> form) => form.GetValueOrDefault("grant_type") switch
+    {
+        "urn:ietf:params:oauth:grant-type:jwt-bearer" => "on_behalf_of",
+        { } g => g,
+        null => "unknown",
+    };
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Provider {Provider} refused a token request: {Error} ({Description})")]
-    private static partial void LogTokenRequestRefused(ILogger logger, string provider, string error, string description);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Token endpoint {Endpoint} of provider {Provider} unreachable ({Grant}): {Reason}. Check outbound HTTPS from the API (proxy, firewall, TLS inspection).")]
+    private static partial void LogTokenEndpointUnreachable(ILogger logger, string provider, string endpoint, string grant, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Token endpoint {Endpoint} of provider {Provider} failed ({Grant}): HTTP {Status}")]
+    private static partial void LogTokenEndpointFailed(ILogger logger, string provider, string endpoint, string grant, int status);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Discovery document {Url} of provider {Provider} could not be loaded: {Reason}")]
+    private static partial void LogDiscoveryFailed(ILogger logger, string provider, string url, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Provider {Provider} refused a {Grant} token request: {Error} ({Description}) error_codes={ErrorCodes} trace_id={TraceId} correlation_id={CorrelationId}")]
+    private static partial void LogTokenRequestRefused(ILogger logger, string provider, string grant, string error, string description, string errorCodes, string traceId, string correlationId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "On-Behalf-Of at {Provider} from the {Source}: token for aud={Audience} scope '{Scope}', expires in {ExpiresIn}s")]
+    private static partial void LogDelegated(ILogger logger, string provider, string source, string audience, string scope, int expiresIn);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Caller's token not used for On-Behalf-Of at {Provider}: {Reason}. Stored sign-ins are tried instead.")]
+    private static partial void LogCallerTokenNotExchanged(ILogger logger, string provider, string reason);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Website sign-in at {Provider} kept for On-Behalf-Of (scope '{Scope}')")]
+    private static partial void LogWebsiteSignInKept(ILogger logger, string provider, string scope);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Website sign-in at {Provider} not kept for On-Behalf-Of: {Reason}. Test connection will need a sign-in from an MCP client.")]
+    private static partial void LogWebsiteSignInNotKept(ILogger logger, string provider, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ID token from provider {Provider} rejected ({Reason})")]
     private static partial void LogIdTokenRejected(ILogger logger, string provider, string reason);

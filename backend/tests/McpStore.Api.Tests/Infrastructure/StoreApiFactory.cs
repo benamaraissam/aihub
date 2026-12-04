@@ -33,6 +33,9 @@ public sealed class StoreApiFactory : WebApplicationFactory<Program>, IAsyncLife
     /// <summary>Stands in for Azure DevOps.</summary>
     public FakeAzureDevOps DevOps { get; } = new();
 
+    /// <summary>The app's log events.</summary>
+    public LogSink Logs { get; } = new();
+
     /// <summary>Stands in for the web sites serving OAuth client metadata documents.</summary>
     public FakeClientMetadataDocuments ClientMetadata { get; } = new();
 
@@ -51,9 +54,14 @@ public sealed class StoreApiFactory : WebApplicationFactory<Program>, IAsyncLife
         builder.UseSetting("RateLimiting:PermitPerMinute", "100000");
         builder.UseSetting("RateLimiting:AuthPermitPerMinute", "100000");
         builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
+        // On-Behalf-Of and bearer diagnostics are checked by tests (captured by Logs).
+        builder.UseSetting("Serilog:MinimumLevel:Override:McpStore.Application.Services.ConnectionCredentials", "Information");
+        builder.UseSetting("Serilog:MinimumLevel:Override:McpStore.Api.OAuth.UpstreamIdentity", "Information");
+        builder.UseSetting("Serilog:MinimumLevel:Override:McpStore.Api.Authentication", "Information");
         builder.UseSetting("AzureDevOps:WebhookSecret", DevOpsWebhookSecret);
         builder.ConfigureTestServices(services =>
         {
+            services.AddSingleton<Serilog.Core.ILogEventSink>(Logs);
             services.AddScoped<IDatabaseSeeder, DemoDataSeeder>();
             services.Replace(ServiceDescriptor.Singleton<IAzureDevOpsClient>(DevOps));
             services.Replace(ServiceDescriptor.Singleton<IClientMetadataDocumentFetcher>(ClientMetadata));

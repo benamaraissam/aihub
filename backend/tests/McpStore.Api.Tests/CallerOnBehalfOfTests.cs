@@ -63,6 +63,7 @@ public sealed class CallerOnBehalfOfTests(StoreApiFactory factory)
         using var bob = await factory.As("bob");
         var (slug, _) = await OnBehalfOfServerAsync(bob, fake.McpUrl);
 
+        var bobToken = await factory.TokenFor("bob");
         using var response = await McpRpc.Post2026Async(bob, $"/gateway/{slug}/mcp", "tools/list", null, 1);
         response.StatusCode.Should().NotBe(HttpStatusCode.Conflict, await response.Content.ReadAsStringAsync(HttpJson.Ct));
         fake.LastMcpToken.Should().NotBeNull("the gateway called the server");
@@ -70,6 +71,26 @@ public sealed class CallerOnBehalfOfTests(StoreApiFactory factory)
         upstream.Audiences.Should().Equal("api://mcp-app");
         upstream.Subject.Should().Be(BobSubject);
         fake.LastMcpToken.Should().NotBe(await factory.TokenFor("bob"), "the caller's own token never reaches the server");
+
+        // The logs say where the assertion came from, and never contain a token.
+        factory.Logs.Messages.Should().Contain(m => m.Contains($"server {slug}", StringComparison.Ordinal) && m.Contains("assertion from the caller's own token", StringComparison.Ordinal));
+        factory.Logs.Messages.Should().NotContain(m => m.Contains(fake.LastMcpToken!, StringComparison.Ordinal) || m.Contains(bobToken, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_rejected_bearer_token_is_logged_with_its_issuer_and_audience_but_not_the_token()
+    {
+        var token = await factory.TokenFor("bob");
+        var tampered = token[..^4] + (token[^4] == 'A' ? "BBBB" : "AAAA");
+        using var client = factory.Anonymous();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", tampered);
+        using var response = await client.GetAsync(new Uri("/api/auth/me", UriKind.Relative), HttpJson.Ct);
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var logged = factory.Logs.Messages.Where(m => m.StartsWith("Bearer token rejected", StringComparison.Ordinal) && m.Contains("signature", StringComparison.OrdinalIgnoreCase)).ToList();
+        logged.Should().NotBeEmpty();
+        logged.Should().Contain(m => m.Contains("iss=" + new JsonWebToken(token).Issuer, StringComparison.Ordinal) && m.Contains("expected issuers", StringComparison.Ordinal));
+        factory.Logs.Messages.Should().NotContain(m => m.Contains(tampered, StringComparison.Ordinal) || m.Contains(token, StringComparison.Ordinal));
     }
 
     private static async Task<T> WithCallerAsync<T>(CallerProviderToken caller, Func<Task<T>> action)
