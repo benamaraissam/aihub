@@ -9,7 +9,7 @@ A small remote MCP server protected by Microsoft Entra ID, to try MCP Store's ga
 | `whoami` | name, username, object id, tenant, scopes and `azp` (the app that obtained the token) from the access token it received |
 | `greet` | a greeting with the signed-in user's name |
 
-Through the gateway, `whoami` shows **your** name and object id, and `azp` is the store's Entra app: the gateway
+Through the gateway, `whoami` shows **your** name and object id, and `azp` is the store's backend app: the gateway
 exchanged your store sign-in for a token of this API (On-Behalf-Of). The server never sees the store's token.
 
 It publishes [protected resource metadata](https://datatracker.ietf.org/doc/html/rfc9728)
@@ -18,12 +18,13 @@ so the store's **Discover** fills in the Entra endpoints and the scope.
 
 ## 1. App registration (once per tenant)
 
-The server needs its own app registration: an API with one delegated scope, with the store's app
-**pre-authorized** so On-Behalf-Of works without a consent prompt and without changing the store's app registration.
-No client secret: the server only validates tokens.
+The server needs its own app registration: an API with one delegated scope. The permission to call it goes on the
+store's **backend** app (`AuthProviders:AzureAd:ClientId`, the app that redeems sign-ins and holds the client secret),
+not on the browser app (`SpaClientId`): On-Behalf-Of is done by the backend with its own credentials. No client secret
+for the server: it only validates tokens.
 
 ```bash
-STORE_APP=<client id of the store's Entra app (AuthProviders:AzureAd:ClientId)>
+STORE_BACKEND_APP=<AuthProviders:AzureAd:ClientId>
 APP=$(az ad app create --display-name "MCP Store sample - Entra MCP server" --sign-in-audience AzureADMyOrg --query appId -o tsv)
 OBJ=$(az ad app show --id $APP --query id -o tsv)
 SCOPE=$(uuidgen | tr A-Z a-z)
@@ -35,18 +36,32 @@ az rest --method PATCH --url "https://graph.microsoft.com/v1.0/applications/$OBJ
     \"adminConsentDescription\": \"Lets the app call the sample MCP server's tools on behalf of the signed-in user.\",
     \"userConsentDisplayName\": \"Use the sample MCP server as you\",
     \"userConsentDescription\": \"Lets the app call the sample MCP server's tools on your behalf.\" }] } }"
-az rest --method PATCH --url "https://graph.microsoft.com/v1.0/applications/$OBJ" --headers Content-Type=application/json --body "{
-  \"api\": { \"preAuthorizedApplications\": [{ \"appId\": \"$STORE_APP\", \"delegatedPermissionIds\": [\"$SCOPE\"] }] } }"
 az ad sp create --id $APP
+# Delegated permission on the store's backend app, then admin consent (an administrator)
+az ad app permission add --id $STORE_BACKEND_APP --api $APP --api-permissions $SCOPE=Scope
+az ad app permission admin-consent --id $STORE_BACKEND_APP
 echo "ClientId: $APP"
 ```
 
-In the portal the same is: *App registrations → New registration* (single tenant) → *Expose an API*: Application ID URI
-`api://<client-id>`, scope `access_as_user` (Admins and users) → *Add a client application*: the store's client id with
-that scope → *Manifest*: `"requestedAccessTokenVersion": 2`.
+In the portal: *App registrations → New registration* (single tenant) → *Expose an API*: Application ID URI
+`api://<client-id>`, scope `access_as_user` → *Manifest*: `"requestedAccessTokenVersion": 2`. Then on the store's
+backend app: *API permissions → Add a permission → My APIs →* this app → `access_as_user` → *Grant admin consent*.
 
-Instead of pre-authorizing, you can give the store's app the delegated permission (*API permissions → My APIs*) and
-grant admin consent.
+The store must run with separate apps for the browser and the backend, and the browser sign-in must ask for a token of
+the backend's API, which is the On-Behalf-Of assertion:
+
+```json
+"AuthProviders": { "AzureAd": {
+  "SpaClientId": "<browser app>",
+  "ClientId": "<backend app>",
+  "ClientSecret": "<backend app secret>",
+  "Audience": "<backend app id>",
+  "Scopes": "openid profile email api://<backend app>/<its scope>"
+} }
+```
+
+The backend app also needs the store's sign-in callback (`OAuthServer:CallbackUrl`, default `{PublicUrl}/oauth/callback`)
+as a *Web* redirect URI: MCP clients sign in through it, and that sign-in is what the store exchanges.
 
 ## 2. Run it
 
@@ -75,6 +90,6 @@ Common Entra errors, shown in the gateway's error:
 
 | Error | Fix |
 |---|---|
-| `AADSTS65001` (consent required) | The store's app is not pre-authorized for the scope (step 1), or grant admin consent. |
+| `AADSTS65001` (consent required) | The store's backend app has no consented permission for the scope: add it and grant admin consent (step 1). |
 | `AADSTS50013` / invalid assertion | The user signed in to the store through another provider or tenant: On-Behalf-Of works only for Entra ID in the store's tenant. |
 | `401` from the server, `invalid_token` | Wrong `Entra:ClientId` / `Entra:TenantId`, or the app still issues v1 tokens (`requestedAccessTokenVersion` must be 2). |
